@@ -1,13 +1,12 @@
 package io.github.valeronm.breadcrumb.ui.map
 
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import io.github.valeronm.breadcrumb.data.JourneyLine
 import io.github.valeronm.breadcrumb.domain.Coordinate
 
 /**
- * A day's tracks over a field of places, drawn as the journey map draws them. The camera fits [frame] above
+ * A day's tracks over the places it stayed at, drawn as the journey map draws them. The camera fits [frame] above
  * [coveredPx] of the bottom edge whatever covers the map at the time, again when [frameKey] changes, and again
  * when [coveredPx] does unless the user has moved it.
  */
@@ -25,14 +24,12 @@ internal fun MapLibreDayMap(
     goTo: MapCenterRequest?,
     onOpenPlace: (String) -> Unit,
     modifier: Modifier = Modifier,
-    topStart: (@Composable ColumnScope.() -> Unit)? = null,
     corner: @Composable () -> Unit = {},
 ) {
     MapLibreStyledMap(
         modifier = modifier,
         camera = camera,
         obscured = obscured,
-        topStart = topStart,
         corner = corner,
         frame = { map ->
             val hidden = covered(map, obscured().copy(bottom = coveredPx))

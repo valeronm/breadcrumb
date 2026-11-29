@@ -35,11 +35,8 @@ import io.github.valeronm.breadcrumb.ui.map.CameraCarry
 import io.github.valeronm.breadcrumb.ui.map.MapLibreDayMap
 import io.github.valeronm.breadcrumb.ui.map.MyLocationControl
 import io.github.valeronm.breadcrumb.ui.map.rememberMyLocation
-import io.github.valeronm.breadcrumb.ui.map.stayKeysOf
-import io.github.valeronm.breadcrumb.ui.places.PlacesFilterChips
-import io.github.valeronm.breadcrumb.ui.places.longAgoCutoff
-import io.github.valeronm.breadcrumb.ui.places.overviewPlacesOf
-import io.github.valeronm.breadcrumb.ui.places.rememberPlacesChips
+import io.github.valeronm.breadcrumb.ui.map.rememberStayPlaces
+import io.github.valeronm.breadcrumb.ui.places.isListed
 import io.github.valeronm.breadcrumb.ui.timeline.DaySelector
 import io.github.valeronm.breadcrumb.ui.timeline.DayTotals
 import io.github.valeronm.breadcrumb.ui.timeline.ROW_SEAM
@@ -98,20 +95,16 @@ internal fun MapTab(
     val load = lines.recorded
     val live = lines.live
     val awayDays = rememberAwayDays(viewModel)
-    val chips = rememberPlacesChips()
     val summaries by viewModel.places.collectAsStateWithLifecycle()
     val mergeableAnchors by viewModel.mergeableAnchors.collectAsStateWithLifecycle()
-    val dayKeys = remember(dayItems) { stayKeysOf(dayItems) }
-    val drawn = remember(summaries, chips.showRareStops, chips.showLongAgo, dayKeys) {
-        mapTabPlaces(summaries.orEmpty(), chips.showRareStops, chips.showLongAgo, longAgoCutoff(), dayKeys)
-    }
-    val places = remember(drawn, mergeableAnchors) { overviewPlacesOf(drawn, mergeableAnchors) }
+    val places = rememberStayPlaces(dayItems, summaries, mergeableAnchors)
     val opening = !state.framing.pastOpening
-    val frame = remember(load.lines, live.lines, drawn, dayKeys, opening) {
+    val frame = remember(load.lines, live.lines, places, summaries, opening) {
         mapTabFrame(
             lineCorners = (load.lines + live.lines).flatMap { it.corners?.toList().orEmpty() },
-            dayPlaces = drawn.filter { it.key in dayKeys }.map { it.anchor },
-            allPlaces = drawn.map { it.anchor },
+            dayPlaces = places.map { it.marker.location },
+            // Drawn or not: a page opening on an empty day starts over the ground the history covers.
+            allPlaces = summaries.orEmpty().filter { it.isListed }.map { it.anchor },
             opening = opening,
         )
     }
@@ -160,7 +153,6 @@ internal fun MapTab(
                 goTo = myLocation.goTo,
                 onOpenPlace = onOpenPlace,
                 modifier = Modifier.fillMaxSize(),
-                topStart = { PlacesFilterChips(chips) },
                 corner = { MyLocationControl(myLocation) },
             )
         },
