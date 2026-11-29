@@ -6,13 +6,12 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -22,6 +21,7 @@ import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -47,7 +47,9 @@ import io.github.valeronm.breadcrumb.ui.map.MapInsets
  * measured so the map frames its content above it; raised, [raised] follows. Until its peek's height
  * is known, the sheet stays below the screen. A change of [lowerKey] after the first composition
  * lowers the sheet to its peek, and [map] is handed the peek's height as last measured with the
- * sheet settled at it and the count of lowerings that have settled, as keys for its frame.
+ * sheet settled at it and the count of lowerings that have settled, as keys for its frame. A host
+ * whose own bottom bar takes the navigation bar's inset passes an empty [bottomInset], and
+ * [onLoweredHeight] reports how much of the bottom the lowered sheet covers, 0 until measured.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,6 +57,8 @@ internal fun <T : Any> MapSheetPage(
     topBar: @Composable () -> Unit,
     subject: T?,
     lowerKey: Any? = null,
+    bottomInset: WindowInsets = WindowInsets.navigationBars,
+    onLoweredHeight: (Int) -> Unit = {},
     peek: @Composable ColumnScope.(T) -> Unit,
     raised: @Composable ColumnScope.(T) -> Unit,
     map: @Composable BoxScope.(peekKey: Int, lowered: Int, obscured: () -> MapInsets) -> Unit,
@@ -63,14 +67,11 @@ internal fun <T : Any> MapSheetPage(
     val cover = remember { MapCover() }
     var handlePx by remember { mutableIntStateOf(0) }
     var peekPx by remember { mutableIntStateOf(0) }
-    val navigationBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     // BottomSheetScaffold stretches a sheet holding only its handle to the peek height, and drops
     // the PartiallyExpanded anchor of a sheet exactly as tall as its peek unless that peek is zero.
-    val peekHeight = if (peekPx == 0) {
-        0.dp
-    } else {
-        with(density) { (handlePx + peekPx).toDp() } + navigationBar
-    }
+    val loweredPx = if (peekPx == 0) 0 else handlePx + peekPx + bottomInset.getBottom(density)
+    SideEffect(loweredPx) { onLoweredHeight(loweredPx) }
+    val peekHeight = with(density) { loweredPx.toDp() }
     val scaffoldState = rememberBottomSheetScaffoldState(
         rememberBottomSheetState(
             initialValue = SheetValue.PartiallyExpanded,
@@ -109,7 +110,7 @@ internal fun <T : Any> MapSheetPage(
         },
         sheetContent = {
             val shown = subject ?: return@BottomSheetScaffold
-            Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
+            Column(Modifier.windowInsetsPadding(bottomInset).padding(bottom = 16.dp)) {
                 Column(Modifier.onSizeChanged { peekPx = it.height }) { peek(shown) }
                 raised(shown)
             }
