@@ -1,5 +1,5 @@
 // The app's disc vocabulary, ported: every pin fill reads under white ink at the glyph bar and
-// holds its group's hue, every activity has a hue of its own, and every glyph a disc can name is
+// holds its group's hue, every activity has a color of its own, and every glyph a disc can name is
 // in the sprite. Run: node site/src/viewer/test/discs-test.mjs
 import assert from "node:assert/strict";
 import {
@@ -25,8 +25,9 @@ assert.equal(categoryPinColor("from_a_newer_app"), null);
 assert.equal(categoryIcon("from_a_newer_app"), categoryIcon(null), "an unknown code is drawn as untagged");
 
 const activities = ["WALKING", "RUNNING", "CYCLING", "DRIVING", "TAXI", "FERRY", "TRANSIT", "FLIGHT"];
-const hues = new Set(activities.map((a) => hsl(activityColor(a))[0]));
-assert.equal(hues.size, activities.length, "every activity has its own hue");
+const colors = activities.map(activityColor);
+for (const c of colors) assert.match(c, /^#[0-9A-F]{6}$/, "a form MapLibre paint and CSS both read");
+assert.equal(new Set(colors).size, activities.length, "every activity has its own color");
 for (const a of activities) assert.ok(ICON_NAMES.includes(activityIcon(a)), `${a}: its glyph is in the sprite`);
 assert.equal(activityColor("UNKNOWN"), null, "a movement nothing named wears the neutral");
 assert.ok(ICON_NAMES.includes(activityIcon("UNKNOWN")));

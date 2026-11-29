@@ -9,46 +9,35 @@ import io.github.valeronm.breadcrumb.domain.ActivityType
 import io.github.valeronm.breadcrumb.domain.places.PlaceCategory
 import io.github.valeronm.breadcrumb.domain.places.PlaceCategoryGroup
 
-// A qualitative (categorical) palette for activity type. M3 has no categorical roles, so this is a
-// derived set: one fixed saturation + lightness, only the hue rotates, so every activity carries
-// equal visual weight. It's a calmer sibling of the map's speed ramp (lower saturation) so a screen
-// stays quiet. Green is nudged toward teal to avoid colliding with the app's green theme accent.
-// STILL/UNKNOWN fall back to the neutral scheme color.
-private const val ACTIVITY_SAT = 0.5f
-
-private const val ACTIVITY_LUM = 0.62f
-
 internal const val INTERVAL_END_ARGB: Int = 0xFF1E88E5.toInt()
 
 /**
- * A hue per activity, wherever movement is drawn — the Record tab's totals, the Timeline's track
- * rows and day totals, the Insights stats. It shares screens with the place palette, and the two
- * stay apart by weight rather than by surface: an activity is a tonal wash under a hued glyph,
- * while a categorized place's disc is its map pin's solid fill — so a kind of travel can't be
- * mistaken for a kind of stop even at neighboring hues.
+ * A color per activity, wherever movement is drawn. The place palette shares its screens and its
+ * hues may sit close to these: shape tells a kind of travel from a kind of stop, not color.
  */
 @Composable
 internal fun activityColor(activity: ActivityType?): Color =
     activityColorOr(activity, MaterialTheme.colorScheme.onSurfaceVariant)
 
+// OKLCH chroma 0.12, with lightness varied as well as hue: at one shared lightness, some pairs are
+// identical under red-green color blindness. Teal can't reach that chroma in sRGB and takes the
+// nearest. The web viewer's discs.js holds the same table.
 /** [activityColor] for a caller outside composition, handed the theme fallback it read there. */
 internal fun activityColorOr(activity: ActivityType?, fallback: Color): Color = when (activity) {
-    ActivityType.DRIVING -> Color.hsl(210f, ACTIVITY_SAT, ACTIVITY_LUM) // blue
-    ActivityType.TAXI -> Color.hsl(48f, ACTIVITY_SAT, ACTIVITY_LUM)     // taxi yellow
-    ActivityType.FERRY -> Color.hsl(330f, ACTIVITY_SAT, ACTIVITY_LUM)   // magenta
-    ActivityType.FLIGHT -> Color.hsl(195f, ACTIVITY_SAT, ACTIVITY_LUM)  // sky cyan
-    ActivityType.TRANSIT -> Color.hsl(242f, ACTIVITY_SAT, ACTIVITY_LUM) // indigo
-    ActivityType.CYCLING -> Color.hsl(165f, ACTIVITY_SAT, ACTIVITY_LUM) // teal-green
-    ActivityType.RUNNING -> Color.hsl(30f, ACTIVITY_SAT, ACTIVITY_LUM)  // orange
-    ActivityType.WALKING -> Color.hsl(275f, ACTIVITY_SAT, ACTIVITY_LUM) // violet
+    ActivityType.WALKING -> Color(0xFF78BF7B) // green
+    ActivityType.RUNNING -> Color(0xFFA15A16) // orange
+    ActivityType.CYCLING -> Color(0xFF5FB3F0) // blue
+    ActivityType.DRIVING -> Color(0xFF827ACA) // periwinkle
+    ActivityType.TAXI -> Color(0xFFA2942E)    // gold
+    ActivityType.TRANSIT -> Color(0xFF96528D) // orchid
+    ActivityType.FERRY -> Color(0xFF02A8A4)   // teal
+    ActivityType.FLIGHT -> Color(0xFFC4666C)  // coral
     else -> fallback
 }
 
 // The places' categorical palette: what a place was for, by category group rather than by category —
-// fifteen colors would be a legend to memorize, five are a pattern picked up by scrolling. Built like
-// the activity set above (fixed saturation and lightness, hue rotates, so no group outweighs another)
-// and kept a step quieter than it, so where the two share a screen — the Timeline, a day's totals —
-// a group still can't be mistaken for an activity at a neighboring hue.
+// fifteen colors would be a legend to memorize, five are a pattern picked up by scrolling. Fixed
+// saturation and lightness, only the hue rotating, so no group outweighs another.
 private const val CATEGORY_SAT = 0.34f
 
 private const val CATEGORY_LUM = 0.60f
@@ -104,8 +93,8 @@ private fun PlaceCategoryGroup.saturation(sat: Float, transientSat: Float) =
 
 /**
  * The color a categorized place reads as: its **group's**, never its own — a colour per category
- * would be a legend to memorize. Deliberately theme-free (a fixed hue, saturation and lightness, as
- * [activityColor] is), which is also what lets the map bake it into a pin image outside composition.
+ * would be a legend to memorize. Deliberately theme-free (a fixed hue, saturation and lightness),
+ * which is also what lets the map bake it into a pin image outside composition.
  */
 internal fun categoryColor(category: PlaceCategory): Color =
     Color.hsl(category.group.hue, category.group.saturation(CATEGORY_SAT, CATEGORY_TRANSIENT_SAT), CATEGORY_LUM)

@@ -3,29 +3,24 @@
 // One table per kind, so a category cannot have a colour and no glyph or the reverse. The page
 // reads it at build to inline the glyph sprite; pure ES module, so node tests drive it directly.
 
-// One saturation and lightness per set, only the hue rotates, so no entry outweighs another.
-// Green nudged toward teal so it stays clear of the app's own green accent.
-const ACTIVITY_SAT = 50;
-const ACTIVITY_LUM = 62;
-
+// The app's activity table (ui/Palette.kt), in hex because MapLibre paint cannot read oklch().
 const ACTIVITIES = {
-  DRIVING: { hue: 210, icon: "directions_car" },
-  TAXI: { hue: 48, icon: "local_taxi" },
-  FERRY: { hue: 330, icon: "directions_boat" },
-  FLIGHT: { hue: 195, icon: "flight" },
-  TRANSIT: { hue: 242, icon: "directions_transit" },
-  CYCLING: { hue: 165, icon: "directions_bike" },
-  RUNNING: { hue: 30, icon: "directions_run" },
-  WALKING: { hue: 275, icon: "directions_walk" },
+  WALKING: { color: "#78BF7B", icon: "directions_walk" },
+  RUNNING: { color: "#A15A16", icon: "directions_run" },
+  CYCLING: { color: "#5FB3F0", icon: "directions_bike" },
+  DRIVING: { color: "#827ACA", icon: "directions_car" },
+  TAXI: { color: "#A2942E", icon: "local_taxi" },
+  TRANSIT: { color: "#96528D", icon: "directions_transit" },
+  FERRY: { color: "#02A8A4", icon: "directions_boat" },
+  FLIGHT: { color: "#C4666C", icon: "flight" },
 };
 
 // A movement nothing named — STILL, UNKNOWN, a type from a newer app — is a route in the neutral.
 const ROUTE = "route";
 
-/** An activity's hue, or null for one that wears the neutral. */
+/** An activity's color, or null for one that wears the neutral. */
 export function activityColor(activityType) {
-  const hue = ACTIVITIES[activityType]?.hue;
-  return hue == null ? null : `hsl(${hue} ${ACTIVITY_SAT}% ${ACTIVITY_LUM}%)`;
+  return ACTIVITIES[activityType]?.color ?? null;
 }
 
 export function activityIcon(activityType) {
