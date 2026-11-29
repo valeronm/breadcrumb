@@ -105,11 +105,16 @@ internal class CasedLine private constructor(
 private fun worldOf(lonLat: DoubleArray): DoubleArray {
     val world = DoubleArray(lonLat.size)
     for (i in lonLat.indices step 2) {
-        world[i] = (lonLat[i] + HALF_TURN_DEG) / FULL_TURN_DEG * WORLD_DP
-        world[i + 1] = ln(tan(PI / 4 + Math.toRadians(lonLat[i + 1]) / 2)) / (2 * PI) * WORLD_DP
+        world[i] = worldX(lonLat[i])
+        world[i + 1] = worldY(lonLat[i + 1])
     }
     return world
 }
+
+internal fun worldX(lonDeg: Double): Double = (lonDeg + HALF_TURN_DEG) / FULL_TURN_DEG * WORLD_DP
+
+/** Grows northward, unlike a screen's y. */
+internal fun worldY(latDeg: Double): Double = ln(tan(PI / 4 + Math.toRadians(latDeg) / 2)) / (2 * PI) * WORLD_DP
 
 /**
  * Where the drawn line starts and stops, as inclusive index ranges into its fixes. A color change

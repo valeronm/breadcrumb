@@ -131,6 +131,9 @@ private class PinImage(val id: String, val glyphed: Boolean, val bitmap: Bitmap)
  */
 internal const val PIN_MAX_SCALE = 1.55f
 
+/** How far a full-size pin's drawn halo reaches from its center, shadow excluded. */
+internal const val PIN_RADIUS_DP = PIN_BASE_DP * PIN_MAX_SCALE * PIN_HALO_RADIUS
+
 /**
  * The pin set, built once for the process rather than per style load: opening a place and editing
  * it is three maps by the never-resize-a-MapView rule, and rasterizing plus blurring the whole
@@ -163,12 +166,13 @@ private fun pinImages(ctx: Context): List<PinImage> {
 }
 
 /**
- * The neighboring-place forms, cached apart from the rest: only a map drawing places beside its
- * subject names them, so the Places tab's own map would otherwise rasterize bitmaps it can never
+ * The muted forms, cached apart from the rest: only a map drawing places around a subject or
+ * highlighted places names them ([PinSet.PlacesAndNeighbors], and `addOverviewLayers` with
+ * `highlights`), so the Places tab's own map would otherwise rasterize bitmaps it can never
  * draw and hold them for the life of a process the recorder keeps alive for weeks.
  *
- * Glyphed only — a neighbour is drawn at the size that earns a glyph, never the small one. An
- * untagged pin is chroma-free already, so its muted form *is* the plain one and the bitmap is
+ * Glyphed only: the glyphless forms are dimmed by opacity ([mutedOpacity]), so they need no muted
+ * image. An untagged pin is chroma-free already, so its muted form *is* the plain one and the bitmap is
  * shared rather than drawn twice; it earns an id anyway, so naming the muted image never has to ask
  * whether a category happens to have colour to give up.
  */
@@ -216,6 +220,14 @@ internal fun addMutedPinImages(ctx: Context, style: Style) {
  */
 internal fun glyphedPinBitmap(ctx: Context, category: PlaceCategory?): Bitmap =
     pinImages(ctx).first { it.id == placePinImage(category, withGlyph = true) }.bitmap
+
+/** Empty and sized to a full-size pin's drawn halo, since the pin's own image carries a shadow margin that reaches past the name hung under it. */
+internal const val PIN_ROOM_IMAGE = "place-pin-room"
+
+internal fun addPinRoomImage(ctx: Context, style: Style) {
+    val size = (2 * PIN_RADIUS_DP * ctx.resources.displayMetrics.density).roundToInt().coerceAtLeast(1)
+    style.addImage(PIN_ROOM_IMAGE, createBitmap(size, size))
+}
 
 /** A spot that is no place: the untagged pin wearing the outline of the place glyph. */
 internal const val SPOT_PIN_IMAGE = "place-pin-spot"

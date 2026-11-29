@@ -51,9 +51,8 @@ import org.maplibre.geojson.Point
 
 /**
  * The two maps whose subject is a place rather than a journey: one place at the zoom its own capture
- * radius frames, and the whole field of them at once. Three things cross between them — what a place
- * is ([PlaceMarker]), what it is drawn as ([markerIcon]) and the endpoint dot's id — and the zoom
- * range forces the rest apart.
+ * radius frames, and the whole field of them at once. What crosses between them is what a place
+ * is ([PlaceMarker]) and what it is drawn as ([markerIcon]); the zoom range forces the rest apart.
  */
 
 // --- One place ------------------------------------------------------------------------------
@@ -176,27 +175,19 @@ private const val IMG_NEIGHBOR = "marker-neighbor"
 private const val IMG_ASSIGNED = "marker-assigned"
 private const val IMG_ASSIGNED_NEIGHBOR = "marker-assigned-neighbor"
 
-/** The dot a captured track endpoint is drawn as, on both maps — the one image id they share. */
+/** The dot a captured track endpoint is drawn as, on the place map and the stay map. */
 private const val IMG_ENDPOINT = "marker-endpoint"
 
-/**
- * Registers the endpoint dot, [withOverviewDots] adding the orange and purple variants. One function
- * because the drawable and its shadow weight are one decision: a dot registered at a different weight
- * on one map reads as a different kind of thing on the other, which is the opposite of what sharing
- * the id says.
- */
-private fun addEndpointDotImages(ctx: Context, style: Style, withOverviewDots: Boolean = false) {
+/** The place map and the stay map share the endpoint dot, so its drawable and shadow weight are registered here once. */
+private fun addEndpointDotImage(ctx: Context, style: Style) {
     style.addImage(IMG_ENDPOINT, shadowedBitmap(ctx, R.drawable.ic_marker_endpoint, MarkerShadow.EVIDENCE))
-    if (withOverviewDots) {
-        style.addImage(
-            IMG_ENDPOINT_BRIEF,
-            shadowedBitmap(ctx, R.drawable.ic_marker_endpoint_brief, MarkerShadow.EVIDENCE),
-        )
-        style.addImage(
-            IMG_ENDPOINT_IMPORTED,
-            shadowedBitmap(ctx, R.drawable.ic_marker_endpoint_imported, MarkerShadow.EVIDENCE),
-        )
-    }
+}
+
+/** The rings an unnamed place is drawn as ([UnnamedDot]), registered at one weight on every map that shares their ids. */
+private fun addUnnamedDotImages(ctx: Context, style: Style) {
+    style.addImage(IMG_UNNAMED, shadowedBitmap(ctx, R.drawable.ic_marker_unnamed, MarkerShadow.EVIDENCE))
+    style.addImage(IMG_UNNAMED_BRIEF, shadowedBitmap(ctx, R.drawable.ic_marker_unnamed_brief, MarkerShadow.EVIDENCE))
+    style.addImage(IMG_UNNAMED_IMPORTED, shadowedBitmap(ctx, R.drawable.ic_marker_unnamed_imported, MarkerShadow.EVIDENCE))
 }
 
 private fun addStatedRingImage(ctx: Context, style: Style) {
@@ -209,7 +200,7 @@ private fun addPlaceLayers(ctx: Context, style: Style, dark: Boolean) {
     addContextCircleLayers(style, dark, PLACE_RIVAL_SOURCE, PLACE_RIVAL_FILL, PLACE_RIVAL_LINE)
     style.addSource(GeoJsonSource(PLACE_CIRCLE_SOURCE))
     addCaptureCircleLayers(style, PLACE_CIRCLE_SOURCE, PLACE_CIRCLE_FILL, PLACE_CIRCLE_LINE)
-    addEndpointDotImages(ctx, style)
+    addEndpointDotImage(ctx, style)
     style.addImage(IMG_NEIGHBOR, shadowedBitmap(ctx, R.drawable.ic_marker_neighbor, MarkerShadow.EVIDENCE))
     addStatedRingImage(ctx, style)
     style.addImage(
@@ -329,7 +320,7 @@ internal fun MapLibreMergeMap(
                     PropertyFactory.lineWidth(2.5f),
                 ),
             )
-            addEndpointDotImages(ctx, style, withOverviewDots = true)
+            addUnnamedDotImages(ctx, style)
             addPlacePinImages(ctx, style, PinSet.PlacesAndNeighbors)
             style.addSource(GeoJsonSource(MERGE_MARKER_SOURCE))
             style.addLayer(labeledSymbolLayer(dark, MERGE_MARKER_LAYER, MERGE_MARKER_SOURCE))
@@ -379,7 +370,7 @@ private fun mergeMarkers(places: List<MergeMapPlace>): FeatureCollection {
     for (p in places) {
         val muted = p.role != MergeRole.KEEPER
         val image = if (!p.place.isNamed && p.place.mark != null) {
-            IMG_ENDPOINT_IMPORTED
+            IMG_UNNAMED_IMPORTED
         } else {
             placePinImage(p.place.placeCategory, withGlyph = true, muted = muted)
         }
@@ -413,7 +404,7 @@ internal data class OverviewPlace(
     val marker: PlaceMarker,
     /** The place-detail key reported on tap. */
     val key: String,
-    /** Where markers overlap, the more visited draws on top and takes the tap. */
+    /** Where markers would overlap, the more visited claims the room. */
     val visits: Int,
     /** What it draws as while unnamed; a named or highlighted place is a pin whatever this says. */
     val dot: UnnamedDot = UnnamedDot.CLUSTER,
@@ -428,13 +419,13 @@ internal data class OverviewPlace(
 )
 
 internal enum class UnnamedDot(val imageId: String) {
-    CLUSTER(IMG_ENDPOINT),
+    CLUSTER(IMG_UNNAMED),
 
     /** Its only stay is a merge-eligible short stop: a likely split-track artifact, not a real visit. */
-    BRIEF(IMG_ENDPOINT_BRIEF),
+    BRIEF(IMG_UNNAMED_BRIEF),
 
     /** A row an import made ([Place.mark]). */
-    IMPORTED(IMG_ENDPOINT_IMPORTED),
+    IMPORTED(IMG_UNNAMED_IMPORTED),
     ;
 
     companion object {
@@ -475,8 +466,8 @@ internal fun stayPlacesOf(
 ): List<OverviewPlace> = overviewPlacesOf(summaries.filter { it.key in stayKeys }, mergeableAnchors)
 
 /**
- * Every place on one map: labeled pins for named places, small dots for unnamed clusters, sized
- * down the zoom range (see [overviewIconSize]) and framed to fit them all on open, unless [camera]
+ * Every place on one map: labeled pins for named places, dots for the rest (specks where there is no
+ * room, see [addOverviewLayers]), sized down the zoom range and framed to fit them all on open, unless [camera]
  * or [goTo] hands it a position — and again when [frameKey] asks. A pin is colored by its
  * category's group and shows the category's glyph at [GLYPH_ZOOM]. Tapping a marker reports its key
  * via [onOpen].
@@ -512,7 +503,7 @@ internal fun MapLibrePlacesMap(
         crosshair = crosshair,
         frame = { map -> if (opened != null) map.cameraPosition = opened else frameAllPlaces(map, places, maxZoom) },
         frameKey = frameKey,
-        // A filter changes the places a fit covers without moving the camera.
+        // Places arriving after the fit change what it covers without moving the camera.
         frameCovers = pins.takeIf { opened == null },
         openAt = goTo?.let { request -> { map -> moveCameraTo(map, request.at) } },
         centerRequest = goTo,
@@ -577,13 +568,17 @@ private fun overviewCircles(places: List<OverviewPlace>): FeatureCollection =
 /** The place-detail key of the overview marker within a finger's reach of [latLng], or null —
  *  the shared tap hit-test for every map that draws the overview place layer ([addOverviewLayers]). */
 internal fun overviewPlaceKeyNear(map: MapLibreMap, latLng: LatLng): String? =
-    featureNear(map, latLng, OVERVIEW_LAYER)?.getStringProperty(PLACE_KEY)
+    overviewFeatureNear(map, latLng)?.getStringProperty(PLACE_KEY)
 
-/** A marker hidden here is out of [featureNear]'s reach too. */
+/** A pin within reach answers before a nearer dot. */
+private fun overviewFeatureNear(map: MapLibreMap, latLng: LatLng): Feature? =
+    featureNear(map, latLng, OVERVIEW_LAYER) ?: featureNear(map, latLng, OVERVIEW_DOT_LAYER)
+
+/** Hiding the layers takes their markers out of [featureNear]'s reach too. */
 private fun showOverview(style: Style, shown: Boolean) {
     val visibility = PropertyFactory.visibility(if (shown) Property.VISIBLE else Property.NONE)
-    for (layer in listOf(OVERVIEW_LAYER, OVERVIEW_CIRCLE_FILL, OVERVIEW_CIRCLE_LINE)) {
-        style.getLayer(layer)?.setProperties(visibility)
+    for (layer in style.layers) {
+        if (layer.id.startsWith(OVERVIEW_PREFIX)) layer.setProperties(visibility)
     }
 }
 
@@ -637,13 +632,19 @@ internal class CameraCarry(private var carried: CameraPosition? = null) {
     fun position(): CameraPosition? = map?.cameraPosition
 }
 
-private const val OVERVIEW_SOURCE = "places-overview-src"
-private const val OVERVIEW_LAYER = "places-overview-layer"
-private const val OVERVIEW_CIRCLE_SOURCE = "places-overview-circle-src"
-private const val OVERVIEW_CIRCLE_FILL = "places-overview-circle-fill"
-private const val OVERVIEW_CIRCLE_LINE = "places-overview-circle-line"
-private const val IMG_ENDPOINT_BRIEF = "marker-endpoint-brief"
-private const val IMG_ENDPOINT_IMPORTED = "marker-endpoint-imported"
+/** Every overview source and layer id starts with this, which is how [showOverview] finds all the layers. */
+private const val OVERVIEW_PREFIX = "places-overview-"
+private const val OVERVIEW_SOURCE = "${OVERVIEW_PREFIX}src"
+private const val OVERVIEW_LAYER = "${OVERVIEW_PREFIX}layer"
+private const val OVERVIEW_DOT_LAYER = "${OVERVIEW_PREFIX}dot-layer"
+private const val OVERVIEW_SPECK_LAYER = "${OVERVIEW_PREFIX}speck-layer"
+private const val OVERVIEW_ROOM_LAYER = "${OVERVIEW_PREFIX}room-layer"
+private const val OVERVIEW_CIRCLE_SOURCE = "${OVERVIEW_PREFIX}circle-src"
+private const val OVERVIEW_CIRCLE_FILL = "${OVERVIEW_PREFIX}circle-fill"
+private const val OVERVIEW_CIRCLE_LINE = "${OVERVIEW_PREFIX}circle-line"
+private const val IMG_UNNAMED = "marker-unnamed"
+private const val IMG_UNNAMED_BRIEF = "marker-unnamed-brief"
+private const val IMG_UNNAMED_IMPORTED = "marker-unnamed-imported"
 
 /** The place-detail key a tapped feature reports back through [MapLibrePlacesMap]'s `onOpen`. */
 private const val PLACE_KEY = "key"
@@ -651,17 +652,18 @@ private const val PLACE_KEY = "key"
 /** The image a feature takes once it is drawn big enough to carry a glyph — see [GLYPH_ZOOM]. */
 private const val GLYPH_KEY = "glyph"
 
-/** What a feature *is*, kept apart from which image draws it: a pin's image id names its category. */
-private const val KIND_KEY = "kind"
-private const val KIND_PIN = "pin"
-private const val KIND_DOT = "dot"
+/** The zoom from which a feature shows as a dot ([Reveal.dotZoom]). */
+private const val DOT_ZOOM_KEY = "dotZoom"
+
+/** The zoom from which a feature shows as a pin ([Reveal.pinZoom]); absent on a place drawn only as a dot. */
+private const val PIN_ZOOM_KEY = "pinZoom"
 
 /**
  * The zoom from which an overview pin carries its category's glyph. Below it the pin is a colored
  * disc — the color survives being scaled down where a 24-unit glyph does not, and drawing the glyph
  * all the way out reads as a field of smudges rather than as symbols. It is also the ramp's middle
- * stop, so the glyph arrives on a pin already near full size: a glyph appearing on a marker still too
- * small to hold it is what the threshold exists to prevent.
+ * stop ([OverviewMarkers.pinScale]), so the glyph arrives on a pin already near full size: a glyph
+ * appearing on a marker still too small to hold it is what the threshold exists to prevent.
  *
  * A threshold at all is a property of a *field* of places, framed to fit however far apart they are.
  * The track map's two end pins carry their glyph and name at every zoom: two markers cannot smudge
@@ -672,7 +674,7 @@ private const val KIND_DOT = "dot"
  * `text-field` and `icon-size` all are — is evaluated at integer zooms alone, so a fractional
  * threshold silently takes effect at the integer above it.
  */
-private const val GLYPH_ZOOM = 9f
+internal const val GLYPH_ZOOM = 9f
 
 /**
  * The zoom from which an overview pin carries its place's name. Wider than this the map answers
@@ -682,73 +684,115 @@ private const val GLYPH_ZOOM = 9f
  */
 private const val LABEL_ZOOM = 11f
 
-// Shared by every map that draws the field of places — a style belongs to one MapView, so the
-// source and layer names cannot collide across screens.
-internal fun addOverviewLayers(ctx: Context, style: Style, dark: Boolean) {
-    addEndpointDotImages(ctx, style, withOverviewDots = true)
+/**
+ * Which places have room at a zoom is decided ahead of time ([revealZooms]) and read by each layer's
+ * filter, so a camera move costs no collision pass. A place without room for its dot is drawn as a
+ * speck under every marker, which claims no room and takes no tap.
+ *
+ * Shared by every map that draws the field of places: a style belongs to one MapView, so the source
+ * and layer names cannot collide across screens.
+ */
+internal fun addOverviewLayers(ctx: Context, style: Style, dark: Boolean, highlights: Boolean = false) {
+    addUnnamedDotImages(ctx, style)
     addPlacePinImages(ctx, style)
+    // The muted forms are drawn only around a highlighted place.
+    if (highlights) addMutedPinImages(ctx, style)
+    addPinRoomImage(ctx, style)
     style.addSource(GeoJsonSource(OVERVIEW_SOURCE))
-    val layer = labeledSymbolLayer(dark, OVERVIEW_LAYER, OVERVIEW_SOURCE).withProperties(
-        // Labels arrive at street zoom — a name is worth showing where a street is, not over a
-        // whole country, however big its pin. Emptied rather than faded out: an invisible label
-        // still takes part in collision and would push its neighbours' names around from behind.
-        PropertyFactory.textField(
-            Expression.step(
-                Expression.zoom(),
-                Expression.literal(""),
-                Expression.stop(LABEL_ZOOM, Expression.get(LABEL_KEY)),
-            ),
-        ),
+    val pinZoom = Expression.toNumber(Expression.get(PIN_ZOOM_KEY))
+    val pinShown = Expression.all(Expression.has(PIN_ZOOM_KEY), Expression.gte(Expression.zoom(), pinZoom))
+    val pinSize = OverviewMarkers.pinScale.expression()
+    val dotZoom = Expression.toNumber(Expression.get(DOT_ZOOM_KEY))
+    style.addLayer(
+        markerSymbolLayer(OVERVIEW_SPECK_LAYER, OVERVIEW_SOURCE)
+            .withProperties(
+                PropertyFactory.iconSize(byImage(OverviewMarkers::speckScale)),
+                PropertyFactory.iconOpacity(mutedOpacity(dark)),
+            )
+            .withFilter(Expression.lt(Expression.zoom(), dotZoom)),
     )
-    layer.withProperties(
-        // Every feature names both of its variants; zoom picks which one is drawn. A dot names
-        // its own icon twice — it has no glyph to gain, and a missing image draws nothing.
-        PropertyFactory.iconImage(
-            Expression.step(
-                Expression.zoom(),
-                Expression.get(ICON_KEY),
-                Expression.stop(GLYPH_ZOOM, Expression.get(GLYPH_KEY)),
+    style.addLayer(
+        markerSymbolLayer(OVERVIEW_DOT_LAYER, OVERVIEW_SOURCE)
+            .withProperties(
+                PropertyFactory.iconSize(overviewDotSize()),
+                PropertyFactory.iconOpacity(mutedOpacity(dark)),
+            )
+            .withFilter(
+                Expression.all(
+                    Expression.gte(Expression.zoom(), dotZoom),
+                    Expression.not(pinShown),
+                ),
             ),
-        ),
-        PropertyFactory.iconSize(overviewIconSize()),
     )
-    style.addLayer(layer)
+    style.addLayer(
+        labeledSymbolLayer(dark, OVERVIEW_LAYER, OVERVIEW_SOURCE)
+            .withProperties(
+                // Labels arrive at street zoom — a name is worth showing where a street is, not over a
+                // whole country, however big its pin. Emptied rather than faded out: an invisible label
+                // still takes part in collision and would push its neighbours' names around from behind.
+                PropertyFactory.textField(
+                    Expression.step(
+                        Expression.zoom(),
+                        Expression.literal(""),
+                        Expression.stop(LABEL_ZOOM, Expression.get(LABEL_KEY)),
+                    ),
+                ),
+                // Every feature names both of its variants; zoom picks which one is drawn.
+                PropertyFactory.iconImage(
+                    Expression.step(
+                        Expression.zoom(),
+                        Expression.get(ICON_KEY),
+                        Expression.stop(GLYPH_ZOOM, Expression.get(GLYPH_KEY)),
+                    ),
+                ),
+                PropertyFactory.iconSize(pinSize),
+                // A name hangs only ~1.6 dp below its own pin's room at full size, less than the default padding.
+                PropertyFactory.textPadding(0f),
+            )
+            .withFilter(pinShown),
+    )
+    // Names give way to every shown pin: this layer sits above the pins' own, and MapLibre places the upper layer first.
+    style.addLayer(
+        SymbolLayer(OVERVIEW_ROOM_LAYER, OVERVIEW_SOURCE)
+            .withProperties(
+                PropertyFactory.iconImage(PIN_ROOM_IMAGE),
+                PropertyFactory.iconSize(pinSize),
+                PropertyFactory.iconAllowOverlap(true),
+                PropertyFactory.iconPadding(0f),
+            )
+            .withFilter(pinShown),
+    )
 }
 
 /**
- * Marker size down a field of places' zoom range: the field is framed to fit every place at once,
- * so it opens as wide as its places are spread and pans down to a single street — one fixed size
- * cannot serve both. The pin shrinks the harder of the two, because a wide view is asking where the
- * places *are*, not which one is which; the dots shrink gently so they stay visible as a density
- * without ever catching the pin up.
- *
- * Zoom must be the interpolation's own input — it may not sit nested inside a per-feature
- * expression — so the ramp is over zoom with each stop choosing per feature, never the reverse.
- *
- * The ramp steps rather than glides: `icon-size` is a layout property, so this is sampled at whole
- * zooms and the sizes between the stops are the ones those samples land on.
+ * Steps rather than glides: `icon-size` is a layout property, so it is sampled at whole zooms.
  */
-private fun overviewIconSize(): Expression =
+private fun ZoomRamp.expression(): Expression =
     Expression.interpolate(
         Expression.linear(),
         Expression.zoom(),
-        // Interpolation clamps outside its stops, so the smallest size holds all the way out to a
-        // world view without a stop of its own down there.
-        Expression.stop(8f, sizeByMarker(pin = 0.4f, dot = 0.65f)),
-        Expression.stop(GLYPH_ZOOM, sizeByMarker(pin = 0.76f, dot = 0.8f)),
-        Expression.stop(12f, sizeByMarker(pin = 1f, dot = 1f)),
+        *stops.map { (zoom, scale) -> Expression.stop(zoom.toFloat(), scale) }.toTypedArray(),
     )
 
 /**
- * Keyed on the feature's kind rather than its icon id: a pin's id says which *category* it is, and
- * matching sixteen of those to learn it is a pin would put the palette in the size ramp.
+ * Zoom must be the interpolation's own input — it may not sit nested inside a per-feature
+ * expression — so the ramp is over zoom with each stop choosing per feature, never the reverse.
  */
-private fun sizeByMarker(pin: Float, dot: Float): Expression =
-    Expression.switchCase(
-        Expression.eq(Expression.get(KIND_KEY), Expression.literal(KIND_PIN)),
-        Expression.literal(pin),
-        Expression.literal(dot),
+private fun overviewDotSize(): Expression =
+    Expression.interpolate(
+        Expression.linear(),
+        Expression.zoom(),
+        *OverviewMarkers.dotScale.stops.map { (zoom, _) ->
+            Expression.stop(zoom.toFloat(), byImage { OverviewMarkers.dotScaleAt(zoom, it) })
+        }.toTypedArray(),
     )
+
+/** A feature with a pin zoom names a pin image under [ICON_KEY], so its scale is the pin image's. */
+private fun byImage(scale: (pin: Boolean) -> Float): Expression = Expression.switchCase(
+    Expression.has(PIN_ZOOM_KEY),
+    Expression.literal(scale(true)),
+    Expression.literal(scale(false)),
+)
 
 /**
  * The one feed of the source [addOverviewLayers] made, so every map showing the field of places builds it the same way.
@@ -760,21 +804,36 @@ internal fun StyledMap.OverviewPlacesFeed(places: List<OverviewPlace>, highlight
 }
 
 /**
- * With a [highlightKey], that place is a pin even while unnamed, being the spot the map is about,
- * and every other place is drawn muted, as context around it.
+ * With a [highlightKey], that place is a pin at every zoom even while unnamed, being the spot the map
+ * is about, and every other place is drawn muted, as context around it.
  */
-private fun overviewCollection(places: List<OverviewPlace>, highlightKey: String?): FeatureCollection =
-    FeatureCollection.fromFeatures(
-        // Drawn in source order, so the last feature is on top: named pins over unnamed dots, then
-        // the more visited over the less.
-        places.sortedWith(compareBy({ it.marker.label != null }, { it.visits })).map { p ->
+internal fun overviewCollection(places: List<OverviewPlace>, highlightKey: String?): FeatureCollection {
+    val ranked = places.sortedWith(
+        compareByDescending<OverviewPlace> { it.key == highlightKey }
+            .thenByDescending { it.marker.label != null }
+            .thenByDescending { it.visits },
+    )
+    val reveals = revealZooms(
+        ranked.map {
+            val shows = when {
+                it.key == highlightKey -> Shows.ALWAYS_PIN
+                it.marker.label != null -> Shows.PIN
+                else -> Shows.DOT
+            }
+            RevealCandidate(it.marker.location, shows)
+        },
+    )
+    // Drawn in source order, so the last feature is on top where markers still meet, and takes the tap.
+    return FeatureCollection.fromFeatures(
+        ranked.zip(reveals).asReversed().map { (p, reveal) ->
             val highlighted = p.key == highlightKey
             val unnamed = if (highlighted) placePinImage(null, withGlyph = true) else p.dot.imageId
             val muted = highlightKey != null && !highlighted
             Feature.fromGeometry(
                 p.marker.location.toPoint(),
                 JsonObject().apply {
-                    addProperty(KIND_KEY, if (p.marker.label != null || highlighted) KIND_PIN else KIND_DOT)
+                    addProperty(DOT_ZOOM_KEY, reveal.dotZoom)
+                    reveal.pinZoom?.let { addProperty(PIN_ZOOM_KEY, it) }
                     addProperty(ICON_KEY, markerIcon(p.marker, withGlyph = false, unnamed = unnamed))
                     addProperty(GLYPH_KEY, markerIcon(p.marker, withGlyph = true, unnamed = unnamed, muted = muted))
                     addProperty(LABEL_KEY, p.marker.label ?: "")
@@ -784,6 +843,7 @@ private fun overviewCollection(places: List<OverviewPlace>, highlightKey: String
             )
         },
     )
+}
 
 // --- Trip-endpoints map ---------------------------------------------------------------------
 
@@ -828,7 +888,7 @@ internal fun MapLibreTripMap(
     origin: Coordinate?,
     destination: Coordinate?,
     places: List<OverviewPlace>,
-    /** Whether [places] are drawn; hidden ones answer no tap either. */
+    /** Whether [places] are drawn; when not, they answer no tap either. */
     showPlaces: Boolean = true,
     /** The road shape the trip will be stored along, empty while it is its two ends alone. */
     shape: List<Coordinate>,
@@ -907,7 +967,7 @@ internal fun MapLibreTripMap(
                 onTouchingTap(touched)
                 true
             } else {
-                val feature = featureNear(map, at, OVERVIEW_LAYER)
+                val feature = overviewFeatureNear(map, at)
                 val point = feature?.geometry() as? Point
                 if (point != null) {
                     onPlaceTap(
@@ -1123,11 +1183,11 @@ internal fun MapLibreStayMap(
             // The place pins are added last so they draw over the tracks and endpoints.
             addContextLines(style, TOUCHING_LINES, dark)
             style.addSource(GeoJsonSource(STAY_ENDPOINT_SOURCE))
+            addEndpointDotImage(ctx, style)
             style.addLayer(markerSymbolLayer(STAY_ENDPOINT_LAYER, STAY_ENDPOINT_SOURCE))
             addStatedRingImage(ctx, style)
             addTouchingEndLayer(style)
-            addOverviewLayers(ctx, style, dark)
-            addMutedPinImages(ctx, style)
+            addOverviewLayers(ctx, style, dark, highlights = true)
         },
         styled = {
             OverviewCirclesFeed(others)

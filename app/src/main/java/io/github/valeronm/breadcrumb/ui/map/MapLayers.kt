@@ -173,8 +173,8 @@ private fun addCircleLayers(style: Style, sourceId: String, fillLayerId: String,
  * Shared base of the marker layers: an icon per feature, drawn in source order — the load-bearing
  * part: left to itself a symbol layer stacks point symbols by screen position, so the lower marker
  * covers the rest, and a collection with a hierarchy in it ends with the marker that matters most (a
- * place's pin among its dots, a track's start/end among rejected fixes). Overlap and placement are
- * off likewise: these are markers, not labels competing for room.
+ * place's pin among its dots, a track's start/end among rejected fixes). Icon overlap is allowed and
+ * icon placement ignored: these are markers, not labels competing for room.
  */
 internal fun markerSymbolLayer(id: String, source: String): SymbolLayer =
     SymbolLayer(id, source).withProperties(
@@ -225,7 +225,7 @@ internal fun labeledSymbolLayer(dark: Boolean, id: String, source: String): Symb
     PropertyFactory.textOpacity(mutedOpacity(dark)),
 )
 
-private fun mutedOpacity(dark: Boolean): Expression = Expression.switchCase(
+internal fun mutedOpacity(dark: Boolean): Expression = Expression.switchCase(
     Expression.has(MUTED_KEY),
     Expression.literal(contextOpacity(dark, NEIGHBOR_MUTED_OPACITY)),
     Expression.literal(1f),
