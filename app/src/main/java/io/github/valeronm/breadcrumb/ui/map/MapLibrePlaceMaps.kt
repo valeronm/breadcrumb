@@ -461,11 +461,12 @@ internal fun rememberStayPlaces(
     summaries: List<PlaceResolver.PlaceSummary>?,
     mergeableAnchors: Set<Long>,
 ): List<OverviewPlace> {
-    val stayKeys = remember(items) {
-        items.filterIsInstance<TimelineItem.StayItem>().mapNotNullTo(HashSet()) { it.place?.key }
-    }
+    val stayKeys = remember(items) { stayKeysOf(items) }
     return remember(summaries, stayKeys, mergeableAnchors) { stayPlacesOf(stayKeys, summaries.orEmpty(), mergeableAnchors) }
 }
+
+internal fun stayKeysOf(items: List<TimelineItem>): Set<String> =
+    items.filterIsInstance<TimelineItem.StayItem>().mapNotNullTo(HashSet()) { it.place?.key }
 
 internal fun stayPlacesOf(
     stayKeys: Set<String>,

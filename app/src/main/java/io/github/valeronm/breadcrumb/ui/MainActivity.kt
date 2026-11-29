@@ -12,7 +12,6 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,10 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.HistoryToggleOff
-import androidx.compose.material.icons.filled.Insights
-import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -59,7 +54,6 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -80,6 +74,7 @@ import io.github.valeronm.breadcrumb.BuildConfig
 import io.github.valeronm.breadcrumb.R
 import io.github.valeronm.breadcrumb.data.AndroidDistance
 import io.github.valeronm.breadcrumb.data.db.Place
+import io.github.valeronm.breadcrumb.data.db.TrackSummary
 import io.github.valeronm.breadcrumb.domain.atlas.ListedCity
 import io.github.valeronm.breadcrumb.domain.places.PlaceClusterer
 import io.github.valeronm.breadcrumb.domain.places.PlaceOverlap
@@ -105,6 +100,8 @@ import io.github.valeronm.breadcrumb.ui.map.MapShade
 import io.github.valeronm.breadcrumb.ui.map.PlaceMarker
 import io.github.valeronm.breadcrumb.ui.map.rememberNeighborhood
 import io.github.valeronm.breadcrumb.ui.map.toLatLng
+import io.github.valeronm.breadcrumb.ui.maptab.MapTab
+import io.github.valeronm.breadcrumb.ui.maptab.MapTabState
 import io.github.valeronm.breadcrumb.ui.places.MergePlacesScreen
 import io.github.valeronm.breadcrumb.ui.places.NewPlaceScreen
 import io.github.valeronm.breadcrumb.ui.places.PlaceDetailScreen
@@ -245,22 +242,6 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-private enum class HomeTab(
-    @StringRes val labelRes: Int,
-    val icon: ImageVector,
-    /**
-     * What the top bar calls the tab. Defaulted to the tab's own name, which is what every tab but
-     * one wants — two resources per tab is two places a translator can rename half of it.
-     */
-    @StringRes val titleRes: Int = labelRes,
-) {
-    // The Record tab heads the app rather than itself, so its title is the product's name.
-    RECORD(R.string.nav_record, Icons.Filled.MyLocation, titleRes = R.string.app_brand),
-    TIMELINE(R.string.nav_timeline, Icons.Filled.Route),
-    PLACES(R.string.nav_places, Icons.Filled.Place),
-    INSIGHTS(R.string.nav_insights, Icons.Filled.Insights),
-}
-
 /** A page the back stack can hold; each carries what identifies it and what it opens with. */
 private sealed interface Destination {
     /** [wholeTrip] opens on the trip [id] is part of. */
@@ -364,7 +345,15 @@ private fun MainScreen(
     val openGap: (Long) -> Unit = { backStack.open(Destination.GapPage(it)) }
     val openTripForm: (TripDraft) -> Unit = { backStack.open(Destination.TripForm(it)) }
     val openData: () -> Unit = { backStack.open(Destination.SettingsSection(SettingsPage.Data)) }
-    var selectedTab by remember { mutableStateOf(HomeTab.RECORD) }
+    var chosenTab by remember { mutableStateOf(HomeTab.RECORD) }
+    val selectedTab = shownTab(chosenTab, DebugTools.enabled)
+    val openWholeTrip: (Long) -> Unit = { backStack.open(Destination.TripPage(it, wholeTrip = true)) }
+    val openStay: (Long) -> Unit = { backStack.open(Destination.StayPage(it)) }
+    val openRecording: () -> Unit = { chosenTab = HomeTab.RECORD }
+    val replay: (TrackSummary) -> Unit = { track ->
+        TrackReplayer.start(context, track.id)
+        chosenTab = HomeTab.RECORD
+    }
     val tabStateHolder = rememberSaveableStateHolder()
     // A tab switch replaces the tab's whole composition, but disposing a focused search field is
     // not a reliable keyboard dismissal — drop the focus with the tab that owned it.
@@ -373,6 +362,7 @@ private fun MainScreen(
 
     // Held here: a tab or the list/map toggle leaving composition drops the map page's own remember.
     val placesMapCamera = remember { CameraCarry() }
+    val mapTabState = remember { MapTabState() }
     // What another screen has asked the Timeline to land on — see [TimelineJump].
     var timelineJump by remember { mutableStateOf<TimelineJump?>(null) }
     // Tapping the open Places tab sends it home. A counter rather than a slot like the Timeline's,
@@ -387,7 +377,7 @@ private fun MainScreen(
     val showOnTimeline: (TimelineJump) -> Unit = { jump ->
         timelineJump = jump
         backStack.clear()
-        selectedTab = HomeTab.TIMELINE
+        chosenTab = HomeTab.TIMELINE
     }
 
     // Owned here, not in a tab: a tab switch disposes the tab's composition and its coroutine scope,
@@ -461,19 +451,19 @@ private fun MainScreen(
                             }
                         },
                         actions = {
-                            // Only where the trip would land: the Timeline is the one tab that shows
-                            // what a manual entry changes.
-                            if (selectedTab == HomeTab.TIMELINE) {
-                                if (hasMissingRecordings) {
-                                    IconButton(onClick = { backStack.open(Destination.MissingRecordingsPage) }) {
-                                        Icon(
-                                            Icons.Filled.HistoryToggleOff,
-                                            contentDescription = stringResource(R.string.missing_recordings_title),
-                                        )
-                                    }
+                            // Only on the tabs that show what a manual entry changes.
+                            if (selectedTab == HomeTab.TIMELINE && hasMissingRecordings) {
+                                IconButton(onClick = { backStack.open(Destination.MissingRecordingsPage) }) {
+                                    Icon(
+                                        Icons.Filled.HistoryToggleOff,
+                                        contentDescription = stringResource(R.string.missing_recordings_title),
+                                    )
                                 }
+                            }
+                            if (selectedTab == HomeTab.TIMELINE || selectedTab == HomeTab.MAP) {
                                 IconButton(onClick = {
-                                    backStack.open(Destination.TripForm(TripDraft(day = timelineViewedDay.read())))
+                                    val day = if (selectedTab == HomeTab.MAP) mapTabState.day else timelineViewedDay.read()
+                                    backStack.open(Destination.TripForm(TripDraft(day = day)))
                                 }) {
                                     Icon(
                                         Icons.Filled.Add,
@@ -507,16 +497,17 @@ private fun MainScreen(
                         modifier = Modifier.onSizeChanged { tabsBarHeightPx = it.height },
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
-                        for (tab in HomeTab.entries) {
+                        for (tab in homeTabs(DebugTools.enabled)) {
                             NavigationBarItem(
                                 selected = selectedTab == tab,
                                 onClick = {
                                     // Re-tapping the open tab is the standard "go home" gesture: the
                                     // Timeline returns to today, Places to the top of its list or the
                                     // whole field of places. The tabs that don't wander take nothing.
-                                    if (selectedTab != tab) {
-                                        selectedTab = tab
-                                    } else {
+                                    val reselected = selectedTab == tab
+                                    // Written on a re-tap too: the shown tab can stand in for a hidden choice.
+                                    chosenTab = tab
+                                    if (reselected) {
                                         when (tab) {
                                             HomeTab.TIMELINE -> timelineJump = TimelineJump.Home
                                             HomeTab.PLACES -> placesHomeRequest++
@@ -558,16 +549,13 @@ private fun MainScreen(
                                 onJumpShown = { timelineJump = null },
                                 viewedDay = timelineViewedDay,
                                 onOpen = openTrack,
-                                onOpenTrip = { backStack.open(Destination.TripPage(it, wholeTrip = true)) },
+                                onOpenTrip = openWholeTrip,
                                 onOpenPlace = openPlace,
                                 onOpenJourney = openJourney,
                                 onOpenGap = openGap,
-                                onOpenStay = { backStack.open(Destination.StayPage(it)) },
-                                onReplay = { track ->
-                                    TrackReplayer.start(context, track.id)
-                                    selectedTab = HomeTab.RECORD
-                                },
-                                onOpenRecording = { selectedTab = HomeTab.RECORD },
+                                onOpenStay = openStay,
+                                onReplay = replay,
+                                onOpenRecording = openRecording,
                                 onOpenData = openData,
                             )
 
@@ -583,6 +571,21 @@ private fun MainScreen(
                                 onOpenJourney = openJourney,
                                 onOpenData = openData,
                                 onOpenCity = { backStack.open(Destination.CityPage(it)) },
+                            )
+                            HomeTab.MAP -> MapTab(
+                                items = timeline,
+                                viewModel = viewModel,
+                                state = mapTabState,
+                                undo = undo,
+                                onOpen = openTrack,
+                                onOpenTrip = openWholeTrip,
+                                onOpenPlace = openPlace,
+                                onOpenJourney = openJourney,
+                                onOpenGap = openGap,
+                                onOpenStay = openStay,
+                                onReplay = replay,
+                                onOpenRecording = openRecording,
+                                onOpenData = openData,
                             )
                         }
                     }

@@ -129,8 +129,7 @@ internal fun PlacesTab(
     }
     val focusManager = LocalFocusManager.current
     var sort by remember { mutableStateOf(PlacesSort.fromSettings(context)) }
-    var showRareStops by remember { mutableStateOf(AppSettings.placesShowRareStops(context)) }
-    var showLongAgo by remember { mutableStateOf(AppSettings.placesShowLongAgo(context)) }
+    val chips = rememberPlacesChips()
     var showOutlines by rememberSaveable { mutableStateOf(false) }
 
     val sorted = remember(sort, places) {
@@ -161,8 +160,8 @@ internal fun PlacesTab(
     // places under a rule the screen gives no way to see or turn off. The rare-stops chip's off
     // default also hides the map's orange brief-stop dots, a one-off stop being a rare cluster by
     // definition.
-    val mapFilter = remember(sorted, showRareStops, showLongAgo) {
-        filterPlacesMap(sorted, showRareStops, showLongAgo, longAgoCutoff())
+    val mapFilter = remember(sorted, chips.showRareStops, chips.showLongAgo) {
+        filterPlacesMap(sorted, chips.showRareStops, chips.showLongAgo, longAgoCutoff())
     }
     val mapPlaces = remember(mapFilter, mergeableAnchors) { overviewPlacesOf(mapFilter.visible, mergeableAnchors) }
     // Folded once per list change rather than once per place per keystroke: accent-stripping is an
@@ -219,20 +218,7 @@ internal fun PlacesTab(
                     showOutlines = showOutlines && DebugTools.enabled,
                     loadOutlines = viewModel::countryOutlines,
                 ) {
-                    MapFilterChip(
-                        selected = showRareStops,
-                        label = stringResource(R.string.places_rare_stops),
-                    ) {
-                        showRareStops = !showRareStops
-                        AppSettings.setPlacesShowRareStops(context, showRareStops)
-                    }
-                    MapFilterChip(
-                        selected = showLongAgo,
-                        label = stringResource(R.string.places_long_ago),
-                    ) {
-                        showLongAgo = !showLongAgo
-                        AppSettings.setPlacesShowLongAgo(context, showLongAgo)
-                    }
+                    PlacesFilterChips(chips)
                     if (DebugTools.enabled) {
                         MapFilterChip(selected = showOutlines, label = stringResource(R.string.places_country_outlines)) {
                             showOutlines = !showOutlines
@@ -531,4 +517,4 @@ private fun placeScrubberStops(listed: List<PlaceResolver.PlaceSummary>): List<S
     remember(listed) { listed.mapIndexed { index, summary -> ScrollStop(summary, index) } }
 
 /** Before this, a place's last visit is long ago. */
-private fun longAgoCutoff(): Long = ZonedDateTime.now(timelineZone()).minusYears(1).toInstant().toEpochMilli()
+internal fun longAgoCutoff(): Long = ZonedDateTime.now(timelineZone()).minusYears(1).toInstant().toEpochMilli()

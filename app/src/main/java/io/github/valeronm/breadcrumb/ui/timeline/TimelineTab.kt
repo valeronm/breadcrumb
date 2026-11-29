@@ -206,33 +206,8 @@ internal fun TimelineTab(
     // installed, and a closure left over from a previous composition would read dead state.
     viewedDay.read = { null }
 
-    // Held on the empty/progress screen for the whole restore or import, not just while the list
-    // is empty: the first inserted batch would otherwise replace this screen (and its progress
-    // text) with a timeline that keeps re-deriving as tracks pour in. The finished timeline appears
-    // at once.
-    val restoreProgress by viewModel.importExport.restoreProgress.collectAsStateWithLifecycle()
-    val googleImportProgress by viewModel.importExport.googleTimelineImportProgress.collectAsStateWithLifecycle()
-    val recording by viewModel.recordingRow.collectAsStateWithLifecycle()
-    // In priority order: a restore or import outranks everything, since that screen reports its
-    // progress for the whole run; then "not derived yet"; then a history that really is empty.
     // Gated above the switch rather than per view: both views would show the same blank.
-    when {
-        restoreProgress != null || googleImportProgress != null -> {
-            EmptyTracksState(viewModel, onOpenData)
-            return
-        }
-        items == null -> {
-            DerivingState(Modifier.fillMaxSize())
-            return
-        }
-        // A recording alone is not an empty history: the list shows its row.
-        items.isEmpty() && recording == null -> {
-            EmptyTracksState(viewModel, onOpenData)
-            return
-        }
-    }
-    // The trailing stay closes at the recording's start.
-    val shown = remember(items, recording) { recording?.let { listOf(it) + items } ?: items }
+    val shown = shownTimeline(items, viewModel, onOpenData) ?: return
 
     // The two views are one timeline looked at two ways, so they share their day: a switch to the
     // map opens it on the day being read, and a return to the list lands on the day the map was
@@ -311,8 +286,7 @@ internal fun TimelineTab(
     // The journey context both views draw — which days sit inside a trip, and where. Derived at
     // the tab rather than per view: a view is disposed on switching away and would rebuild the
     // index per switch (the reasoning PlacesTab keeps for its map dots).
-    val travels by viewModel.travels.collectAsStateWithLifecycle()
-    val awayDays = remember(travels) { awayDaysOf(travels.orEmpty(), timelineZone()) }
+    val awayDays = rememberAwayDays(viewModel)
 
     // Each view keeps its state across switches — above all the list's scroll position, which is
     // what makes "only if the map moved" above worth deciding.
@@ -362,6 +336,33 @@ internal fun TimelineTab(
             }
         }
     }
+}
+
+/** Draws the state that replaces the rows, and returns null while one does. */
+@Composable
+internal fun shownTimeline(
+    items: List<TimelineItem>?,
+    viewModel: TrackListViewModel,
+    onOpenData: () -> Unit,
+): List<TimelineItem>? {
+    // Held on the empty/progress screen for the whole restore or import, not just while the list
+    // is empty: the first inserted batch would otherwise replace this screen (and its progress
+    // text) with a timeline that keeps re-deriving as tracks pour in. The finished timeline appears
+    // at once.
+    val restoreProgress by viewModel.importExport.restoreProgress.collectAsStateWithLifecycle()
+    val googleImportProgress by viewModel.importExport.googleTimelineImportProgress.collectAsStateWithLifecycle()
+    val recording by viewModel.recordingRow.collectAsStateWithLifecycle()
+    // In priority order: a restore or import outranks everything, since that screen reports its
+    // progress for the whole run; then "not derived yet"; then a history that really is empty.
+    when {
+        restoreProgress != null || googleImportProgress != null -> EmptyTracksState(viewModel, onOpenData)
+        items == null -> DerivingState(Modifier.fillMaxSize())
+        // A recording alone is not an empty history: the list shows its row.
+        items.isEmpty() && recording == null -> EmptyTracksState(viewModel, onOpenData)
+        // The trailing stay closes at the recording's start.
+        else -> return remember(items, recording) { recording?.let { listOf(it) + items } ?: items }
+    }
+    return null
 }
 
 @Composable
@@ -493,7 +494,7 @@ private fun TimelineListPage(
             ) {
                 groups.forEach { group ->
                     val dayItems = group.items
-                    val dayTracks = dayItems.filterIsInstance<TimelineItem.TrackItem>().flatMap { it.trip.parts }
+                    val dayTracks = dayItems.trackParts()
                     val away = awayDays[group.date]
                     stickyHeading(key = group.headingKey) {
                         val label = dayLabelOf(group.date)
@@ -526,6 +527,41 @@ private fun TimelineListPage(
     }
 }
 
+internal fun List<TimelineItem>.trackParts(): List<TrackSummary> =
+    filterIsInstance<TimelineItem.TrackItem>().flatMap { it.trip.parts }
+
+@Composable
+internal fun rememberDayItems(items: List<TimelineItem>, day: LocalDate): List<TimelineItem> {
+    // Indexed once per emission rather than filtered per day step: filing is time-zone arithmetic
+    // per row, and an arrow tap re-asking it of the whole history would pay O(history) for a
+    // handful of rows. groupBy welds a crossing's repeated date into one entry, which is right
+    // here — the map shows the whole date, however many runs the list cut it into.
+    val itemsByDay = remember(items) { items.groupBy { it.filedOn } }
+    return itemsByDay[day].orEmpty()
+}
+
+internal class DayLines(val recorded: JourneyLineLoad, val live: JourneyLineLoad)
+
+@Composable
+internal fun rememberDayLines(
+    viewModel: TrackListViewModel,
+    dayItems: List<TimelineItem>,
+    dayTracks: List<TrackSummary>,
+): DayLines {
+    val recorded = rememberJourneyLines(viewModel.journeyPolylines, dayTracks, clearOnReload = true)
+    val recording = dayItems.firstNotNullOfOrNull { it as? TimelineItem.RecordingItem }
+    val openTrackFixes by viewModel.openTrackFixes.collectAsStateWithLifecycle()
+    val live = recording?.let { rememberRecordingLine(it, openTrackFixes?.takeIf { f -> f.trackId == it.trackId }?.good) }
+        ?: JourneyLineLoad(emptyList(), complete = true)
+    return DayLines(recorded, live)
+}
+
+@Composable
+internal fun rememberAwayDays(viewModel: TrackListViewModel): Map<LocalDate, AwayDay> {
+    val travels by viewModel.travels.collectAsStateWithLifecycle()
+    return remember(travels) { awayDaysOf(travels.orEmpty(), timelineZone()) }
+}
+
 /**
  * One day of the timeline on a map: its tracks colored by activity and the places its stays
  * resolved to, in the journey map's vocabulary — same lines, same pins, one day at a time.
@@ -547,20 +583,12 @@ private fun TimelineMapPage(
     /** Open the journey detail — the band over a day inside one is the way in, as on the list. */
     onOpenJourney: (TravelNaming.Summary) -> Unit,
 ) {
-    // Indexed once per emission rather than filtered per day step: filing is time-zone arithmetic
-    // per row, and an arrow tap re-asking it of the whole history would pay O(history) for a
-    // handful of rows. groupBy welds a crossing's repeated date into one entry, which is right
-    // here — the map shows the whole date, however many runs the list cut it into.
-    val itemsByDay = remember(items) { items.groupBy { it.filedOn } }
-    val dayItems = itemsByDay[day].orEmpty()
-    val dayTracks = remember(dayItems) {
-        dayItems.filterIsInstance<TimelineItem.TrackItem>().flatMap { it.trip.parts }
-    }
-    val load = rememberJourneyLines(viewModel.journeyPolylines, dayTracks, clearOnReload = true)
+    val dayItems = rememberDayItems(items, day)
+    val dayTracks = remember(dayItems) { dayItems.trackParts() }
+    val lines = rememberDayLines(viewModel, dayItems, dayTracks)
+    val load = lines.recorded
+    val live = lines.live
     val recording = dayItems.firstNotNullOfOrNull { it as? TimelineItem.RecordingItem }
-    val openTrackFixes by viewModel.openTrackFixes.collectAsStateWithLifecycle()
-    val live = recording?.let { rememberRecordingLine(it, openTrackFixes?.takeIf { f -> f.trackId == it.trackId }?.good) }
-        ?: JourneyLineLoad(emptyList(), complete = true)
 
     val placeSummaries by viewModel.places.collectAsStateWithLifecycle()
     val mergeableAnchors by viewModel.mergeableAnchors.collectAsStateWithLifecycle()
@@ -606,7 +634,7 @@ private fun TimelineMapPage(
  * jump anywhere, a hand-entered future trip being reachable that way.
  */
 @Composable
-private fun DaySelector(day: LocalDate, onSelect: (LocalDate) -> Unit) {
+internal fun DaySelector(day: LocalDate, onSelect: (LocalDate) -> Unit) {
     val today = LocalDate.now(timelineZone())
     val dayLabelOf = rememberDayLabel()
     var pickerOpen by remember { mutableStateOf(false) }
@@ -663,7 +691,7 @@ private fun DaySelector(day: LocalDate, onSelect: (LocalDate) -> Unit) {
  * can act on.
  */
 @Composable
-private fun TravelHeading(away: AwayDay, modifier: Modifier = Modifier, onOpen: () -> Unit) {
+internal fun TravelHeading(away: AwayDay, modifier: Modifier = Modifier, onOpen: () -> Unit) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -732,7 +760,7 @@ internal fun ColumnScope.DayHeader(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DayTotals(
+internal fun DayTotals(
     dayTracks: List<TrackSummary>,
     dayItems: List<TimelineItem>,
     modifier: Modifier = Modifier,
