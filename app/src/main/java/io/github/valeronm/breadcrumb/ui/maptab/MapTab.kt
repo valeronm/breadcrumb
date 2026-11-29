@@ -62,6 +62,13 @@ internal class MapTabState {
     var framing by mutableStateOf(MapFraming())
     var coveredPx by mutableIntStateOf(0)
     val camera = CameraCarry()
+    var homeRequest by mutableIntStateOf(0)
+        private set
+
+    fun home() {
+        day = LocalDate.now(timelineZone())
+        homeRequest++
+    }
 }
 
 @Composable
@@ -112,9 +119,9 @@ internal fun MapTab(
     var restingPx by remember { mutableIntStateOf(0) }
     val ready = summaries != null && load.complete && live.complete && restingPx > 0
     // Held until the day is complete: a refit would otherwise take a frame still filling in.
-    SideEffect(ready, day, restingPx) {
+    SideEffect(ready, day, restingPx, state.homeRequest) {
         if (ready) {
-            state.framing = state.framing.framed(day)
+            state.framing = state.framing.framed(day, state.homeRequest)
             state.coveredPx = restingPx
         }
     }
@@ -146,7 +153,7 @@ internal fun MapTab(
                 liveLines = live.lines,
                 places = places,
                 frame = frame,
-                frameKey = state.framing.day,
+                frameKey = state.framing,
                 camera = state.camera,
                 coveredPx = state.coveredPx,
                 obscured = obscured,

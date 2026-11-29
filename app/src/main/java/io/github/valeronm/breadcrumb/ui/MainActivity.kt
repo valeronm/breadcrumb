@@ -509,8 +509,9 @@ private fun MainScreen(
                                 selected = selectedTab == tab,
                                 onClick = {
                                     // Re-tapping the open tab is the standard "go home" gesture: the
-                                    // Timeline returns to today, Places to the top of its list or the
-                                    // whole field of places. The tabs that don't wander take nothing.
+                                    // Timeline and the Map tab return to today, Places to the top of its
+                                    // list or the whole field of places. The tabs that don't wander take
+                                    // nothing.
                                     val reselected = selectedTab == tab
                                     // Written on a re-tap too: the shown tab can stand in for a hidden choice.
                                     chosenTab = tab
@@ -518,6 +519,7 @@ private fun MainScreen(
                                         when (tab) {
                                             HomeTab.TIMELINE -> timelineJump = TimelineJump.Home
                                             HomeTab.PLACES -> placesHomeRequest++
+                                            HomeTab.MAP -> mapTabState.home()
                                             else -> Unit
                                         }
                                     }

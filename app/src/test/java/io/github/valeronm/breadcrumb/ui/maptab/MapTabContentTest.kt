@@ -41,18 +41,29 @@ class MapTabContentTest {
     }
 
     @Test fun `the first day framed is still the opening`() {
-        assertEquals(MapFraming(DAY, pastOpening = false), MapFraming().framed(DAY))
+        assertEquals(MapFraming(DAY, pastOpening = false), MapFraming().framed(DAY, 0))
     }
 
     @Test fun `framing the same day again changes nothing`() {
-        val framing = MapFraming().framed(DAY)
-        assertEquals(framing, framing.framed(DAY))
+        val framing = MapFraming().framed(DAY, 0)
+        assertEquals(framing, framing.framed(DAY, 0))
+    }
+
+    @Test fun `a home request frames the shown day again`() {
+        val framing = MapFraming().framed(DAY, 0)
+        val home = framing.framed(DAY, home = 1)
+        assertEquals(MapFraming(DAY, pastOpening = false, home = 1), home)
+    }
+
+    @Test fun `a home request already framed changes nothing`() {
+        val home = MapFraming().framed(DAY, 0).framed(DAY, home = 1)
+        assertEquals(home, home.framed(DAY, home = 1))
     }
 
     @Test fun `framing another day ends the opening, even back on the first`() {
-        val moved = MapFraming().framed(DAY).framed(DAY.minusDays(1))
+        val moved = MapFraming().framed(DAY, 0).framed(DAY.minusDays(1), 0)
         assertEquals(MapFraming(DAY.minusDays(1), pastOpening = true), moved)
-        assertEquals(MapFraming(DAY, pastOpening = true), moved.framed(DAY))
+        assertEquals(MapFraming(DAY, pastOpening = true), moved.framed(DAY, 0))
     }
 
     private fun drawn(summaries: List<PlaceResolver.PlaceSummary>, dayKeys: Set<String>, chipsOn: Boolean = false) =

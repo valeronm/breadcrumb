@@ -27,7 +27,11 @@ internal fun mapTabFrame(
     opening: Boolean,
 ): List<Coordinate> = (lineCorners + dayPlaces).ifEmpty { if (opening) allPlaces else emptyList() }
 
-internal data class MapFraming(val day: LocalDate? = null, val pastOpening: Boolean = false) {
-    fun framed(next: LocalDate): MapFraming =
-        if (next == day) this else MapFraming(next, pastOpening = day != null)
+/** [home] counts the open tab tapped again, each tap framing the day anew even where it is already shown. */
+internal data class MapFraming(val day: LocalDate? = null, val pastOpening: Boolean = false, val home: Int = 0) {
+    fun framed(next: LocalDate, home: Int): MapFraming = when {
+        next != day -> MapFraming(next, pastOpening = day != null, home = home)
+        home != this.home -> copy(home = home)
+        else -> this
+    }
 }
