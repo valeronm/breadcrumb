@@ -308,7 +308,7 @@ class TrackRepositoryTest {
     @Test fun `a track that starts lingering loses its head instead of its tail`() = runTest {
         val id = repository.startTrack(ActivityType.WALKING, TEST_START)
         // 15 min lingering before departure, then 10 min of walking. The linger must be long:
-        // the departure passes *through* the corral, dragging every dwell window's exit ~40 m
+        // the departure passes *through* the corral, dragging every corral window's exit ~40 m
         // along the walk, and only a long span dilutes that below the drift gate — a short
         // start-stay followed by walking away is deliberately not detectable (transit-shaped).
         repository.addPoints(

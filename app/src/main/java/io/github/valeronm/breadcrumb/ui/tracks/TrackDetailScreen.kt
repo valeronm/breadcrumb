@@ -138,7 +138,7 @@ import io.github.valeronm.breadcrumb.ui.map.legendShape
 import io.github.valeronm.breadcrumb.ui.map.mapActivityArgb
 import io.github.valeronm.breadcrumb.ui.map.plotLabel
 import io.github.valeronm.breadcrumb.ui.map.plottedSeries
-import io.github.valeronm.breadcrumb.ui.map.rememberDebugCircles
+import io.github.valeronm.breadcrumb.ui.map.rememberDebugStops
 import io.github.valeronm.breadcrumb.ui.map.solidColoring
 import io.github.valeronm.breadcrumb.ui.map.trackColoring
 import io.github.valeronm.breadcrumb.ui.map.tripEnds
@@ -224,7 +224,7 @@ internal fun TrackDetailScreen(
     val startZone = zones.start
     val points = trackPoints?.good
     val stayPoints = trackPoints?.edgeStay.orEmpty()
-    val debugCircles by rememberDebugCircles(trackPoints, summary?.source)
+    val debugStops by rememberDebugStops(trackPoints, summary?.source)
     // Recording that ran on past the stop at either edge: the stored fixes grouped back into one
     // run per edge, each hanging off the good fix that ends the track.
     val overruns = remember(points, stayPoints) {
@@ -336,7 +336,7 @@ internal fun TrackDetailScreen(
                             cut = cutState,
                             onCutOffered = { index: Int -> offeredCut = index }.takeIf { splittable },
                             onCut = { showSplitDialog = true },
-                            stops = debugCircles.stops,
+                            stops = debugStops,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -389,7 +389,7 @@ internal fun TrackDetailScreen(
                     showLegend = summary != null,
                     noisyLegend = { if (shownMarkers.isNotEmpty()) NoisyLegend(shownMarkers) },
                     selectedIndex = { selectedIndex },
-                    debugCircles = debugCircles,
+                    debugStops = debugStops,
                     overruns = shownOverruns,
                     endPlaces = route.places,
                     endLinks = route.links,

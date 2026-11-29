@@ -43,7 +43,7 @@ class TrackBoundsTest {
         // The shape this rule exists for: the phone stops getting fixes at an arrival — a garage,
         // indoors — and Activity Recognition reports the stop minutes later, closing the row there.
         // Held, that span claims a whereabouts nothing measured, and holds it against the stay next
-        // door. The overrun rule cannot reach it: with no fixes past the last one there is no dwell
+        // door. The overrun rule cannot reach it: with no fixes past the last one there is no stop
         // to find and no speed collapse to place a cut in.
         val points = (0..5).map { pt(it * 10_000L) }
 

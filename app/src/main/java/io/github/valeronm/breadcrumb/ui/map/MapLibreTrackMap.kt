@@ -75,7 +75,7 @@ internal fun MapLibreTrackMap(
     // An index into [points], read only while drawing, so a new selection redraws the marker without
     // recomposing the map.
     selectedIndex: (() -> Int?)? = null,
-    debugCircles: DebugCircles = DebugCircles.NONE,
+    debugStops: List<DebugStop> = emptyList(),
     // Stops the recording ran on through at either edge, as stored: one point run per edge,
     // drawn grayed off the end of the track line.
     overruns: List<TrackSettle.Overrun> = emptyList(),
@@ -144,7 +144,7 @@ internal fun MapLibreTrackMap(
             style.addSource(GeoJsonSource(END_LINK_SOURCE))
             addConnectorLayer(style, dark, END_LINK_LAYER, END_LINK_SOURCE)
             addContextLines(style, PART_LINES, dark)
-            addDebugCircles(style)
+            addDebugStopCircles(style)
             addCasedLines(style, TRACK_LINE)
             addEdgeStayLayer(style, dark) // over the line, off its ends
             addMarkers(ctx, style)
@@ -163,8 +163,7 @@ internal fun MapLibreTrackMap(
             ContextLineBuild(PART_LINES, contextParts, partArgb, activity, smoothed) {
                 partLines(contextParts, partArgb, activity, smoothed)
             }
-            SourceFeed(STOP_SOURCE, debugCircles.stops) { circleCollection(debugCircles.stops.map { it.circle }) }
-            SourceFeed(DWELL_SOURCE, debugCircles.dwells) { circleCollection(debugCircles.dwells) }
+            SourceFeed(STOP_SOURCE, debugStops) { circleCollection(debugStops.map { it.circle }) }
             CasedLineBuild(TRACK_LINE, points, colors, dashed, subjectParts, activity, partArgb, smoothed) {
                 partLines(subjectParts, partArgb, activity, smoothed) +
                     CasedLine(points, drawn.value, colors, dashed, greatCircleLegs)
@@ -216,9 +215,6 @@ private const val IMG_NOISY_GNSS = "marker-noisy-gnss"
 private const val STOP_SOURCE = "stop-src"
 private const val STOP_FILL = "stop-fill"
 private const val STOP_LINE = "stop-line"
-private const val DWELL_SOURCE = "dwell-src"
-private const val DWELL_FILL = "dwell-fill"
-private const val DWELL_LINE = "dwell-line"
 
 private const val EDGE_STAY_SOURCE = "edge-stay-src"
 private const val EDGE_STAY_LAYER = "edge-stay-layer"
@@ -253,11 +249,9 @@ private fun addEdgeStayLayer(style: Style, dark: Boolean) {
     )
 }
 
-private fun addDebugCircles(style: Style) {
+private fun addDebugStopCircles(style: Style) {
     style.addSource(GeoJsonSource(STOP_SOURCE))
-    addDebugCircleLayers(style, STOP_SOURCE, STOP_FILL, STOP_LINE, CircleInk.STOP)
-    style.addSource(GeoJsonSource(DWELL_SOURCE))
-    addDebugCircleLayers(style, DWELL_SOURCE, DWELL_FILL, DWELL_LINE, CircleInk.DWELL)
+    addDebugCircleLayers(style, STOP_SOURCE, STOP_FILL, STOP_LINE)
 }
 
 private fun addEndPlaceAreas(style: Style, dark: Boolean) {

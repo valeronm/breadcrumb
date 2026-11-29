@@ -176,7 +176,7 @@ class EdgeStayDetectorTest {
     }
 
     @Test
-    fun `a mid-track dwell is not an edge stay`() {
+    fun `a mid-track stop is not an edge stay`() {
         assertTrue(
             detect(
                 walk(0.0, 80.0, 0, 10) +
@@ -247,12 +247,12 @@ class EdgeStayDetectorTest {
     }
 
     @Test
-    fun `a late first moving bin retracts the cut to the dwell rather than eating the journey`() {
+    fun `a late first moving bin retracts the cut to the corral rather than eating the journey`() {
         // Bins that only reach the moving threshold a minute into the drive would cut hundreds
         // of meters of ordinary driving off its start.
         // Here the platform reports a flat zero for the first minute (an import's speed-less
         // shape), so those bins can't vote — and the span the bin edge would cut ranges far
-        // beyond anything a stop could cover, which pulls the cut back to the dwell's own bound.
+        // beyond anything a stop could cover, which pulls the cut back to the corral's own bound.
         val blindDrive = walk(120.0, 600.0, 3 * MIN, 8)
             .mapIndexed { i, p -> if (i < 4) p.copy(speed = 0f) else p }
         val stays = detect(linger(0.0, 5.0, 0, 3) + blindDrive)
@@ -362,10 +362,10 @@ class EdgeStayDetectorTest {
     }
 
     @Test
-    fun `a bin edge that ranges too far falls back to the dwell's own bound`() {
+    fun `a bin edge that ranges too far falls back to the corral's own bound`() {
         // The two stages can disagree about which stretch they mean. Here travel carries on after
         // the last *moving* bin — slowly enough to clear the bar, far enough to matter — so cutting
-        // from the bin edge would take 160 m of real ground off the track. The dwell's bound names
+        // from the bin edge would take 160 m of real ground off the track. The corral's bound names
         // the stop itself, and stage 2 defers to it rather than trimming what was driven.
         val fast = walk(0.0, 120.0, 0L, 8)              // 2 m/s: moving
         val crawl = walk(960.0, 40.0, 8 * MIN, 4)       // 0.67 m/s: under the moving bar
@@ -375,7 +375,7 @@ class EdgeStayDetectorTest {
 
         assertEquals(EdgeStayDetector.Side.END, stay.side)
         // The last moving bin closes with the fast leg, so a cut from the bin edge would start at
-        // 8 min and take the crawl's 160 m of real ground with it. The dwell's bound lands in the
+        // 8 min and take the crawl's 160 m of real ground with it. The corral's bound lands in the
         // crawl's tail instead — the last stretch slow enough to be part of the stop.
         assertTrue("boundary at ${stay.boundaryTs / MIN} min", stay.boundaryTs in (10 * MIN)..(12 * MIN))
     }

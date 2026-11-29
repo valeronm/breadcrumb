@@ -12,32 +12,28 @@ import kotlin.math.abs
 /**
  * Finds a stay at the *edge* of a track — recording that ran on after the user had already arrived
  * (or before they truly departed) because Activity Recognition lagged the real stop. A stop longer
- * than the stitch window would have left the track behind, so anything at an edge is
- * bounded by observer lag and the venue-scale 10-minute bar of mid-track dwells doesn't apply;
- * what ships is [BRIEF_STOP], a half-minute floor small enough to cover the stops that never split
- * a track at all. Two stages with distinct roles, both required:
- *  1. **Position says whether**: [DwellDetector]'s corral sweep, run with the lowered duration
- *     floor, must find a dwell touching the track's first/last good fix — what distinguishes
- *     "arrived somewhere specific" from plain GPS starvation.
+ * than the stitch window would have left the track behind, so anything at an edge is bounded by
+ * observer lag; what ships is [BRIEF_STOP], a half-minute floor small enough to cover the stops
+ * that never split a track at all. The stages have distinct roles, and all are required:
+ *  1. **Position says whether**: [CorralSweep] must find a corral touching the track's first/last
+ *     good fix — what distinguishes "arrived somewhere specific" from plain GPS starvation.
  *  2. **Speed says where**: the cut is placed by speed collapse, not corral geometry. Good fixes
  *     moving at least [Params.movingSpeed] — by displacement, with Doppler as a seconding vote
  *     rather than the source of truth (see [movingBins]) — are binned; a bin holding at least
  *     [Params.movingBinFraction] of *its own* fixes moving is itself "moving", and the boundary is
  *     the end of the last moving bin (the start of the first, at a start edge), pulled back to the
- *     dwell's own bound if the span it would cut ranges beyond a standstill. Field data: the
+ *     corral's own bound if the span it would cut ranges beyond a standstill. Field data: the
  *     corral cuts 2–4 min early, swallowing the approach's tail, while speed collapse matched the
- *     recalled arrival in all three ground-truth stays; multipath at a standstill *can* fake
+ *     recalled arrival in every ground-truth stay; multipath at a standstill *can* fake
  *     Doppler, which is why displacement holds the veto. The corral alone must never decide — it
  *     is speed-blind (its exit hysteresis and net-drift gate both passed a car circling a parking
  *     lot at 35 km/h) — so when no speed evidence exists at all, nothing is trimmed.
  * On foot, a start cut then moves back over a departure too slow for stage 2 ([FOOT]).
- * Pure and Android-free; nothing is persisted. Detection re-runs from stored points on demand.
  */
 object EdgeStayDetector {
 
     data class Params(
-        /** Stage-1 sweep, with the venue bar lowered to edge scale. */
-        val dwell: DwellDetector.Params,
+        val corral: CorralSweep.Params,
         /** A fix at or above this speed votes its bin "moving". */
         val movingSpeed: Speed = Speed.mps(0.7),
         /** What a *lone* fix must clear to carry its bin by itself. Corroboration is the usual
@@ -58,7 +54,7 @@ object EdgeStayDetector {
         /** Fraction of a bin's own fixes that must read as moving for the bin to count as
          *  moving — relative to what the bin holds, so any sampling rate scales (see [movingBins]). */
         val movingBinFraction: Double = 1.0 / 3.0,
-        /** A dwell whose exit (entry) is within this of the track's last (first) good fix
+        /** A corral whose exit (entry) is within this of the track's last (first) good fix
          *  counts as touching that edge. */
         val edgeToleranceMs: Long = 30_000L,
         val departureRun: DepartureRun? = null,
@@ -76,21 +72,22 @@ object EdgeStayDetector {
     )
 
     /**
-     * The two-stage rule resolved down to brief-stop scale — covering what the recorder ran on
-     * through, including the short stops a resume-window-sized floor leaves alone. Every
-     * venue-sized sub-parameter comes down with the floor: 15 s decimation leaves a half-minute
-     * dwell three samples, a 2-minute exit grace outlasts the dwell itself, 30 s bins can't place
-     * a boundary inside a 30 s stay, and the 4 m/min drift gate (venue stops creep 1.7–1.9 m/min)
-     * rejects a genuine standstill whose own jitter nets a few meters over half a minute. Measured
-     * history-wide: an end stay on ~30% of tracks, median ~72 s; start stays near-absent (departures barely lag).
+     * The sweep's time and rate parameters come down with the half-minute floor: coarse decimation
+     * leaves a half-minute stop too few samples, a long exit grace outlasts the stop itself, wide bins can't place a boundary
+     * inside a 30 s stay, and a tight drift gate rejects a genuine standstill whose own jitter nets
+     * a few meters over half a minute. Measured history-wide: an end stay on ~30% of tracks, median
+     * ~72 s; start stays near-absent (departures barely lag).
      */
     val BRIEF_STOP = Params(
-        dwell = DwellDetector.Params(
-            minDwellMs = 30_000L,
-            decimateMs = 5_000L,
+        corral = CorralSweep.Params(
+            corralRadiusM = 55.0,
+            minStayMs = 30_000L,
             exitConfirmMs = 30_000L,
+            exitHardRadiusM = 110.0,
             mergeGapMs = 2 * 60_000L,
+            mergeDistM = 100.0,
             maxDriftMPerMin = 10.0,
+            decimateMs = 5_000L,
         ),
         binMs = 10_000L,
         edgeToleranceMs = 15_000L,
@@ -124,7 +121,7 @@ object EdgeStayDetector {
         if (!runsFor(source)) return null
         return when (ActivityType.ofName(activityTypeName)?.trackGroup) {
             // AIR rides the vehicle tuning: a recorded flight's edge overrun is gate and taxi time,
-            // drift at a vehicle's standstill pace rather than a pedestrian dwell.
+            // drift at a vehicle's standstill pace rather than a pedestrian stop.
             TrackGroup.VEHICLE, TrackGroup.AIR -> VEHICLE
             TrackGroup.FOOT -> FOOT
             else -> BRIEF_STOP
@@ -162,8 +159,8 @@ object EdgeStayDetector {
     ): List<EdgeStay> {
         val good = points.filter { !it.ignored }
         if (good.size < 2) return emptyList()
-        val dwells = DwellDetector.detect(good, params.dwell, distance)
-        if (dwells.isEmpty()) return emptyList()
+        val corrals = CorralSweep.detect(good, params.corral, distance)
+        if (corrals.isEmpty()) return emptyList()
 
         val firstTs = good.first().timestamp
         val lastTs = good.last().timestamp
@@ -202,45 +199,45 @@ object EdgeStayDetector {
         /**
          * Stage 1 says a stop touches this edge; stage 2 says where travel stopped. When they
          * disagree — the bin boundary lands outside the stop, covering ground a stop never could —
-         * the span retracts to the dwell's own stationary-by-construction bound. Retracting beats
+         * the span retracts to the corral's own stationary-by-construction bound. Retracting beats
          * abstaining: field data saw late-triggering bins propose cutting hundreds of meters of
          * ordinary driving off a track's start, yet such tracks do open with a real, shorter stop.
-         * If even the dwell's bound ranges too far, nothing is offered — stage 1 alone is
+         * If even the corral's bound ranges too far, nothing is offered — stage 1 alone is
          * speed-blind and must not place a cut.
          */
         fun MutableList<EdgeStay>.addStay(
             side: Side,
             binEdge: Long,
-            dwellBound: Long,
+            corralBound: Long,
             edgeTs: Long,
             departureRun: DepartureRun? = null,
         ) {
             var at = boundaryAt(side, binEdge) ?: return
-            if (spreadOf(side, good[at]) > params.dwell.exitHardRadiusM) {
-                at = boundaryAt(side, dwellBound) ?: return
-                if (spreadOf(side, good[at]) > params.dwell.exitHardRadiusM) return
+            if (spreadOf(side, good[at]) > params.corral.exitHardRadiusM) {
+                at = boundaryAt(side, corralBound) ?: return
+                if (spreadOf(side, good[at]) > params.corral.exitHardRadiusM) return
             }
             departureRun?.let { at = departureStart(good, at, it, distance) }
             val boundary = good[at]
             val stayMs = abs(edgeTs - boundary.timestamp)
-            if (stayMs >= params.dwell.minDwellMs) add(EdgeStay(side, boundary.timestamp, stayMs))
+            if (stayMs >= params.corral.minStayMs) add(EdgeStay(side, boundary.timestamp, stayMs))
         }
 
         return buildList {
-            if (dwells.first().entryTs - firstTs <= params.edgeToleranceMs) {
+            if (corrals.first().entryTs - firstTs <= params.edgeToleranceMs) {
                 addStay(
                     Side.START,
                     binEdge = movingBins.first() * params.binMs,
-                    dwellBound = dwells.first().exitTs,
+                    corralBound = corrals.first().exitTs,
                     edgeTs = firstTs,
                     departureRun = params.departureRun,
                 )
             }
-            if (lastTs - dwells.last().exitTs <= params.edgeToleranceMs) {
+            if (lastTs - corrals.last().exitTs <= params.edgeToleranceMs) {
                 addStay(
                     Side.END,
                     binEdge = (movingBins.last() + 1) * params.binMs,
-                    dwellBound = dwells.last().entryTs,
+                    corralBound = corrals.last().entryTs,
                     edgeTs = lastTs,
                 )
             }

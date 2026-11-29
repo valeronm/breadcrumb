@@ -103,7 +103,7 @@ object StayDeriver {
      * Below this a stay's length is not worth reporting — it is not the length of anything the
      * user did. Measured between two track *bounds*, a stay covers only the part of a stop the
      * recorder noticed: the stationary approach usually sits untrimmed in the previous track's tail
-     * whenever the stop was shorter than [EdgeStayDetector]'s dwell floor (history-wide, such stays
+     * whenever the stop was shorter than [EdgeStayDetector]'s floor (history-wide, such stays
      * sit still for a median of ~2.5 min around a gap of seconds). Still a real stop — a visit,
      * kept on the timeline — but a duration from its bounds would be fiction, and rounding one to
      * "0m" reads as a broken value.

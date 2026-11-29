@@ -75,7 +75,7 @@ data class Track(
      * Dormant, kept on purpose. It marked a track whose edge stay awaited the user's accept/reject;
      * nothing writes it since the overrun became a per-point flag applied as it is found
      * ([io.github.valeronm.breadcrumb.domain.tracks.TrackSettle]), needing no pending decision.
-     * Reserved for the mid-track dwell split, whose cut *does* need confirming — splitting a track
+     * Reserved for the split at a detected mid-track stop, whose cut *does* need confirming — splitting a track
      * in two is not undone by clearing a flag — and wants exactly this: one boolean saying a
      * decision is pending here. Don't drop it to tidy up; its next reader should re-derive rather
      * than trust what it finds, since the one release that wrote this left marks on installed

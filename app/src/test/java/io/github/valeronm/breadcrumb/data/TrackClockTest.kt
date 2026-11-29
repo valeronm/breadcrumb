@@ -15,7 +15,7 @@ import org.robolectric.RobolectricTestRunner
  * different DAO call), and the sweep. What the rule *is* belongs in `TrackBoundsTest`, where it is
  * total on a plain JVM; nothing here should restate it.
  *
- * The fixture is the plain northbound line ([TestDb.point]): steady movement with no dwell at either
+ * The fixture is the plain northbound line ([TestDb.point]): steady movement with no stop at either
  * edge, so the overrun detector finds nothing and every bound here is this rule's doing alone.
  */
 @RunWith(RobolectricTestRunner::class)

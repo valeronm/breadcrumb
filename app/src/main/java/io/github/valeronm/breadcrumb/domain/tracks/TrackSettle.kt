@@ -38,7 +38,7 @@ object TrackSettle {
      * the rule, not a follow-up chore. One version for the one pass: a second keyed to the same sweep
      * would only be a second thing to forget.
      * 1 — the original half-minute edge-stay sweep.
-     * 2 — displacement vetoes Doppler, real-fix boundary, dwell retraction, per-bin voting, vehicle standstill floor.
+     * 2 — displacement vetoes Doppler, real-fix boundary, retraction to the stop, per-bin voting, vehicle standstill floor.
      * 3 — no rule change (a bump taken to watch the sweep run).
      * 4 — the per-bin vote floor scales with the track's own cadence, so bin-scale sampling is detectable at all.
      * 5 — no rule change: the verdict moved from a review mark onto the points; history re-swept to acquire it.

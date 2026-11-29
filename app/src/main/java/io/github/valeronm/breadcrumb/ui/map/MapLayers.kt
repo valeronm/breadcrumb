@@ -52,7 +52,6 @@ internal class CircleInk(val fill: Int, val line: Int) {
     companion object {
         val PLACE = CircleInk(0x2E5B9BF0, 0x995B9BF0.toInt())
         val STOP = CircleInk(0x2EFF9800, 0x99FF9800.toInt())
-        val DWELL = CircleInk(0x2EE020C8, 0x99E020C8.toInt())
     }
 }
 
@@ -111,9 +110,9 @@ internal fun addMergingCircleLayers(
     lineLayerId: String,
 ) = addCircleLayers(style, sourceId, fillLayerId, lineLayerId, CircleLook.MERGING)
 
-/** Debug circles take their own [ink] because the places' blue would read as a place. */
-internal fun addDebugCircleLayers(style: Style, sourceId: String, fillLayerId: String, lineLayerId: String, ink: CircleInk) =
-    addCircleLayers(style, sourceId, fillLayerId, lineLayerId, CircleLook.CAPTURE.inInk(ink))
+/** Debug circles take their own ink because the places' blue would read as a place. */
+internal fun addDebugCircleLayers(style: Style, sourceId: String, fillLayerId: String, lineLayerId: String) =
+    addCircleLayers(style, sourceId, fillLayerId, lineLayerId, CircleLook.CAPTURE.inInk(CircleInk.STOP))
 
 /**
  * A line in a context circle's own ink and dash, for a link that belongs to a place without being on

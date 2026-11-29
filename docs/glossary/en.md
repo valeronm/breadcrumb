@@ -125,9 +125,7 @@ nobody has written yet, which is what earns it a place here rather than a commen
   that is a consequence of the choice rather than its reason, since a term picked to dodge one
   language's collision would be the translationese `pt.md` refuses.
 - **A word earned on one screen does not travel.** *Stop* is the mergeable timeline row and the
-  recorder's halt, and neither a place nor a dwell inside a trip: `DwellDetector`'s output is a
-  *stay* (its own KDoc calls them embedded stays), and a place seldom visited is described off
-  `visit`.
+  recorder's halt, and not a place: a place seldom visited is described off `visit`.
 - **The recorder's overrun at a track's ends is deliberately unnamed on screen**, which is why no
   term for it appears above. The grayed segments carry no label and show only among the
   *excluded* points, the word that covers bad fixes in the same breath, and the sweep that
