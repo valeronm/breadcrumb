@@ -1,5 +1,6 @@
 package io.github.valeronm.breadcrumb.ui.map
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.withContext
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.Style
 
 /**
  * A whole journey on one map: every track's path colored by its activity and cased as
@@ -61,23 +63,28 @@ internal fun MapLibreJourneyMap(
         frameKey = frameKey to (linesComplete && liveFramed),
         frameCovers = liveLines.map { it.corners },
         onClick = { map, at -> overviewPlaceKeyNear(map, at)?.also(onOpenPlace) != null },
-        onStyleLoaded = { ctx, style, dark ->
-            // Under the lines: a reach is the ground a place claims, and the route crosses it.
-            addOverviewCircles(style, dark, OVERVIEW_CIRCLE_ZOOM)
-            addCasedLines(style, JOURNEY_LINES)
-            addCasedLines(style, JOURNEY_LIVE_LINES)
-            addOverviewLayers(ctx, style, dark)
-        },
-        styled = {
-            // The lines stream in a few tracks at a time, and each build would otherwise prepare every track again.
-            val prepared = remember { HashMap<JourneyLine, CasedLine>() }
-            val colorOf = { activityType: String -> mapActivityArgb(ActivityType.ofName(activityType), dark) }
-            CasedLineBuild(JOURNEY_LINES, lines) { casedJourneyLines(lines, colorOf, prepared) }
-            CasedLineBuild(JOURNEY_LIVE_LINES, liveLines) { liveLines.map { CasedLine(it, colorOf(it.activityType)) } }
-            OverviewCirclesFeed(places)
-            OverviewPlacesFeed(places)
-        },
+        onStyleLoaded = { ctx, style, dark -> addJourneyLayers(ctx, style, dark) },
+        styled = { JourneyFeeds(lines, liveLines, places) },
     )
+}
+
+internal fun addJourneyLayers(ctx: Context, style: Style, dark: Boolean) {
+    // Under the lines: a reach is the ground a place claims, and the route crosses it.
+    addOverviewCircles(style, dark, OVERVIEW_CIRCLE_ZOOM)
+    addCasedLines(style, JOURNEY_LINES)
+    addCasedLines(style, JOURNEY_LIVE_LINES)
+    addOverviewLayers(ctx, style, dark)
+}
+
+@Composable
+internal fun StyledMap.JourneyFeeds(lines: List<JourneyLine>, liveLines: List<JourneyLine>, places: List<OverviewPlace>) {
+    // The lines stream in a few tracks at a time, and each build would otherwise prepare every track again.
+    val prepared = remember { HashMap<JourneyLine, CasedLine>() }
+    val colorOf = { activityType: String -> mapActivityArgb(ActivityType.ofName(activityType), dark) }
+    CasedLineBuild(JOURNEY_LINES, lines) { casedJourneyLines(lines, colorOf, prepared) }
+    CasedLineBuild(JOURNEY_LIVE_LINES, liveLines) { liveLines.map { CasedLine(it, colorOf(it.activityType)) } }
+    OverviewCirclesFeed(places)
+    OverviewPlacesFeed(places)
 }
 
 private fun frame(map: MapLibreMap, lines: List<JourneyLine>, places: List<OverviewPlace>) {

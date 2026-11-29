@@ -574,8 +574,7 @@ private fun overviewCircles(places: List<OverviewPlace>): FeatureCollection =
     )
 
 /** The place-detail key of the overview marker within a finger's reach of [latLng], or null —
- *  the shared tap hit-test for every map that draws the overview place layer ([addOverviewLayers]:
- *  the all-places map, the journey map, the timeline's day map). */
+ *  the shared tap hit-test for every map that draws the overview place layer ([addOverviewLayers]). */
 internal fun overviewPlaceKeyNear(map: MapLibreMap, latLng: LatLng): String? =
     featureNear(map, latLng, OVERVIEW_LAYER)?.getStringProperty(PLACE_KEY)
 

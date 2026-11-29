@@ -497,7 +497,7 @@ private fun LatLngBounds.scaled(factor: Double): LatLngBounds {
 }
 
 /**
- * Fits the camera to the part of the map [covered] leaves showing: ≥2 [positions] → a bounds fit
+ * Fits the camera to the part of the map left uncovered by the [shown] insets: ≥2 [positions] → a bounds fit
  * [FRAME_MARGIN_PX] in from its edges, exactly 1 → [singlePointZoom].
  * [headroom] > 1 zooms out beyond the exact fit (half-spans scaled around the center), which is what
  * a caller re-framing a moving position needs: an exact fit lands it on the viewport edge, due to
@@ -508,34 +508,32 @@ internal fun frameTo(
     positions: List<LatLng>,
     singlePointZoom: Double,
     headroom: Double = 1.0,
+    shown: MapInsets = covered(map),
 ) {
     when {
         // moveCamera (not easeCamera): the map should open already framed, with no zoom animation.
         positions.size >= 2 -> {
             val bounds = LatLngBounds.Builder().includes(positions).build()
-            fitBounds(map, if (headroom > 1.0) bounds.scaled(headroom) else bounds, FRAME_MARGIN_PX)
+            fitBounds(map, if (headroom > 1.0) bounds.scaled(headroom) else bounds, FRAME_MARGIN_PX, shown)
         }
-        positions.size == 1 -> map.cameraPosition = paddedCamera(map, positions[0], singlePointZoom)
+        positions.size == 1 -> map.cameraPosition = paddedCamera(map, positions[0], singlePointZoom, shown)
     }
 }
 
-/** Fits [bounds] [marginPx] in from the edges of the part of the map [covered] leaves showing. */
-internal fun fitBounds(map: MapLibreMap, bounds: LatLngBounds, marginPx: Int) {
-    val shown = covered(map)
+/** Fits [bounds] [marginPx] in from the edges of the part of the map left uncovered by the [shown] insets. */
+internal fun fitBounds(map: MapLibreMap, bounds: LatLngBounds, marginPx: Int, shown: MapInsets = covered(map)) {
     map.moveCamera(
         CameraUpdateFactory.newLatLngBounds(bounds, marginPx, marginPx + shown.top, marginPx, marginPx + shown.bottom),
     )
 }
 
-/** [at] at [zoom], in the middle of the part of the map [covered] leaves showing. */
-internal fun paddedCamera(map: MapLibreMap, at: LatLng, zoom: Double): CameraPosition {
-    val shown = covered(map)
-    return CameraPosition.Builder()
+/** [at] at [zoom], in the middle of the part of the map left uncovered by the [shown] insets. */
+internal fun paddedCamera(map: MapLibreMap, at: LatLng, zoom: Double, shown: MapInsets = covered(map)): CameraPosition =
+    CameraPosition.Builder()
         .target(at)
         .zoom(zoom)
         .padding(0.0, shown.top.toDouble(), 0.0, shown.bottom.toDouble())
         .build()
-}
 
 /** Puts [at] at the middle of the part of the map [covered] leaves showing, keeping the zoom. */
 internal fun centerOn(map: MapLibreMap, at: LatLng) {
@@ -582,12 +580,12 @@ private class Coverage(away: Boolean) {
 private val coverages = WeakHashMap<MapLibreMap, Coverage>()
 
 /**
- * What hides [map] right now. Read unobserved: a camera move made from a recomposition must not
- * subscribe it to a sheet drag.
+ * What hides [map] right now, or would with the screen's controls covering [controls] instead. Read
+ * unobserved: a camera move made from a recomposition must not subscribe it to a sheet drag.
  */
-internal fun covered(map: MapLibreMap): MapInsets {
+internal fun covered(map: MapLibreMap, controls: MapInsets? = null): MapInsets {
     val coverage = coverages[map] ?: return MapInsets.NONE
-    val obscured = Snapshot.withoutReadObservation(coverage.obscured)
+    val obscured = controls ?: Snapshot.withoutReadObservation(coverage.obscured)
     return obscured.copy(bottom = obscured.bottom + coverage.cornerPx)
 }
 
