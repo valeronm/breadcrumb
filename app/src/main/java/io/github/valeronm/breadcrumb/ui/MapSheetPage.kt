@@ -31,6 +31,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -48,8 +49,10 @@ import io.github.valeronm.breadcrumb.ui.map.MapInsets
  * is known, the sheet stays below the screen. A change of [lowerKey] after the first composition
  * lowers the sheet to its peek, and [map] is handed the peek's height as last measured with the
  * sheet settled at it and the count of lowerings that have settled, as keys for its frame. A host
- * whose own bottom bar takes the navigation bar's inset passes an empty [bottomInset], and
- * [onLoweredHeight] reports how much of the bottom the lowered sheet covers, 0 until measured.
+ * whose own bottom bar takes the navigation bar's inset passes an empty [bottomInset], one whose
+ * map runs under the status bar passes what covers it as [topInset]. The raised sheet takes at most
+ * [raisedShare] of the page's height, and [onRestingHeight] reports how much of the
+ * bottom the sheet covers each time it comes to rest, lowered or raised.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,7 +61,9 @@ internal fun <T : Any> MapSheetPage(
     subject: T?,
     lowerKey: Any? = null,
     bottomInset: WindowInsets = WindowInsets.navigationBars,
-    onLoweredHeight: (Int) -> Unit = {},
+    topInset: WindowInsets = WindowInsets(0, 0, 0, 0),
+    raisedShare: Float = 1f,
+    onRestingHeight: (Int) -> Unit = {},
     peek: @Composable ColumnScope.(T) -> Unit,
     raised: @Composable ColumnScope.(T) -> Unit,
     map: @Composable BoxScope.(peekKey: Int, lowered: Int, obscured: () -> MapInsets) -> Unit,
@@ -70,7 +75,7 @@ internal fun <T : Any> MapSheetPage(
     // BottomSheetScaffold stretches a sheet holding only its handle to the peek height, and drops
     // the PartiallyExpanded anchor of a sheet exactly as tall as its peek unless that peek is zero.
     val loweredPx = if (peekPx == 0) 0 else handlePx + peekPx + bottomInset.getBottom(density)
-    SideEffect(loweredPx) { onLoweredHeight(loweredPx) }
+    var contentPx by remember { mutableIntStateOf(0) }
     val peekHeight = with(density) { loweredPx.toDp() }
     val scaffoldState = rememberBottomSheetScaffoldState(
         rememberBottomSheetState(
@@ -88,13 +93,17 @@ internal fun <T : Any> MapSheetPage(
             lowered++
         }
     }
+    // Null while the sheet is moving.
+    fun restingValue() = sheetState.currentValue.takeIf { it == sheetState.targetValue }
+    val restingPx = when (restingValue()) {
+        SheetValue.Expanded -> handlePx + contentPx
+        SheetValue.PartiallyExpanded -> loweredPx
+        else -> null
+    }
+    SideEffect(restingPx) { restingPx?.let(onRestingHeight) }
     var settledPeekPx by remember { mutableIntStateOf(0) }
     LaunchedEffect(sheetState) {
-        snapshotFlow {
-            peekPx.takeIf {
-                sheetState.currentValue == SheetValue.PartiallyExpanded && sheetState.targetValue == SheetValue.PartiallyExpanded
-            }
-        }.collect { px -> if (px != null) settledPeekPx = px }
+        snapshotFlow { peekPx.takeIf { restingValue() == SheetValue.PartiallyExpanded } }.collect { px -> if (px != null) settledPeekPx = px }
     }
 
     BottomSheetScaffold(
@@ -110,7 +119,14 @@ internal fun <T : Any> MapSheetPage(
         },
         sheetContent = {
             val shown = subject ?: return@BottomSheetScaffold
-            Column(Modifier.windowInsetsPadding(bottomInset).padding(bottom = 16.dp)) {
+            val capped = Modifier.layout { measurable, constraints ->
+                // The content is offered what the handle leaves, and the share is of the whole page.
+                val room = (((constraints.maxHeight + handlePx) * raisedShare).toInt() - handlePx)
+                    .coerceIn(0, constraints.maxHeight)
+                val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = room))
+                layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+            }
+            Column(Modifier.onSizeChanged { contentPx = it.height }.then(capped).windowInsetsPadding(bottomInset).padding(bottom = 16.dp)) {
                 Column(Modifier.onSizeChanged { peekPx = it.height }) { peek(shown) }
                 raised(shown)
             }
@@ -125,6 +141,7 @@ internal fun <T : Any> MapSheetPage(
                 .onGloballyPositioned {
                     val bounds = it.boundsInWindow()
                     cover.mapTop = bounds.top
+                    cover.headerBottom = bounds.top + topInset.getTop(density)
                     cover.mapBottom = bounds.bottom
                 },
         ) { map(settledPeekPx, lowered, cover::insets) }

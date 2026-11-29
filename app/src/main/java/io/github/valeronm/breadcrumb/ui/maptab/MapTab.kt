@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
@@ -58,6 +60,7 @@ import java.time.LocalDate
 internal class MapTabState {
     var day: LocalDate by mutableStateOf(LocalDate.now(timelineZone()))
     var framing by mutableStateOf(MapFraming())
+    var coveredPx by mutableIntStateOf(0)
     val camera = CameraCarry()
 }
 
@@ -77,7 +80,8 @@ internal fun MapTab(
     onOpenRecording: () -> Unit,
     onOpenData: () -> Unit,
 ) {
-    val shown = shownTimeline(items, viewModel, onOpenData) ?: return
+    // The tab has no top bar, so whatever it shows keeps clear of the status bar itself.
+    val shown = shownTimeline(items, viewModel, onOpenData, Modifier.statusBarsPadding()) ?: return
     val day = state.day
 
     val dayItems = rememberDayItems(shown, day)
@@ -105,9 +109,15 @@ internal fun MapTab(
         )
     }
 
-    var loweredPx by remember { mutableIntStateOf(0) }
-    val ready = summaries != null && load.complete && live.complete && loweredPx > 0
-    SideEffect(ready, day) { if (ready) state.framing = state.framing.framed(day) }
+    var restingPx by remember { mutableIntStateOf(0) }
+    val ready = summaries != null && load.complete && live.complete && restingPx > 0
+    // Held until the day is complete: a refit would otherwise take a frame still filling in.
+    SideEffect(ready, day, restingPx) {
+        if (ready) {
+            state.framing = state.framing.framed(day)
+            state.coveredPx = restingPx
+        }
+    }
 
     val myLocation = rememberMyLocation(viewModel::say)
     val actions = timelineRowActions(
@@ -119,7 +129,9 @@ internal fun MapTab(
         subject = day,
         // The tabs' own bar takes the navigation bar's inset.
         bottomInset = WindowInsets(0, 0, 0, 0),
-        onLoweredHeight = { loweredPx = it },
+        topInset = WindowInsets.statusBars,
+        raisedShare = 0.5f,
+        onRestingHeight = { restingPx = it },
         peek = { shownDay ->
             DaySelector(shownDay) { state.day = it }
             awayDays[shownDay]?.let {
@@ -136,7 +148,7 @@ internal fun MapTab(
                 frame = frame,
                 frameKey = state.framing.day,
                 camera = state.camera,
-                loweredPx = loweredPx,
+                coveredPx = state.coveredPx,
                 obscured = obscured,
                 goTo = myLocation.goTo,
                 onOpenPlace = onOpenPlace,

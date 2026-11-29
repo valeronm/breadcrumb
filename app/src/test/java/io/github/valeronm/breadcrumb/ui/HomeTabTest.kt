@@ -12,6 +12,10 @@ class HomeTabTest {
         assertTrue(HomeTab.MAP in homeTabs(debugTools = true))
     }
 
+    @Test fun `the map tab sits second`() {
+        assertEquals(HomeTab.MAP, homeTabs(debugTools = true)[1])
+    }
+
     @Test fun `turning debug tools off on the map tab lands on the timeline`() {
         assertEquals(HomeTab.TIMELINE, shownTab(HomeTab.MAP, debugTools = false))
         assertEquals(HomeTab.MAP, shownTab(HomeTab.MAP, debugTools = true))

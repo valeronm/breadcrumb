@@ -118,6 +118,9 @@ internal fun MapLibreStyledMap(
     frameKey: Any? = null,
     /** What [frame] fits: a change no refit follows leaves the camera off its frame. Compared by equality. */
     frameCovers: Any? = null,
+    /** The part of the map [frame] fits inside: on a change [frame] runs again, unless the user has moved the camera
+     *  since it last ran. */
+    frameArea: Any? = null,
     /** A view of the map's own to open on in place of [frame], which leaves the camera off its frame. */
     openAt: ((MapLibreMap) -> Unit)? = null,
     /**
@@ -150,9 +153,9 @@ internal fun MapLibreStyledMap(
         val click by rememberUpdatedState(onClick)
         val longClick by rememberUpdatedState(onLongClick)
         val cameraIdle by rememberUpdatedState(onCameraIdle)
-        val host = remember { MapHost(camera?.carriedAway == true) }
+        val host = remember { MapHost(camera?.carriedStand ?: CameraStand.FRAMED) }
         val mapView = rememberMapLibreMapView(dark) {
-            currentCamera?.detach(host.coverage.away.value)
+            currentCamera?.detach(host.coverage.stand.value)
             host.map?.let(coverages::remove)
             host.view?.removeCallbacks(host.refit)
             host.view?.removeCallbacks(host.keep)
@@ -178,6 +181,7 @@ internal fun MapLibreStyledMap(
         host.frame = frame
         host.frameKey = frameKey
         host.frameCovers = frameCovers
+        host.frameArea = frameArea
         host.openAt = openAt
         host.keepInView = keepInView
         host.keepInViewKey = keepInViewKey
@@ -218,7 +222,7 @@ internal fun MapLibreStyledMap(
                             coverages[map] = host.coverage
                             map.addOnCameraMoveStartedListener { reason ->
                                 if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
-                                    host.coverage.away.value = true
+                                    host.coverage.stand.value = CameraStand.MOVED
                                 }
                             }
                             readyMap.value = map
@@ -324,17 +328,18 @@ private fun ZoomReadout(zoom: FloatState, modifier: Modifier) {
 
 /**
  * Per-[MapView] mutable state held outside Compose's snapshot system: a remembered plain object, not a
- * snapshot state, so writing it never recomposes. [Coverage.away] is the exception, being what draws
+ * snapshot state, so writing it never recomposes. [Coverage.stand] is the exception, being what draws
  * the reset button.
  */
-private class MapHost(away: Boolean) {
+private class MapHost(carried: CameraStand) {
     var map: MapLibreMap? = null
-    val coverage = Coverage(away)
+    val coverage = Coverage(carried)
     var inited = false
     var onStyleLoaded: (Context, Style, Boolean) -> Unit = { _, _, _ -> }
     var frame: ((MapLibreMap) -> Unit)? = null
     var frameKey: Any? = null
     var frameCovers: Any? = null
+    var frameArea: Any? = null
     var openAt: ((MapLibreMap) -> Unit)? = null
     var keepInView: ((MapLibreMap) -> Unit)? = null
     var keepInViewKey: Any? = null
@@ -343,6 +348,7 @@ private class MapHost(away: Boolean) {
     var view: MapView? = null
     private var fittedKey: Any? = null
     private var fittedCovers: Any? = null
+    private var fittedArea: Any? = null
     private var keptKey: Any? = null
     private var answered: MapCenterRequest? = null
 
@@ -363,7 +369,7 @@ private class MapHost(away: Boolean) {
             opening != null -> {
                 opening(map)
                 markFitted()
-                coverage.away.value = true
+                coverage.stand.value = CameraStand.MOVED
             }
             else -> fit(map)
         }
@@ -372,7 +378,7 @@ private class MapHost(away: Boolean) {
     fun fit(map: MapLibreMap) {
         frame?.invoke(map)
         markFitted()
-        coverage.away.value = false
+        coverage.stand.value = CameraStand.FRAMED
     }
 
     fun follow() {
@@ -387,7 +393,8 @@ private class MapHost(away: Boolean) {
             view?.post(keep)
         }
         if (frame == null) return
-        if (frameKey != fittedKey) {
+        val areaChanged = frameArea != fittedArea && coverage.stand.value != CameraStand.MOVED
+        if (frameKey != fittedKey || areaChanged) {
             markFitted()
             view?.removeCallbacks(refit)
             view?.post(refit)
@@ -396,12 +403,13 @@ private class MapHost(away: Boolean) {
         val moved = frameCovers != fittedCovers
         // Kept even when equal, so the next comparison meets the same instance.
         fittedCovers = frameCovers
-        if (moved) coverage.away.value = true
+        if (moved && coverage.stand.value == CameraStand.FRAMED) coverage.stand.value = CameraStand.OFF_FRAME
     }
 
     private fun markFitted() {
         fittedKey = frameKey
         fittedCovers = frameCovers
+        fittedArea = frameArea
     }
 }
 
@@ -567,12 +575,16 @@ internal data class MapInsets(val top: Int, val bottom: Int) {
 
 private const val FRAME_MARGIN_PX = 96
 
+/** Where a map's camera stands against its fitted frame. */
+internal enum class CameraStand { FRAMED, OFF_FRAME, MOVED }
+
 /** What hides a map — the screen's own controls, and the measured [MapCredit] chip and legend above
  *  them — and whether its camera has left the frame fitted inside the rest. */
-private class Coverage(away: Boolean) {
+private class Coverage(carried: CameraStand) {
     var obscured: () -> MapInsets = { MapInsets.NONE }
     var cornerPx = 0
-    val away = mutableStateOf(away)
+    val stand = mutableStateOf(carried)
+    val away = derivedStateOf { stand.value != CameraStand.FRAMED }
 }
 
 /** Weak on the map, and an entry is removed when its map view is destroyed, so a screen's [Coverage.obscured]
@@ -591,7 +603,7 @@ internal fun covered(map: MapLibreMap, controls: MapInsets? = null): MapInsets {
 
 /** Marks [map]'s camera as having left its fitted frame by a move no gesture made. */
 internal fun leftFrame(map: MapLibreMap) {
-    coverages[map]?.away?.value = true
+    coverages[map]?.stand?.value = CameraStand.MOVED
 }
 
 /** How far in from each edge, as a share of the part of the map left showing, a position still reads

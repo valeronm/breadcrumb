@@ -35,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -424,7 +425,13 @@ private fun MainScreen(
         ) {
             Scaffold(
                 modifier = Modifier.blurredBy { backStack.tabsBlurDp }.readOutOnlyWhen(backStack.uncovered),
-                topBar = {
+                contentWindowInsets = if (selectedTab == HomeTab.MAP) {
+                    ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+                } else {
+                    ScaffoldDefaults.contentWindowInsets
+                },
+                topBar = topBar@{
+                    if (selectedTab == HomeTab.MAP) return@topBar
                     TopAppBar(
                         colors = canvasTopBarColors(),
                         title = {
@@ -451,19 +458,19 @@ private fun MainScreen(
                             }
                         },
                         actions = {
-                            // Only on the tabs that show what a manual entry changes.
-                            if (selectedTab == HomeTab.TIMELINE && hasMissingRecordings) {
-                                IconButton(onClick = { backStack.open(Destination.MissingRecordingsPage) }) {
-                                    Icon(
-                                        Icons.Filled.HistoryToggleOff,
-                                        contentDescription = stringResource(R.string.missing_recordings_title),
-                                    )
+                            // Only where the trip would land: the Timeline is the one tab with a top bar that
+                            // shows what a manual entry changes.
+                            if (selectedTab == HomeTab.TIMELINE) {
+                                if (hasMissingRecordings) {
+                                    IconButton(onClick = { backStack.open(Destination.MissingRecordingsPage) }) {
+                                        Icon(
+                                            Icons.Filled.HistoryToggleOff,
+                                            contentDescription = stringResource(R.string.missing_recordings_title),
+                                        )
+                                    }
                                 }
-                            }
-                            if (selectedTab == HomeTab.TIMELINE || selectedTab == HomeTab.MAP) {
                                 IconButton(onClick = {
-                                    val day = if (selectedTab == HomeTab.MAP) mapTabState.day else timelineViewedDay.read()
-                                    backStack.open(Destination.TripForm(TripDraft(day = day)))
+                                    backStack.open(Destination.TripForm(TripDraft(day = timelineViewedDay.read())))
                                 }) {
                                     Icon(
                                         Icons.Filled.Add,

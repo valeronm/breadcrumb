@@ -21,10 +21,10 @@ internal enum class HomeTab(
 ) {
     // The Record tab heads the app rather than itself, so its title is the product's name.
     RECORD(R.string.nav_record, Icons.Filled.MyLocation, titleRes = R.string.app_brand),
+    MAP(R.string.nav_map_trial, Icons.Filled.Map),
     TIMELINE(R.string.nav_timeline, Icons.Filled.Route),
     PLACES(R.string.nav_places, Icons.Filled.Place),
     INSIGHTS(R.string.nav_insights, Icons.Filled.Insights),
-    MAP(R.string.nav_map_trial, Icons.Filled.Map),
 }
 
 internal fun homeTabs(debugTools: Boolean): List<HomeTab> = HomeTab.entries.filter { it != HomeTab.MAP || debugTools }

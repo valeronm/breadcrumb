@@ -344,6 +344,7 @@ internal fun shownTimeline(
     items: List<TimelineItem>?,
     viewModel: TrackListViewModel,
     onOpenData: () -> Unit,
+    stateModifier: Modifier = Modifier,
 ): List<TimelineItem>? {
     // Held on the empty/progress screen for the whole restore or import, not just while the list
     // is empty: the first inserted batch would otherwise replace this screen (and its progress
@@ -355,10 +356,10 @@ internal fun shownTimeline(
     // In priority order: a restore or import outranks everything, since that screen reports its
     // progress for the whole run; then "not derived yet"; then a history that really is empty.
     when {
-        restoreProgress != null || googleImportProgress != null -> EmptyTracksState(viewModel, onOpenData)
-        items == null -> DerivingState(Modifier.fillMaxSize())
+        restoreProgress != null || googleImportProgress != null -> EmptyTracksState(viewModel, onOpenData, stateModifier)
+        items == null -> DerivingState(stateModifier.fillMaxSize())
         // A recording alone is not an empty history: the list shows its row.
-        items.isEmpty() && recording == null -> EmptyTracksState(viewModel, onOpenData)
+        items.isEmpty() && recording == null -> EmptyTracksState(viewModel, onOpenData, stateModifier)
         // The trailing stay closes at the recording's start.
         else -> return remember(items, recording) { recording?.let { listOf(it) + items } ?: items }
     }
@@ -891,7 +892,7 @@ internal fun googleImportingCount(done: Int, total: Int): String =
     pluralStringResource(R.plurals.timeline_google_importing_count_of, total, done, total)
 
 @Composable
-private fun EmptyTracksState(viewModel: TrackListViewModel, onOpenData: () -> Unit) {
+private fun EmptyTracksState(viewModel: TrackListViewModel, onOpenData: () -> Unit, modifier: Modifier) {
     val restoring by viewModel.importExport.restoreProgress.collectAsStateWithLifecycle()
     val importing by viewModel.importExport.googleTimelineImportProgress.collectAsStateWithLifecycle()
     val restore = restoring
@@ -908,7 +909,7 @@ private fun EmptyTracksState(viewModel: TrackListViewModel, onOpenData: () -> Un
             googleImportingCount(import.tracksDone, import.tracksTotal)
         else -> null
     }
-    EmptyState(stringResource(headline), Modifier.fillMaxSize().padding(24.dp)) {
+    EmptyState(stringResource(headline), modifier.fillMaxSize().padding(24.dp)) {
         if (progress == null) {
             RestoreOrImportButton(viewModel, onOpenData)
             return@EmptyState

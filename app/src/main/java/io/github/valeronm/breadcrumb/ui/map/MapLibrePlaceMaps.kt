@@ -606,8 +606,8 @@ internal class CameraCarry(private var carried: CameraPosition? = null) {
     /** The camera the map was handed to open on, which replaces fitting its content as its frame. */
     val opened = carried
 
-    /** Whether the carried camera had left the frame its map last fitted. */
-    var carriedAway = false
+    /** Where the carried camera stood against the frame its map last fitted. */
+    var carriedStand = CameraStand.FRAMED
         private set
 
     fun attach(map: MapLibreMap) {
@@ -615,11 +615,11 @@ internal class CameraCarry(private var carried: CameraPosition? = null) {
     }
 
     /** Must run before the map is destroyed, while its camera can still be read. */
-    fun detach(away: Boolean) {
+    fun detach(stand: CameraStand) {
         // A map torn down before it opened has no camera to replace the one carried for it.
         map?.let {
             carried = it.cameraPosition
-            carriedAway = away
+            carriedStand = stand
         }
         map = null
     }
