@@ -264,12 +264,15 @@ interface TrackDao {
     @Query("SELECT id FROM tracks WHERE discardedAt IS NULL ORDER BY startedAt DESC")
     suspend fun allTrackIds(): List<Long>
 
-    /** Every finished track oldest-first, discarded ones included — the stats sweep's set. Rows,
-     *  not ids: the sweep compares what it computed against what each row holds. */
-    @Query("SELECT * FROM tracks WHERE endedAt IS NOT NULL ORDER BY startedAt ASC")
-    suspend fun finishedTracks(): List<Track>
+    /** Every finished track oldest-first, discarded ones included — the stats sweep's set. */
+    @Query("SELECT id FROM tracks WHERE endedAt IS NOT NULL ORDER BY startedAt ASC")
+    suspend fun finishedTrackIds(): List<Long>
 
-    /** Finished, kept tracks oldest-first — the backup export's set, and the review sweep's. */
+    /** Finished, kept tracks oldest-first — the settle sweep's set. */
+    @Query("SELECT id FROM tracks WHERE endedAt IS NOT NULL AND discardedAt IS NULL ORDER BY startedAt ASC")
+    suspend fun keptFinishedTrackIds(): List<Long>
+
+    /** Finished, kept tracks oldest-first — the backup export's set. */
     @Query("SELECT * FROM tracks WHERE endedAt IS NOT NULL AND discardedAt IS NULL ORDER BY startedAt ASC")
     suspend fun exportTracks(): List<Track>
 

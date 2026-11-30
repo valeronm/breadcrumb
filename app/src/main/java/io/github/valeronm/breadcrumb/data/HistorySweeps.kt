@@ -36,7 +36,7 @@ internal class HistorySweeps(
      * at once.
      */
     suspend fun resettle(onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }) {
-        val tracks = dao.exportTracks()
+        val tracks = dao.keptFinishedTrackIds()
         val changed = sweep(tracks, onProgress) { resettleTrack(it) }
         DebugLog.i(
             TAG,
@@ -62,8 +62,9 @@ internal class HistorySweeps(
      * track re-runs the timeline.
      */
     suspend fun stats(onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }) {
-        val tracks = dao.finishedTracks()
-        val changed = sweep(tracks, onProgress) { track ->
+        val tracks = dao.finishedTrackIds()
+        val changed = sweep(tracks, onProgress) { id ->
+            val track = current(id) ?: return@sweep false
             val stats = TrackStats.of(dao.allPointsFor(track.id))
             if (stats.matches(track)) {
                 false
@@ -86,10 +87,17 @@ internal class HistorySweeps(
      * leaves the aggregates alone (see [TrackSettler.Applied.pointsMoved]). An open track is skipped
      * (the recorder is still adding to the edge the rule would cut; finishing runs this itself).
      */
-    private suspend fun resettleTrack(track: Track): Boolean {
-        val endedAt = track.endedAt ?: return false
+    private suspend fun resettleTrack(id: Long): Boolean {
+        val track = current(id) ?: return false
+        val endedAt = checkNotNull(track.endedAt)
         return settler.settleAndRefresh(track, endedAt, dao.allPointsFor(track.id), totalsStale = false).changed
     }
+
+    /**
+     * Track [id]'s row as it reads now, or null where it is gone or open: a sweep lists ids before its
+     * batches, and a retype, an edit or a stitch's reopen can land on a row while it runs.
+     */
+    private suspend fun current(id: Long): Track? = dao.track(id)?.takeIf { it.endedAt != null }
 
     /**
      * The walk both sweeps share: [rederive] runs per item and returns whether it wrote anything
