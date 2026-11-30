@@ -183,7 +183,7 @@ private fun addEndpointDotImage(ctx: Context, style: Style) {
     style.addImage(IMG_ENDPOINT, shadowedBitmap(ctx, R.drawable.ic_marker_endpoint, MarkerShadow.EVIDENCE))
 }
 
-/** The rings an unnamed place is drawn as ([UnnamedDot]), registered at one weight on every map that shares their ids. */
+/** The hollow diamonds an unnamed place is drawn as ([UnnamedDot]), registered at one weight on every map that shares their ids. */
 private fun addUnnamedDotImages(ctx: Context, style: Style) {
     style.addImage(IMG_UNNAMED, shadowedBitmap(ctx, R.drawable.ic_marker_unnamed, MarkerShadow.EVIDENCE))
     style.addImage(IMG_UNNAMED_BRIEF, shadowedBitmap(ctx, R.drawable.ic_marker_unnamed_brief, MarkerShadow.EVIDENCE))

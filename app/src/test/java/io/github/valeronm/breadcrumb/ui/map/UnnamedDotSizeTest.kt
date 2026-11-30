@@ -6,6 +6,7 @@ import org.junit.Test
 import org.w3c.dom.Element
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
+import kotlin.math.hypot
 
 /** Reads `src/main/res` directly, which `app/build.gradle.kts` declares as an input to the test task. */
 class UnnamedDotSizeTest {
@@ -26,7 +27,14 @@ class UnnamedDotSizeTest {
         val paths = vector.getElementsByTagName("path")
         val halo = (0 until paths.length).map { paths.item(it) as Element }
             .single { it.getAttribute("android:fillColor") == "#FFFFFF" }
-        val radius = Regex("""a([\d.]+),""").find(halo.getAttribute("android:pathData"))!!.groupValues[1].toFloat()
-        return widthDp * radius / viewport
+        // The halo is a polygon stroked with round joins, so it reaches its farthest corner plus half the stroke.
+        val center = viewport / 2
+        val corners = Regex("""[ML]([\d.]+),([\d.]+)""").findAll(halo.getAttribute("android:pathData"))
+            .map { hypot(it.groupValues[1].toFloat() - center, it.groupValues[2].toFloat() - center) }
+            .toList()
+        assertTrue("${file.name}: no absolute corners in the halo", corners.isNotEmpty())
+        val stroke = halo.getAttribute("android:strokeWidth").ifEmpty { "0" }.toFloat()
+        if (stroke > 0f) assertEquals("${file.name}: reach assumes round joins", "round", halo.getAttribute("android:strokeLineJoin"))
+        return widthDp * (corners.max() + stroke / 2) / viewport
     }
 }

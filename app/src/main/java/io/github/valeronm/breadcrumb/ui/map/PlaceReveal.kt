@@ -59,7 +59,7 @@ internal object OverviewMarkers {
 /** How far a speck reaches: small enough that a cluster of them reads as a density, not as markers to tap. */
 private const val SPECK_RADIUS_DP = 2.5f
 
-/** Must equal the white halo's radius in `ic_marker_unnamed` and its variants. */
+/** Must equal how far the white halo reaches in `ic_marker_unnamed` and its variants. */
 internal const val DOT_RADIUS_DP = 12f * 11f / 24f
 
 /** The pin's smallest scale, and the scale of the disc a named place shows as before its pin has room. */
