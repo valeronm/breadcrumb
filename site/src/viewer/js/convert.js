@@ -135,6 +135,8 @@ export function convertTrack(track, f) {
     // A file carries each only when the user hid that stay.
     hidesStayBefore: track.hidesStayBefore === true,
     hidesStayAfter: track.hidesStayAfter === true,
+    // Kept raw: the app's TrackOrigin rules apply where it is read.
+    source: track.source ?? null,
     bbox: watched.length ? [minLon, minLat, maxLon, maxLat] : null,
     // One simplified line per watched stretch — several where the recording was interrupted, and the
     // usual one where it wasn't.

@@ -9,6 +9,7 @@ export const PENS = [
   { width: 5, color: "#ffffff" },
   { width: 3, color: null },
 ];
+const COLOR_PEN = PENS[2];
 
 /** Each band runs up to the next: a line cut for a closer view draws its small folds and loops as
  * rings at a farther one. */
@@ -21,17 +22,20 @@ const FOLD_TURN = 2 * Math.PI / 3;
 const BAND_TOLERANCE = 0.0625;
 
 /**
- * A line drawn with a casing: its `[lon, lat]` fixes and, for the leg arriving at each, its color,
- * or one color for the whole line. It is drawn in `runs`, inclusive `[first, last]` ranges of its
- * fixes cut where the color changes, the boundary fix shared so the line stays unbroken.
+ * A line drawn with a casing: its `[lon, lat]` fixes; for the leg arriving at each, its color, or
+ * one color for the whole line; and whether its writer implied the motion. It is drawn in `runs`,
+ * inclusive `[first, last]` ranges of its fixes cut where the color changes, the boundary fix
+ * shared so the line stays unbroken.
  */
-export function casedLine(coordinates, colors) {
-  return projectedLine(coordinates, colors, coordinates.map(([lon]) => worldX(lon)), coordinates.map(([, lat]) => worldY(lat)));
+export function casedLine(coordinates, colors, unmeasured = false) {
+  const x = coordinates.map(([lon]) => worldX(lon));
+  const y = coordinates.map(([, lat]) => worldY(lat));
+  return projectedLine(coordinates, colors, unmeasured, x, y);
 }
 
-function projectedLine(coordinates, colors, x, y) {
+function projectedLine(coordinates, colors, unmeasured, x, y) {
   const color = (fix) => colors[colors.length === 1 ? 0 : fix];
-  const line = { coordinates, colors, x, y, color };
+  const line = { coordinates, colors, unmeasured, x, y, color };
   line.runs = lineRuns(line);
   return line;
 }
@@ -55,7 +59,7 @@ function lineRuns(line) {
 }
 
 /**
- * Every stroke [lines] are drawn with, in drawing order, as `{line, fixes, pen, color}`:
+ * Every stroke [lines] are drawn with, in drawing order, as `{line, fixes, pen, color, dashed}`:
  * line by line and stretch by stretch, so where a track crosses itself, or a later part crosses an
  * earlier one, the later pass covers the earlier one casing and all.
  *
@@ -70,6 +74,8 @@ function lineRuns(line) {
  * lets a piece fully cover the one two before it: its border is drawn under that piece's color.
  * Where the line turns back on itself ([FOLD_TURN]), two stretches overlap beyond their meeting fix,
  * and the later one starts a piece drawn after every stroke before it.
+ *
+ * A dashed line's casing is drawn solid and in order, and only its color is dashed.
  */
 export function casedStrokes(lines, zoom) {
   const casing = casingAt(zoom);
@@ -100,7 +106,13 @@ export function casedStrokes(lines, zoom) {
     }
     PENS.forEach((pen, ordinal) => {
       order.push([PENS.length * (step + ordinal) + ordinal, strokes.length]);
-      strokes.push({ line: stretch.line, fixes: stretch.fixes, pen, color: pen.color ?? line.color(last) });
+      strokes.push({
+        line: stretch.line,
+        fixes: stretch.fixes,
+        pen,
+        color: pen.color ?? line.color(last),
+        dashed: pen === COLOR_PEN && line.unmeasured,
+      });
     });
   });
   order.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -126,7 +138,7 @@ export function bandLine(line, zoom) {
   cut.forEach((c, fix) => c || kept.push(fix));
   if (kept.length === cut.length) return line;
   const colors = line.colors.length === 1 ? line.colors : kept.map((fix) => line.colors[fix]);
-  return projectedLine(kept.map((fix) => line.coordinates[fix]), colors, kept.map((fix) => line.x[fix]), kept.map((fix) => line.y[fix]));
+  return projectedLine(kept.map((fix) => line.coordinates[fix]), colors, line.unmeasured, kept.map((fix) => line.x[fix]), kept.map((fix) => line.y[fix]));
 }
 
 /** Douglas–Peucker over one run, clearing in [cut] the fixes it keeps. */

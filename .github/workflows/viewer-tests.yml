@@ -35,3 +35,4 @@ jobs:
           node site/src/viewer/test/discs-test.mjs
           node site/src/viewer/test/reveal-test.mjs
           node site/src/viewer/test/cased-test.mjs
+          node site/src/viewer/test/origin-test.mjs

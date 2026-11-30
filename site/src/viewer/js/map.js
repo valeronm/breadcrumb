@@ -17,6 +17,7 @@ import {
 } from "./pins.js";
 import { revealZooms, PIN_SCALE, DOT_SCALE, GLYPH_ZOOM, dotScaleAt, speckScale } from "./reveal.js";
 import { casedLine, casedStrokes, bandLine, CASED_ZOOMS } from "./cased.js";
+import { impliesMotion } from "./origin.js";
 
 // Overview paint, unselected state: every track in its activity color.
 const OVERVIEW_COLOR = ["get", "color"];
@@ -226,8 +227,13 @@ function overlayLayers(theme) {
       source: bandSource(band),
       minzoom: zoom,
       ...(band + 1 < CASED_ZOOMS.length && { maxzoom: CASED_ZOOMS[band + 1] }),
-      layout: round,
-      paint: { "line-color": ["get", "color"], "line-width": ["get", "width"] },
+      // A dash is in line widths with flat caps: a round cap stretches every dash by a line width.
+      layout: { ...round, "line-cap": ["case", ["get", "dashed"], "butt", "round"] },
+      paint: {
+        "line-color": ["get", "color"],
+        "line-width": ["get", "width"],
+        "line-dasharray": ["case", ["get", "dashed"], ["literal", [2.5, 1]], ["literal", [1, 0]]],
+      },
     })),
     // Over the path line and off its ends: those fixes are not part of the line at all, so there
     // is nothing underneath to dim instead.
@@ -620,7 +626,7 @@ export function showTrack(map, track, geometry) {
     const color = lineColor(track.activityType);
     const drawn = drawsGreatCircle(track) ? paths.map(arcLine) : paths;
     clearSelectionSources(map);
-    casedBands(drawn, color).forEach((data, band) => {
+    casedBands(drawn, color, impliesMotion(track.source)).forEach((data, band) => {
       map.getSource(bandSource(band)).setData(data);
     });
     map.getSource("overrun").setData(fc(overruns.filter((r) => r.length >= 2).map(lineFeature)));
@@ -647,12 +653,12 @@ export function showTrack(map, track, geometry) {
 }
 
 // A line layer draws its features in source order, which is the strokes' drawing order.
-function casedBands(paths, color) {
-  const lines = paths.map((path) => casedLine(path, [color]));
+function casedBands(paths, color, unmeasured) {
+  const lines = paths.map((path) => casedLine(path, [color], unmeasured));
   return CASED_ZOOMS.map((zoom) => {
     const banded = lines.map((line) => bandLine(line, zoom));
-    return fc(casedStrokes(banded, zoom).map(({ line, fixes: [first, last], pen, color }) =>
-      lineFeature(banded[line].coordinates.slice(first, last + 1), { color, width: pen.width })));
+    return fc(casedStrokes(banded, zoom).map(({ line, fixes: [first, last], pen, color, dashed }) =>
+      lineFeature(banded[line].coordinates.slice(first, last + 1), { color, width: pen.width, dashed })));
   });
 }
 

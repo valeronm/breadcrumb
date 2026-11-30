@@ -152,4 +152,10 @@ function assertEachMeetingCased(strokes) {
   assertEachMeetingCased(strokes);
 }
 
+// A dashed line keeps a solid casing, only its color dashed.
+{
+  const strokes = casedStrokes([casedLine(walk(0, 0), oneColor(), true)], CLOSE);
+  assert.deepEqual(strokes.filter((s) => s.dashed).map((s) => s.pen), [COLOR]);
+}
+
 console.log("cased: all passed");
