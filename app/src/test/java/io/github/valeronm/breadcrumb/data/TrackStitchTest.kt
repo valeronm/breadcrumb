@@ -1,12 +1,14 @@
 package io.github.valeronm.breadcrumb.data
 
 import io.github.valeronm.breadcrumb.domain.ActivityType
+import io.github.valeronm.breadcrumb.domain.Coordinate
 import io.github.valeronm.breadcrumb.domain.tracks.DiscardReason
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -156,6 +158,38 @@ class TrackStitchTest {
 
         assertTrue(resumed.stitched)
         assertEquals(ActivityType.UNKNOWN, resumed.label)
+    }
+
+    @Test fun `a split of an older track during the stop does not stand in for the walk`() = runTest {
+        val older = test.walk(TEST_START, 0, 20)
+        val walkStart = TEST_START + 60 * 60_000L
+        val walk = test.walk(walkStart, 0, 20)
+        val walkEnd = walkStart + 20 * 10_000L
+
+        assertNotNull(repository.splitTrack(older, TEST_START + 100_000L))
+
+        val resumed = repository.openOrStitch(ActivityType.WALKING, walkEnd + 60_000L, window)
+
+        assertTrue(resumed.stitched)
+        assertEquals(walk, resumed.trackId)
+    }
+
+    @Test fun `a trip entered by hand during the stop, for earlier in the day, does not stand in for the walk`() = runTest {
+        val walkStart = TEST_START + 60 * 60_000L
+        val walk = test.walk(walkStart, 0, 20)
+        val walkEnd = walkStart + 20 * 10_000L
+
+        val entered = repository.insertManualTrack(
+            ActivityType.DRIVING,
+            TrackRepository.ManualEnd(Coordinate(1.0, -2.0), TEST_START),
+            TrackRepository.ManualEnd(Coordinate(1.02, -1.98), TEST_START + 20 * 60_000L),
+        )
+        assertTrue(entered is TrackRepository.ManualTrackResult.Saved)
+
+        val resumed = repository.openOrStitch(ActivityType.WALKING, walkEnd + 60_000L, window)
+
+        assertTrue(resumed.stitched)
+        assertEquals(walk, resumed.trackId)
     }
 
     // --- What a reader can reach while the recorder is filling a row ---------

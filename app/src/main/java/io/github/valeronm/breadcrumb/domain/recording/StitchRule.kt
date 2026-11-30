@@ -14,9 +14,7 @@ import io.github.valeronm.breadcrumb.domain.tracks.TrackOrigin
  * held in memory. That is also why it needs no companion on the recorder side: after a process death
  * the same question has the same answer.
  *
- * The caller hands the newest row **by id**, which is the row the recorder wrote last. By time it
- * would hand the wrong one after a merge, which stamps the merged row with the earlier half's
- * `startedAt` and so sorts it behind the discarded later original.
+ * The caller hands the row holding the newest fix, the track whose recording stopped last.
  *
  * Pure and Android-free.
  */

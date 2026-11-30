@@ -135,11 +135,11 @@ class TrackRepository(
         startedAt: Long,
         stitchWindowMs: Long,
     ): Resolved = db.withTransaction {
-        val last = dao.lastTrack()
-        val label = last?.let {
-            StitchRule.continuedLabel(it, dao.lastPointTime(it.id), activityType, startedAt, stitchWindowMs)
+        val newest = dao.newestFixTrack()
+        val label = newest?.let {
+            StitchRule.continuedLabel(it.track, it.lastFixAt, activityType, startedAt, stitchWindowMs)
         }
-        if (last == null || label == null) {
+        if (newest == null || label == null) {
             return@withTransaction Resolved(
                 startTrack(activityType, startedAt),
                 startedAt,
@@ -147,6 +147,7 @@ class TrackRepository(
                 stitched = false,
             )
         }
+        val last = newest.track
         dao.reopenTrack(last.id)
         // Read off the snapshot taken before the write: a kept track leaves the timeline and owes
         // the repair, a discarded one was never on it.
@@ -827,9 +828,9 @@ class TrackRepository(
     suspend fun unsplitTracks(originalId: Long, split: Split) {
         db.withTransaction {
             val original = dao.track(originalId) ?: return@withTransaction
-            // A second tap of the same undo has nothing left to take back; see [closedTrack] for the
-            // other refusal, which a split's later half meets often — it is the newest row by id, so
-            // a stop and a return is exactly what reopens it.
+            // A second tap of the same undo has nothing left to take back; [closedTrack] also refuses
+            // a later half reopened by a return within the stitch window, which it can be while it
+            // holds the newest fix.
             val second = closedTrack(split.secondId) ?: return@withTransaction
             val rejoinedEnd = checkNotNull(second.endedAt)
             // A first half the cut discarded comes back with the rest.

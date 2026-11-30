@@ -101,14 +101,21 @@ interface TrackDao {
     fun observeAnyRows(): Flow<Boolean>
 
     /**
-     * The newest row, whatever wrote it and whatever state it is in —
-     * [io.github.valeronm.breadcrumb.domain.recording.StitchRule] judges every one of those and this asks
-     * nothing, so a `WHERE` here would be half that rule in SQL. **By id, which is the rowid**:
-     * ordering by `startedAt` returns the wrong row after a merge, whose merged row carries the
-     * *earlier* half's start and so sorts behind the discarded later original.
+     * The row holding the newest fix, ignored ones included: the track whose recording stopped last,
+     * whatever wrote it and whatever state it is in. [io.github.valeronm.breadcrumb.domain.recording.StitchRule]
+     * judges every one of those and this asks nothing, so a `WHERE` here would be half that rule in
+     * SQL. **By its fixes, not by id or start**: a split's later half and a trip entered by hand are
+     * newer rows holding older fixes, and a merged row carries the earlier half's start. A merge
+     * copies its originals' fixes, so the merged row ties with the later original and wins as the
+     * newer row.
      */
-    @Query("SELECT * FROM tracks ORDER BY id DESC LIMIT 1")
-    suspend fun lastTrack(): Track?
+    @Query(
+        """
+        SELECT *, (SELECT MAX(timestamp) FROM track_points WHERE trackId = tracks.id) AS lastFixAt
+        FROM tracks ORDER BY lastFixAt DESC, id DESC LIMIT 1
+        """,
+    )
+    suspend fun newestFixTrack(): TrackWithLastFix?
 
     /**
      * Hand a closed track back to the recorder: it leaves the timeline and takes fixes again. The

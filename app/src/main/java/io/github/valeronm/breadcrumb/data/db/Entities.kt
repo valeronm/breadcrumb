@@ -350,6 +350,12 @@ data class DiscardedSummary(
     val discardReason: String?,
 )
 
+/** [track] with the time of its newest fix, null for a track holding none. */
+data class TrackWithLastFix(
+    @Embedded val track: Track,
+    val lastFixAt: Long?,
+)
+
 /** Lightweight summary row for the track list (no point geometry loaded). */
 data class TrackSummary(
     val id: Long,
