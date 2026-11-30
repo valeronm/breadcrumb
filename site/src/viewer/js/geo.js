@@ -152,3 +152,12 @@ export function greatCircleArc(latA, lonA, latB, lonB) {
   out[out.length - 1] = [lonB + 360 * turns, latB];
   return out;
 }
+
+// The Web Mercator plane the map draws, 512 wide: a distance on it is the distance in CSS px at
+// zoom 0, at every latitude.
+const WORLD = 512;
+
+export const worldX = (lon) => (lon + 180) / 360 * WORLD;
+
+/** Grows northward, unlike a screen's y. */
+export const worldY = (lat) => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) / (2 * Math.PI) * WORLD;

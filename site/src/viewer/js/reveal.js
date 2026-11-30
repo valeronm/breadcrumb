@@ -1,6 +1,8 @@
 // The app's place reveal (ui/map/PlaceReveal.kt), ported line for line and held to its
 // PlaceRevealTest by test/reveal-test.mjs. Sizes are CSS px, which on a 512-unit tile are the app's dp.
 
+import { worldX, worldY } from "./geo.js";
+
 export const REVEAL_ALL_ZOOM = 18;
 
 /** The whole zoom a pin gains its glyph at, and the pin ramp's middle stop. */
@@ -137,8 +139,3 @@ function shownMarkers(n, cell) {
     },
   };
 }
-
-const WORLD = 512;
-const worldX = (lon) => (lon + 180) / 360 * WORLD;
-/** Grows northward, unlike a screen's y. */
-const worldY = (lat) => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) / (2 * Math.PI) * WORLD;

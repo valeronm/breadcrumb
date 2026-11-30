@@ -51,6 +51,10 @@ cd site && npm run dev
   place room for its dot and which for its pin, decided once per place list, so a busy area shows
   specks, dots and pins the way the phone does instead of a pile. Held to the app's
   `PlaceRevealTest` by `test/reveal-test.mjs`.
+- `js/cased.js` — the app's cased line (`ui/map/CasedLine.kt`), ported: the selected track's
+  black border, white band and color, stroked in an order that puts a later pass over an earlier
+  one where the track crosses itself, and thinned per zoom band so a small loop never draws as a
+  ring. Held to the app's `CasedLineTest` by `test/cased-test.mjs`.
 - `js/pins.js` — the app's map pin (`ui/MarkerImages.kt`), drawn on a canvas at style load with
   its glyph read off that same sprite, so a pin and a row can never draw two shapes for one
   category. The named places' layer gains the glyph first and the name second as it zooms in,
@@ -107,6 +111,7 @@ node site/src/viewer/test/stays-test.mjs                                 # ditto
 node site/src/viewer/test/segments-test.mjs                              # ditto — what import does with a break
 node site/src/viewer/test/discs-test.mjs                                 # ditto — the disc vocabulary's contract
 node site/src/viewer/test/reveal-test.mjs                                # ditto — the place reveal, against PlaceRevealTest
+node site/src/viewer/test/cased-test.mjs                                 # ditto — the outlined line, against CasedLineTest
 node site/src/viewer/test/parse-test.mjs <breadcrumb-export.json.gz>     # holds the export whole, as its oracle
 node site/src/viewer/test/convert-test.mjs <breadcrumb-export.json.gz>   # streamed, so any size runs
 ```

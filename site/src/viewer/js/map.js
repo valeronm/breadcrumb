@@ -1,6 +1,6 @@
 // The MapLibre map: an all-tracks overview (simplified geometries, colored by activity) with a
-// full-resolution layer for the selected track. Mirrors the app's map conventions where they matter:
-// Protomaps basemap, the path cut where the recorder stopped watching, rejected fixes as markers
+// full-resolution, outlined layer for the selected track. Mirrors the app's map conventions where
+// they matter: Protomaps basemap, the path cut where the recorder stopped watching, rejected fixes as markers
 // colored by why they were rejected, and the recorder's overrun as a grayed leg hanging off the
 // path rather than as noise. `maplibregl` is the page's vendored script, read as a global rather
 // than imported so that the draw suite can load this module under node, where MapLibre cannot load.
@@ -16,6 +16,7 @@ import {
   STATED_ENDPOINT_IMAGE,
 } from "./pins.js";
 import { revealZooms, PIN_SCALE, DOT_SCALE, GLYPH_ZOOM, dotScaleAt, speckScale } from "./reveal.js";
+import { casedLine, casedStrokes, bandLine, CASED_ZOOMS } from "./cased.js";
 
 // Overview paint, unselected state: every track in its activity color.
 const OVERVIEW_COLOR = ["get", "color"];
@@ -85,7 +86,7 @@ const MUTED_PLACE_OPACITY = 0.4;
 const PLACE_OPACITY = ["case", RELATED, 1, MUTED_PLACE_OPACITY];
 
 // The overlay colours that only read against one ground: the ground itself, which halos a label
-// and cases the selected line, the ink a label is written in, and the dot an unnamed cluster is.
+// and rims a rejected fix, the ink a label is written in, and the dot an unnamed cluster is.
 // Read off the page's tokens, so the map's ground is the pane's in either theme.
 function readTheme() {
   const token = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -217,20 +218,17 @@ function overlayLayers(theme) {
       },
       paint: {},
     },
-    {
-      id: "selected-casing",
+    // The selected track's outlined line, a layer per zoom band, each drawn from its band's zoom
+    // up to the next band's.
+    ...CASED_ZOOMS.map((zoom, band) => ({
+      id: `selected-band-${band}`,
       type: "line",
-      source: "selected",
+      source: bandSource(band),
+      minzoom: zoom,
+      ...(band + 1 < CASED_ZOOMS.length && { maxzoom: CASED_ZOOMS[band + 1] }),
       layout: round,
-      paint: { "line-color": theme.ground, "line-width": 6, "line-opacity": 0.8 },
-    },
-    {
-      id: "selected-line",
-      type: "line",
-      source: "selected",
-      layout: round,
-      paint: { "line-color": ["get", "color"], "line-width": 3 },
-    },
+      paint: { "line-color": ["get", "color"], "line-width": ["get", "width"] },
+    })),
     // Over the path line and off its ends: those fixes are not part of the line at all, so there
     // is nothing underneath to dim instead.
     {
@@ -322,10 +320,16 @@ function overlayLayers(theme) {
   ];
 }
 
+const bandSource = (band) => `selected-${band}`;
+
+// A GeoJSON source simplifies the tiles it cuts below its maxzoom, dropping a run as short as a
+// stop's outright, so a band's source stops at the band's lowest zoom, where its tiles are whole.
+const SOURCE_OPTIONS = Object.fromEntries(CASED_ZOOMS.map((zoom, band) => [bandSource(band), { maxzoom: zoom }]));
+
 function installLayers(map, theme) {
   const layers = overlayLayers(theme);
   for (const source of new Set(layers.map((l) => l.source))) {
-    map.addSource(source, { type: "geojson", data: emptyFc() });
+    map.addSource(source, { type: "geojson", data: emptyFc(), ...SOURCE_OPTIONS[source] });
   }
   for (const layer of layers) map.addLayer(layer);
 }
@@ -357,7 +361,7 @@ function paintOverview(map, selectedId) {
 const MUTE_ALL = -1;
 
 /** The sources one selection owns — cleared together whenever the selection changes. */
-const SELECTION_SOURCES = ["selected", "overrun", "ignored", "focus"];
+const SELECTION_SOURCES = [...CASED_ZOOMS.map((_, band) => bandSource(band)), "overrun", "ignored", "focus"];
 
 function clearSelectionSources(map) {
   for (const id of SELECTION_SOURCES) map.getSource(id).setData(emptyFc());
@@ -616,9 +620,9 @@ export function showTrack(map, track, geometry) {
     const color = lineColor(track.activityType);
     const drawn = drawsGreatCircle(track) ? paths.map(arcLine) : paths;
     clearSelectionSources(map);
-    map.getSource("selected").setData(
-      fc(drawn.filter((p) => p.length >= 2).map((p) => lineFeature(p, { color }))),
-    );
+    casedBands(drawn, color).forEach((data, band) => {
+      map.getSource(bandSource(band)).setData(data);
+    });
     map.getSource("overrun").setData(fc(overruns.filter((r) => r.length >= 2).map(lineFeature)));
     map.getSource("ignored").setData(fc(rejected));
     paintOverview(map, track.id);
@@ -640,6 +644,16 @@ export function showTrack(map, track, geometry) {
     counts[f.properties.reason] = (counts[f.properties.reason] ?? 0) + 1;
   }
   return { rejected: counts, overruns: overruns.length };
+}
+
+// A line layer draws its features in source order, which is the strokes' drawing order.
+function casedBands(paths, color) {
+  const lines = paths.map((path) => casedLine(path, [color]));
+  return CASED_ZOOMS.map((zoom) => {
+    const banded = lines.map((line) => bandLine(line, zoom));
+    return fc(casedStrokes(banded, zoom).map(({ line, fixes: [first, last], pen, color }) =>
+      lineFeature(banded[line].coordinates.slice(first, last + 1), { color, width: pen.width })));
+  });
 }
 
 export function clearSelection(map) {
