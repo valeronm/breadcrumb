@@ -137,7 +137,7 @@ internal fun MapTab(
             awayDays[shownDay]?.let {
                 TravelHeading(it, Modifier.padding(horizontal = 16.dp)) { onOpenJourney(it.summary) }
             }
-            DayTotals(dayTracks, dayItems, Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
+            DayTotals(dayTracks, dayItems, Modifier.padding(start = 16.dp, top = 2.dp, end = 16.dp, bottom = 10.dp))
         },
         raised = { DayRows(dayItems, actions) },
         map = { _, _, obscured ->
@@ -166,7 +166,7 @@ private fun DayRows(items: List<TimelineItem>, actions: TimelineRowActions) {
         return
     }
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(ROW_SEAM),
     ) {
         itemsIndexed(items, key = { _, item -> item.rowKey() }) { index, item ->
