@@ -66,6 +66,21 @@ jobs:
           git add --intent-to-add -- app/schemas
           git diff --exit-code -- app/schemas
 
+      # Robolectric fetches its Android runtime from Maven Central at test time, outside the Gradle
+      # cache, and a rate-limited fetch fails every Robolectric suite at once.
+      - name: Read the Robolectric version
+        id: robolectric
+        run: |
+          version=$(grep -o 'org\.robolectric:robolectric:[0-9.]*' app/build.gradle.kts | cut -d: -f3)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Robolectric's runtime
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-${{ steps.robolectric.outputs.version }}-${{ hashFiles('app/src/test/resources/robolectric.properties') }}
+
       - name: Run unit tests
         run: ./gradlew :app:testDebugUnitTest
 
