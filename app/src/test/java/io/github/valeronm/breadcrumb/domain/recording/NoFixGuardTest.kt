@@ -110,9 +110,16 @@ class NoFixGuardTest {
         g.onProbeStarted(2_000_000)
         g.onFixAccepted(2_010_000)
         g.onGaveUp(3_000_000)
+        g.onProbeStarted(3_000_010)
         // Back to the base gate: the receiver had converged in between.
-        assertFalse(g.shouldProbe(3_000_000 + 119_999, respectBackoff = true))
-        assertTrue(g.shouldProbe(3_000_000 + 120_000, respectBackoff = true))
+        assertEquals(120_000, g.onGaveUp(3_240_010))
+    }
+
+    @Test fun `a loss after an accepted fix holds no motion retry`() {
+        val g = probing()
+        g.onFixAccepted(10_000)
+        assertEquals(0, g.onGaveUp(10_000 + GIVE_UP_MS))
+        assertTrue(g.shouldProbe(10_000 + GIVE_UP_MS, respectBackoff = true))
     }
 
     @Test fun `a new track resets the backoff progression`() {

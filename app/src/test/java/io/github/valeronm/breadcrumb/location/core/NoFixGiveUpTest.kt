@@ -161,6 +161,18 @@ class NoFixGiveUpTest : ActivityIngestFixture() {
         assertEquals(resumed, out)
     }
 
+    @Test fun `motion right after a track loses its fixes probes again`() {
+        startWalking()
+        core.onProbeStarted(E0)
+        noFixGuard.onFixAccepted(E0 + 10_000)
+        core.onGnssTick(T0 + 10_000 + GIVE_UP_MS, E0 + 10_000 + GIVE_UP_MS, GIVE_UP_MS, settings)
+        assertEquals(ActivityIngest.GiveUp.KeptOpen(0, noFixAtAll = false), core.giveUp)
+
+        val out = core.onResumeSignal(ResumeSignal.MOTION, E0 + 10_000 + GIVE_UP_MS + 1, settings)
+
+        assertEquals(resumed, out)
+    }
+
     @Test fun `motion too soon after a failed probe asks whether the phone left instead of probing`() {
         givenGpsSuspended()
 

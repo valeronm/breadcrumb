@@ -10,9 +10,10 @@ import io.github.valeronm.breadcrumb.domain.TrackGroup
  * from another app, a lost Wi-Fi network, or an activity transition. Consecutive failed probes back
  * off ([retryBaseMs] × 2^(failures−1), capped at [retryCapMs]) so pacing around indoors doesn't
  * degenerate into GPS-always-on; only motion-triggered retries respect that gate, since each of the
- * others is evidence in itself. Android-free like [ActivityGate]: clocks are injected (the recorder
- * passes elapsedRealtime), and the side effects — stopping/starting location updates, arming
- * sensors — stay in [io.github.valeronm.breadcrumb.location.LocationRecordingService].
+ * others is evidence in itself. A give-up after accepted fixes gates no retry, because leaving the
+ * cover fires significant motion. Android-free like [ActivityGate]: clocks are injected (the
+ * recorder passes elapsedRealtime), and the side effects — stopping/starting location updates,
+ * arming sensors — stay in [io.github.valeronm.breadcrumb.location.LocationRecordingService].
  */
 class NoFixGuard(
     private val retryBaseMs: Long = RETRY_BASE_MS,
@@ -25,7 +26,7 @@ class NoFixGuard(
 
     private var probeStartedMs = 0L
     private var firstFixWaitFromMs = 0L
-    private var lastAcceptedMs = 0L
+    private var lastAcceptedMs: Long? = null
     private var fixSinceProbe = false
     private var failedProbes = 0
     private var nextProbeAllowedMs = 0L
@@ -34,7 +35,7 @@ class NoFixGuard(
     fun onProbeStarted(nowMs: Long) {
         probeStartedMs = nowMs
         firstFixWaitFromMs = nowMs
-        lastAcceptedMs = 0L
+        lastAcceptedMs = null
         fixSinceProbe = false
         suspended = false
     }
@@ -85,7 +86,7 @@ class NoFixGuard(
         return giveUpMs > 0 &&
             !suspended &&
             motion !is Motion.Moving &&
-            (firstFixWaitOver || nowMs - maxOf(probeStartedMs, lastAcceptedMs) >= giveUpMs)
+            (firstFixWaitOver || nowMs - maxOf(probeStartedMs, lastAcceptedMs ?: probeStartedMs) >= giveUpMs)
     }
 
     /** False when no wait for a first fix is running. */
@@ -95,12 +96,19 @@ class NoFixGuard(
         return true
     }
 
-    /** Record the failed probe and suspend. Returns how long motion-triggered retries are gated. */
+    /**
+     * Suspend, counting the probe as failed unless it had accepted fixes. Returns how long
+     * motion-triggered retries are gated.
+     */
     fun onGaveUp(nowMs: Long): Long {
+        suspended = true
+        if (lastAcceptedMs != null) {
+            nextProbeAllowedMs = nowMs
+            return 0L
+        }
         failedProbes++
         val backoffMs = (retryBaseMs shl (failedProbes - 1).coerceAtMost(2)).coerceAtMost(retryCapMs)
         nextProbeAllowedMs = nowMs + backoffMs
-        suspended = true
         return backoffMs
     }
 
