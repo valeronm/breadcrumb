@@ -4,6 +4,7 @@
 // page's glyph sprite — so map.js calls it at style load and nothing imports it under node.
 
 import { categoryPinColor, categoryIcon, CATEGORY_CODES, UNTAGGED_PIN_COLOR } from "./discs.js";
+import { PIN_RADIUS } from "./reveal.js";
 
 // Geometry as fractions of the pin, in the 24-unit viewport the app's drawable used. The halo is
 // the thinnest ring that still separates a pin from the basemap; the glyph's box is wider than the
@@ -21,10 +22,13 @@ const PAD = Math.ceil(SHADOW_BLUR * 2 + SHADOW_DROP);
 export const pinImageId = (code, glyphed) =>
   `pin-${categoryPinColor(code) ? code : "untagged"}-${glyphed ? "glyph" : "disc"}`;
 
+export const DIAMOND_IMAGE = "place-diamond";
+export const PIN_ROOM_IMAGE = "place-pin-room";
+
 let drawn = null;
 
-/** The whole pin set, drawn once: a style load takes it from here, and the first call can run
- * while the style is still in flight. */
+/** The whole pin set, with the place images no theme changes, drawn once: a style load takes it
+ * from here, and the first call can run while the style is still in flight. */
 export function pinImages() {
   if (drawn) return drawn;
   const ratio = Math.min(window.devicePixelRatio || 1, 3);
@@ -35,6 +39,9 @@ export function pinImages() {
       drawn.images.push([pinImageId(code, glyphed), pinImage(fill, glyphed ? categoryIcon(code) : null, ratio)]);
     }
   }
+  // Empty and the size of a full-size pin's halo, the room names give way to.
+  const room = Math.max(1, Math.round(2 * PIN_RADIUS * ratio));
+  drawn.images.push([PIN_ROOM_IMAGE, new ImageData(room, room)]);
   return drawn;
 }
 
@@ -44,32 +51,68 @@ export function addPinImages(map) {
   for (const [id, image] of images) map.addImage(id, image, { pixelRatio: ratio });
 }
 
-function pinImage(fill, iconName, ratio) {
-  const size = PIN_SIZE + PAD * 2;
+/** The unnamed place's hollow diamond (the app's ic_marker_unnamed) in [fill], the theme's, so
+ * drawn per style load. */
+export function addDiamondImage(map, fill) {
+  const { ratio } = pinImages();
+  map.addImage(DIAMOND_IMAGE, diamondImage(fill, ratio), { pixelRatio: ratio });
+}
+
+function drawImage(size, ratio, draw) {
   const canvas = document.createElement("canvas");
   canvas.width = size * ratio;
   canvas.height = size * ratio;
   const ctx = canvas.getContext("2d");
   ctx.scale(ratio, ratio);
-  const center = size / 2;
-  ctx.shadowColor = `rgba(0, 0, 0, ${SHADOW_ALPHA})`;
-  ctx.shadowBlur = SHADOW_BLUR;
-  ctx.shadowOffsetY = SHADOW_DROP;
-  ctx.fillStyle = "white";
-  circle(ctx, center, PIN_SIZE * HALO_RADIUS);
-  ctx.shadowColor = "transparent";
-  ctx.fillStyle = fill;
-  circle(ctx, center, PIN_SIZE * FILL_RADIUS);
-  if (iconName) {
-    const box = PIN_SIZE * GLYPH_BOX;
-    ctx.save();
-    ctx.translate(center - box / 2, center - box / 2);
-    ctx.scale(box / 24, box / 24);
-    ctx.fillStyle = "white";
-    for (const path of glyphPaths(iconName)) ctx.fill(path);
-    ctx.restore();
-  }
+  draw(ctx);
   return ctx.getImageData(0, 0, canvas.width, canvas.height);
+}
+
+// The diamond's 12 px image draws a 24-unit viewport: a white halo stroked round the outline, and
+// the outline less its middle in the fill.
+const DIAMOND_SIZE = 12;
+const DIAMOND = "M12,3.5 L20.5,12 L12,20.5 L3.5,12 Z";
+const DIAMOND_HOLE = "M12,8 L16,12 L12,16 L8,12 Z";
+
+function diamondImage(fill, ratio) {
+  return drawImage(DIAMOND_SIZE, ratio, (ctx) => {
+    ctx.scale(DIAMOND_SIZE / 24, DIAMOND_SIZE / 24);
+    const outline = new Path2D(DIAMOND);
+    ctx.fillStyle = "white";
+    ctx.strokeStyle = "white";
+    ctx.lineWidth = 5;
+    ctx.lineJoin = "round";
+    ctx.fill(outline);
+    ctx.stroke(outline);
+    const hollow = new Path2D(DIAMOND);
+    hollow.addPath(new Path2D(DIAMOND_HOLE));
+    ctx.fillStyle = fill;
+    ctx.fill(hollow, "evenodd");
+  });
+}
+
+function pinImage(fill, iconName, ratio) {
+  const size = PIN_SIZE + PAD * 2;
+  return drawImage(size, ratio, (ctx) => {
+    const center = size / 2;
+    ctx.shadowColor = `rgba(0, 0, 0, ${SHADOW_ALPHA})`;
+    ctx.shadowBlur = SHADOW_BLUR;
+    ctx.shadowOffsetY = SHADOW_DROP;
+    ctx.fillStyle = "white";
+    circle(ctx, center, PIN_SIZE * HALO_RADIUS);
+    ctx.shadowColor = "transparent";
+    ctx.fillStyle = fill;
+    circle(ctx, center, PIN_SIZE * FILL_RADIUS);
+    if (iconName) {
+      const box = PIN_SIZE * GLYPH_BOX;
+      ctx.save();
+      ctx.translate(center - box / 2, center - box / 2);
+      ctx.scale(box / 24, box / 24);
+      ctx.fillStyle = "white";
+      for (const path of glyphPaths(iconName)) ctx.fill(path);
+      ctx.restore();
+    }
+  });
 }
 
 function circle(ctx, center, radius) {

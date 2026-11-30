@@ -47,6 +47,10 @@ cd site && npm run dev
   app's own Material Icons, from the `@material-design-icons/svg` package (Apache 2.0, credited in
   the map's attribution strip); the page inlines the ones the table names as a sprite at build,
   and nothing else reaches the visitor.
+- `js/reveal.js` — the app's place reveal (`ui/map/PlaceReveal.kt`), ported: which zoom gives each
+  place room for its dot and which for its pin, decided once per place list, so a busy area shows
+  specks, dots and pins the way the phone does instead of a pile. Held to the app's
+  `PlaceRevealTest` by `test/reveal-test.mjs`.
 - `js/pins.js` — the app's map pin (`ui/MarkerImages.kt`), drawn on a canvas at style load with
   its glyph read off that same sprite, so a pin and a row can never draw two shapes for one
   category. The named places' layer gains the glyph first and the name second as it zooms in,
@@ -102,6 +106,7 @@ node site/src/viewer/test/draw-test.mjs                                  # hand-
 node site/src/viewer/test/stays-test.mjs                                 # ditto — the derivation's decision table
 node site/src/viewer/test/segments-test.mjs                              # ditto — what import does with a break
 node site/src/viewer/test/discs-test.mjs                                 # ditto — the disc vocabulary's contract
+node site/src/viewer/test/reveal-test.mjs                                # ditto — the place reveal, against PlaceRevealTest
 node site/src/viewer/test/parse-test.mjs <breadcrumb-export.json.gz>     # holds the export whole, as its oracle
 node site/src/viewer/test/convert-test.mjs <breadcrumb-export.json.gz>   # streamed, so any size runs
 ```

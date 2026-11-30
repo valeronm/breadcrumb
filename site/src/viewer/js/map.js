@@ -11,7 +11,8 @@ import {
 } from "./convert.js";
 import { greatCircleArc, metersBetween } from "./geo.js";
 import { activityColor } from "./discs.js";
-import { addPinImages, pinImageId, pinImages } from "./pins.js";
+import { addPinImages, addDiamondImage, pinImageId, pinImages, DIAMOND_IMAGE, PIN_ROOM_IMAGE } from "./pins.js";
+import { revealZooms, PIN_SCALE, DOT_SCALE, GLYPH_ZOOM, dotScaleAt, speckScale } from "./reveal.js";
 
 // Overview paint, unselected state: every track in its activity color.
 const OVERVIEW_COLOR = ["get", "color"];
@@ -52,16 +53,33 @@ const CAPTURE_COLOR = "#5b9bf0";
 // was trimmed off the track's ends.
 const RELATED_PLACE_RADIUS_M = 150;
 const RELATED = ["get", "related"];
-const NAMED = ["get", "named"];
-// Both ranks of place marker are clickable, and a label is as much a target as its pin.
+// A dot and a pin are clickable, and a label is as much a target as its pin; a speck is not.
 const PLACE_LAYERS = ["place-dots", "place-pins"];
+const PLACE_DRAWN_LAYERS = ["place-specks", ...PLACE_LAYERS, "place-pin-room"];
 // Whole numbers only: a layout property's camera expression is sampled at integer zooms, so a
 // fractional threshold silently takes effect at the integer above it.
-const PIN_GLYPH_ZOOM = 9;
 const PIN_LABEL_ZOOM = 11;
+// Which places have room at a zoom is decided ahead of time (reveal.js) and read by each layer's
+// filter.
+const HAS_PIN = ["has", "pinZoom"];
+const PIN_SHOWN = ["all", HAS_PIN, [">=", ["zoom"], ["get", "pinZoom"]]];
+const DOT_SHOWN = [">=", ["zoom"], ["get", "dotZoom"]];
+const zoomRamp = (stops, scaleAt) => ["interpolate", ["linear"], ["zoom"], ...stops.flatMap(([z, s]) => [z, scaleAt(z, s)])];
+const PIN_SIZE = zoomRamp(PIN_SCALE.stops, (_, s) => s);
+// Zoom must be the interpolation's own input, so each stop chooses per feature.
+const DOT_SIZE = zoomRamp(DOT_SCALE.stops, (z) => ["case", HAS_PIN, dotScaleAt(z, true), dotScaleAt(z, false)]);
+const SPECK_SIZE = ["case", HAS_PIN, speckScale(true), speckScale(false)];
+const MARKER_LAYOUT = {
+  "icon-allow-overlap": true,
+  "icon-ignore-placement": true,
+  "icon-anchor": "center",
+  // Drawn in source order, so the higher-ranked place is on top where markers still meet.
+  "symbol-z-order": "source",
+};
 // A filled dot and its label read fainter than a line at the same alpha, so the unrelated places
 // sit above the tracks' muted level — still context, still legible as a name.
 const MUTED_PLACE_OPACITY = 0.4;
+const PLACE_OPACITY = ["case", RELATED, 1, MUTED_PLACE_OPACITY];
 
 // The overlay colours that only read against one ground: the ground itself, which halos a label
 // and cases the selected line, the ink a label is written in, and the dot an unnamed cluster is.
@@ -126,6 +144,7 @@ export function createMap(container, protomapsKey, onTrackClick, onPlaceClick, o
   map.on("style.load", () => {
     addPinImages(map);
     const theme = readTheme();
+    addDiamondImage(map, theme.dot);
     if (map.getSource("overview")) paintTheme(map, theme);
     else installLayers(map, theme);
   });
@@ -238,45 +257,65 @@ function overlayLayers(theme) {
         "circle-stroke-color": theme.ground,
       },
     },
-    // The app's places map draws two ranks: a named place is a pin, an unnamed cluster a dot.
+    // The app's field of places: a place without room for its dot is a speck under every marker,
+    // then dots, then pins.
+    {
+      id: "place-specks",
+      type: "symbol",
+      source: "places",
+      filter: ["!", DOT_SHOWN],
+      layout: { ...MARKER_LAYOUT, "icon-image": ["get", "icon"], "icon-size": SPECK_SIZE },
+      paint: { "icon-opacity": PLACE_OPACITY },
+    },
     {
       id: "place-dots",
-      type: "circle",
+      type: "symbol",
       source: "places",
-      filter: ["!", NAMED],
-      paint: {
-        "circle-radius": 2.5,
-        "circle-color": ["case", RELATED, theme.dot, MUTED_COLOR],
-        "circle-opacity": ["case", RELATED, 0.7, MUTED_PLACE_OPACITY],
-        "circle-stroke-width": 0.8,
-        "circle-stroke-color": theme.ground,
-      },
+      filter: ["all", DOT_SHOWN, ["!", PIN_SHOWN]],
+      layout: { ...MARKER_LAYOUT, "icon-image": ["get", "icon"], "icon-size": DOT_SIZE },
+      paint: { "icon-opacity": PLACE_OPACITY },
     },
     {
       id: "place-pins",
       type: "symbol",
       source: "places",
-      filter: NAMED,
+      filter: PIN_SHOWN,
       layout: {
+        ...MARKER_LAYOUT,
         // A pin gains its glyph first and its name second — shape, then word — and shrinks the
         // wider the view, since a wide view asks where the places are, not which one is which.
-        "icon-image": ["step", ["zoom"], ["get", "disc"], PIN_GLYPH_ZOOM, ["get", "pin"]],
-        "icon-size": ["interpolate", ["linear"], ["zoom"], 8, 0.4, PIN_GLYPH_ZOOM, 0.76, 12, 1],
-        "icon-allow-overlap": true,
+        "icon-image": ["step", ["zoom"], ["get", "icon"], GLYPH_ZOOM, ["get", "glyph"]],
+        "icon-size": PIN_SIZE,
         "text-field": ["step", ["zoom"], "", PIN_LABEL_ZOOM, ["get", "label"]],
-        "text-font": ["Noto Sans Medium"],
+        "text-font": ["Noto Sans Regular"],
         "text-size": 12,
         "text-offset": [0, 1.3],
         "text-anchor": "top",
         "text-optional": true,
+        "text-padding": 0,
       },
       paint: {
-        "icon-opacity": ["case", RELATED, 1, MUTED_PLACE_OPACITY],
+        "icon-opacity": PLACE_OPACITY,
         "text-color": ["case", RELATED, theme.ink, MUTED_COLOR],
-        "text-opacity": ["case", RELATED, 1, MUTED_PLACE_OPACITY],
+        "text-opacity": PLACE_OPACITY,
         "text-halo-color": theme.ground,
         "text-halo-width": 1.4,
       },
+    },
+    // Names give way to every shown pin: this layer sits above the pins' own, and MapLibre places
+    // the upper layer first.
+    {
+      id: "place-pin-room",
+      type: "symbol",
+      source: "places",
+      filter: PIN_SHOWN,
+      layout: {
+        "icon-image": PIN_ROOM_IMAGE,
+        "icon-size": PIN_SIZE,
+        "icon-allow-overlap": true,
+        "icon-padding": 0,
+      },
+      paint: {},
     },
   ];
 }
@@ -324,20 +363,49 @@ function clearSelectionSources(map) {
 
 const placesByMap = new WeakMap();
 
+/** Each [focused] place is a pin at every zoom, being what the map is about, even one the field
+ * leaves out. Ranked as the app's overviewCollection ranks them. */
+function layoutPlaces(places, focused) {
+  const ids = new Set(focused.map((p) => p.clusterId));
+  const shown = new Set(places.map((p) => p.clusterId));
+  const isFocused = (p) => ids.has(p.clusterId);
+  const ranked = [...places, ...focused.filter((p) => !shown.has(p.clusterId))].sort((a, b) =>
+    Number(isFocused(b)) - Number(isFocused(a))
+    || Number(b.label != null) - Number(a.label != null)
+    || b.visitCount - a.visitCount);
+  const reveals = revealZooms(ranked.map((p) => ({
+    lat: p.anchor.lat,
+    lon: p.anchor.lon,
+    shows: isFocused(p) ? "always-pin" : p.label != null ? "pin" : "dot",
+  })));
+  return ranked.map((p, i) => ({ place: p, reveal: reveals[i], focused: isFocused(p) })).reverse();
+}
+
 // Rebuilds the place markers, flagging each as related to the selected track's endpoints
-// ([[lon, lat], [lon, lat]], or null when nothing is selected — then every place is related).
-function paintPlaces(map, endpoints) {
-  const places = placesByMap.get(map) ?? [];
-  map.getSource("places").setData(fc(places.map((p) => pointFeature([p.lon, p.lat], {
-    id: p.id,
-    label: p.label ?? "",
-    named: p.label != null,
-    pin: pinImageId(p.category, true),
-    disc: pinImageId(p.category, false),
-    related: endpoints == null || endpoints.some(
-      ([lon, lat]) => metersBetween(p.lat, p.lon, lat, lon) <= RELATED_PLACE_RADIUS_M,
-    ),
-  }))));
+// ([[lon, lat], [lon, lat]], or null when nothing is selected — then every place is related). With
+// a place focused, it alone is related.
+function paintPlaces(map, endpoints, focused = []) {
+  const state = placesByMap.get(map);
+  if (!state) return;
+  state.focused = focused;
+  const anyFocused = focused.length > 0;
+  const drawn = anyFocused ? layoutPlaces(state.places, focused) : (state.base ??= layoutPlaces(state.places, []));
+  map.getSource("places").setData(fc(drawn.map(({ place: p, reveal, focused }) => {
+    const named = p.label != null;
+    const unnamed = focused ? pinImageId(null, true) : DIAMOND_IMAGE;
+    const properties = {
+      id: p.clusterId,
+      label: p.label ?? "",
+      dotZoom: reveal.dotZoom,
+      icon: named ? pinImageId(p.category, false) : unnamed,
+      glyph: named ? pinImageId(p.category, true) : unnamed,
+      related: anyFocused ? focused : endpoints == null || endpoints.some(
+        ([lon, lat]) => metersBetween(p.anchor.lat, p.anchor.lon, lat, lon) <= RELATED_PLACE_RADIUS_M,
+      ),
+    };
+    if (reveal.pinZoom != null) properties.pinZoom = reveal.pinZoom;
+    return pointFeature([p.anchor.lon, p.anchor.lat], properties);
+  })));
 }
 
 function emptyFc() {
@@ -416,18 +484,16 @@ export function setOverview(map, tracks) {
   });
 }
 
-/** Shows the places: `{id, lat, lon, label}` rows — the *derived* clusters, not the export's
- * named-place list, so an unnamed place the history keeps returning to appears as a dot the same
- * way it does on the app's places map; a row with no label is one of those. Which clusters arrive
- * here is the caller's filter (`mapVisiblePlaces`) — this draws what it is given, and hands [id]
- * back on click. */
+/** Shows the places: resolved clusters (resolveClusters' rows), not the export's named-place list,
+ * so an unnamed place the history keeps returning to appears the same way it does on the app's
+ * places map; a row with no label is one of those. Which clusters arrive here is the caller's filter
+ * (`mapVisiblePlaces`) — this draws what it is given, and hands a clusterId back on click. */
 export function setPlaces(map, places) {
   // Held per map because relatedness is recomputed on every selection, and a GeoJSON source won't
-  // hand its data back. Sorted here rather than per repaint: unnamed dots first, so the named pins
-  // draw — and label — on top of them.
-  placesByMap.set(map, (places ?? []).slice()
-    .sort((a, b) => Number(a.label != null) - Number(b.label != null)));
-  whenLoaded(map, () => paintPlaces(map, null));
+  // hand its data back. A focus outlives the list changing under it.
+  const focused = placesByMap.get(map)?.focused ?? [];
+  placesByMap.set(map, { places: (places ?? []).slice(), focused, base: null });
+  whenLoaded(map, () => paintPlaces(map, null, focused));
 }
 
 /**
@@ -436,7 +502,7 @@ export function setPlaces(map, places) {
  */
 export function setPlacesVisible(map, visible) {
   whenLoaded(map, () => {
-    for (const layer of PLACE_LAYERS) {
+    for (const layer of PLACE_DRAWN_LAYERS) {
       map.setLayoutProperty(layer, "visibility", visible ? "visible" : "none");
     }
   });
@@ -446,7 +512,7 @@ export function setPlacesVisible(map, visible) {
  * track endpoints the cluster captured — the app's place view, and the same picture that explains
  * a gap (two circles where one place split in two). Tracks recede to the muted level throughout:
  * the selection here is a place, so no single track is the subject.
- * @param places [{anchor: {lat, lon}, radiusM, endpoints: [{lat, lon}]}] */
+ */
 export function focusPlaces(map, places) {
   whenLoaded(map, () => {
     const features = [];
@@ -461,9 +527,8 @@ export function focusPlaces(map, places) {
     clearSelectionSources(map);
     map.getSource("focus").setData(fc(features));
     paintOverview(map, MUTE_ALL);
-    // Relatedness is about a trip's stops; with a place selected, its own pin should stay lit
-    // along with every other, so the labels around it stay readable.
-    paintPlaces(map, null);
+    // As the app's stay page: the place is a pin at every zoom, and every other place is context.
+    paintPlaces(map, null, places);
     if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: 96, duration: 300, maxZoom: 17 });
   });
 }

@@ -125,18 +125,11 @@ async function refresh() {
 
 /**
  * Hands the map the places to draw: the derived clusters, filtered the way the app's places map
- * filters them — pass-through clusters never, rare stops only when the toggle asks. A named place
- * sits at its own pin, an unnamed cluster at its anchor.
+ * filters them — pass-through clusters never, rare stops only when the toggle asks.
  */
 function paintPlaceLayer() {
   if (!map) return;
-  setPlaces(map, mapVisiblePlaces(clusterPlaces, $("show-rare").checked).map((p) => ({
-    id: p.clusterId,
-    lat: p.anchor.lat,
-    lon: p.anchor.lon,
-    label: p.label,
-    category: p.category,
-  })));
+  setPlaces(map, mapVisiblePlaces(clusterPlaces, $("show-rare").checked));
 }
 
 /** Runs the derivation and lays out the rows; returns how many stays it found (counted before the
