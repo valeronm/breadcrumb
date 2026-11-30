@@ -164,24 +164,22 @@ class TrackRepository(
      * track already holding fixes at both ends of the file's span is skipped as a duplicate
      * (re-importing the same file, or our own export back), one merely intersecting an existing span
      * as overlapping: two paths over one period double-count its stats and leave stay derivation
-     * reconciling parallel journeys. Each track inserts and finalizes in one transaction, so later
-     * tracks in a file are checked against the ones before them and a crash mid-file commits no row
-     * without its aggregates.
+     * reconciling parallel journeys. Each track is checked, inserted and finalized in one transaction, so
+     * later tracks in a file are checked against the ones before them and a crash mid-file commits no
+     * row without its aggregates.
      */
     suspend fun importTracks(tracks: List<GpxParser.ImportableTrack>): GpxImportCounts {
         var imported = 0
         var duplicates = 0
         var overlapping = 0
         for (track in tracks) {
-            if (dao.countTracksSpanning(track.startedAt, track.endedAt, NO_TRACK) > 0) {
-                duplicates++
-                continue
-            }
-            if (dao.countTracksOverlapping(track.startedAt, track.endedAt, NO_TRACK) > 0) {
-                overlapping++
-                continue
-            }
-            db.withTransaction {
+            val refused = db.withTransaction {
+                if (dao.countTracksSpanning(track.startedAt, track.endedAt, NO_TRACK) > 0) {
+                    return@withTransaction GpxRefusal.DUPLICATE
+                }
+                if (dao.countTracksOverlapping(track.startedAt, track.endedAt, NO_TRACK) > 0) {
+                    return@withTransaction GpxRefusal.OVERLAPPING
+                }
                 val id = dao.insertTrack(
                     Track(
                         activityType = track.activityTypeName,
@@ -194,8 +192,13 @@ class TrackRepository(
                 // Aggregates come from the points we just stored, not from the GPX header: the two
                 // agree for our own exports, and for a foreign file the points are the truth.
                 finalizeImportedTrack(id)
+                null
             }
-            imported++
+            when (refused) {
+                GpxRefusal.DUPLICATE -> duplicates++
+                GpxRefusal.OVERLAPPING -> overlapping++
+                null -> imported++
+            }
         }
         if (tracks.isNotEmpty()) {
             DebugLog.i(
@@ -209,6 +212,23 @@ class TrackRepository(
         // is otherwise settled.
         if (imported > 0) derivation.reconcile(stale = true)
         return GpxImportCounts(imported, duplicates, overlapping)
+    }
+
+    private enum class GpxRefusal { DUPLICATE, OVERLAPPING }
+
+    /**
+     * Inserts the trips of [batch] whose span ([span]) no kept track overlaps, in one transaction with what [build]
+     * writes for them, so the check and the insert read one history. [build] writes what the free trips
+     * need, such as the places their ends are stated to, and returns their rows. Returns the trips found taken.
+     */
+    suspend fun <T> insertWhereFree(
+        batch: List<T>,
+        span: (T) -> Pair<Long, Long>,
+        build: suspend (free: List<T>) -> List<Pair<Track, List<TrackPoint>>>,
+    ): List<T> = db.withTransaction {
+        val (taken, free) = batch.partition { span(it).let { (from, to) -> periodTaken(from, to) } }
+        if (free.isNotEmpty()) insertBackupTracks(build(free))
+        taken
     }
 
     /** One typed end of a manual track — where the user says the leg began or ended, and when. */
@@ -239,8 +259,10 @@ class TrackRepository(
         destination: ManualEnd,
         path: List<Coordinate> = emptyList(),
     ): ManualTrackResult {
-        refusedSpan(origin, destination, exceptTrackId = NO_TRACK)?.let { return it }
-        val trackId = db.withTransaction {
+        val result = db.withTransaction {
+            if (spanTaken(origin.timestampMs, destination.timestampMs, NO_TRACK)) {
+                return@withTransaction ManualTrackResult.Overlapping
+            }
             val id = dao.insertTrack(
                 Track(
                     activityType = activityType.name,
@@ -251,10 +273,10 @@ class TrackRepository(
             )
             dao.insertPoints(manualPoints(id, origin, destination, path))
             finalizeManualTrack(id)
-            id
+            ManualTrackResult.Saved(id)
         }
-        DebugLog.i(TAG, "manual track: ${activityType.name} inserted as #$trackId")
-        return ManualTrackResult.Saved(trackId)
+        if (result is ManualTrackResult.Saved) DebugLog.i(TAG, "manual track: ${activityType.name} inserted as #${result.trackId}")
+        return result
     }
 
     /**
@@ -274,21 +296,24 @@ class TrackRepository(
         destination: ManualEnd,
         path: List<Coordinate> = emptyList(),
     ): ManualTrackResult {
-        val existing = dao.track(trackId)
-        if (existing == null || TrackOrigin.fromCode(existing.source) != TrackOrigin.MANUAL) {
-            return ManualTrackResult.NotEditable
-        }
-        refusedSpan(origin, destination, exceptTrackId = trackId)?.let { return it }
-        db.withTransaction {
+        val result = db.withTransaction {
+            val existing = dao.track(trackId)
+            if (existing == null || TrackOrigin.fromCode(existing.source) != TrackOrigin.MANUAL) {
+                return@withTransaction ManualTrackResult.NotEditable
+            }
+            if (spanTaken(origin.timestampMs, destination.timestampMs, trackId)) {
+                return@withTransaction ManualTrackResult.Overlapping
+            }
             dao.deletePointsFor(trackId)
             dao.insertPoints(manualPoints(trackId, origin, destination, path))
             dao.setManualTrack(
                 trackId, activityType.name, origin.timestampMs, destination.timestampMs,
             )
             finalizeManualTrack(trackId)
+            ManualTrackResult.Saved(trackId)
         }
-        DebugLog.i(TAG, "manual track: #$trackId rewritten as ${activityType.name}")
-        return ManualTrackResult.Saved(trackId)
+        if (result is ManualTrackResult.Saved) DebugLog.i(TAG, "manual track: #$trackId rewritten as ${activityType.name}")
+        return result
     }
 
     /**
@@ -300,16 +325,6 @@ class TrackRepository(
     private suspend fun finalizeManualTrack(trackId: Long) {
         finalizeImportedTrack(trackId)
         derivation.reknit(listOf(trackId))
-    }
-
-    /** [ManualTrackResult.Overlapping] where some other track already covers this span, else null. */
-    private suspend fun refusedSpan(
-        origin: ManualEnd,
-        destination: ManualEnd,
-        exceptTrackId: Long,
-    ): ManualTrackResult? {
-        val taken = spanTaken(origin.timestampMs, destination.timestampMs, exceptTrackId)
-        return ManualTrackResult.Overlapping.takeIf { taken }
     }
 
     private suspend fun spanTaken(from: Long, to: Long, exceptTrackId: Long): Boolean =
@@ -346,7 +361,7 @@ class TrackRepository(
      * Inserts a batch of backup tracks, points and all, under fresh ids in one transaction, so a
      * 3000-track restore commits (and wakes the observed timeline queries) dozens of times, not
      * thousands. No keep thresholds and no duplicate check: a restore targets an empty app (the UI
-     * only offers it there), and the Google Timeline import decides both before it calls this.
+     * only offers it there).
      */
     suspend fun insertBackupTracks(batch: List<Pair<Track, List<TrackPoint>>>) {
         db.withTransaction {

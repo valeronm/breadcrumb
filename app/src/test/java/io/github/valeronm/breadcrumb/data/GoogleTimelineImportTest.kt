@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import io.github.valeronm.breadcrumb.data.export.BackupRepositories
 import io.github.valeronm.breadcrumb.data.export.GoogleTimelineImporter
+import io.github.valeronm.breadcrumb.domain.ActivityType
+import io.github.valeronm.breadcrumb.domain.Coordinate
 import io.github.valeronm.breadcrumb.domain.places.PlaceCategory
 import io.github.valeronm.breadcrumb.domain.places.PlaceOrigin
 import io.github.valeronm.breadcrumb.domain.places.placeCategory
@@ -11,6 +13,7 @@ import io.github.valeronm.breadcrumb.domain.places.placeOrigin
 import io.github.valeronm.breadcrumb.domain.tracks.IgnoreReason
 import io.github.valeronm.breadcrumb.domain.tracks.TrackOrigin
 import io.github.valeronm.breadcrumb.domain.tracks.TrackSettle
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -55,12 +58,13 @@ class GoogleTimelineImportTest {
 
     private fun doc(vararg segments: String) = """{"semanticSegments":[${segments.joinToString(",")}]}"""
 
-    private suspend fun import(json: String) = GoogleTimelineImporter.import(
+    private suspend fun import(json: String, onProgress: (Int, Int?) -> Unit = { _, _ -> }) = GoogleTimelineImporter.import(
         StringReader(json),
         repositories,
         placeLabel = { if (it == PlaceCategory.HOME) "Home" else "Work" },
         maxAccuracyM = 50f,
         nowMs = TEST_START,
+        onProgress = onProgress,
     )
 
     private val out = TEST_START
@@ -186,6 +190,32 @@ class GoogleTimelineImportTest {
         val summary = import(homeCafeShop)
         assertEquals(2, summary.places)
         assertEquals(setOf("home", "cafe"), googleIds())
+    }
+
+    @Test fun `a trip entered while the import runs keeps its period, and the trip it overlaps is skipped with its place`() = runTest {
+        var entered: TrackRepository.ManualTrackResult? = null
+        // The import has planned against the history by its first progress report, and inserts after it.
+        val summary = import(homeCafeShop) { done, _ ->
+            if (done == 0) {
+                entered = runBlocking {
+                    target.repository.insertManualTrack(
+                        ActivityType.DRIVING,
+                        TrackRepository.ManualEnd(Coordinate(1.011, -2.0), back + 60_000L),
+                        TrackRepository.ManualEnd(Coordinate(1.02, -2.0), back + 5 * 60_000L),
+                    )
+                }
+            }
+        }
+        assertTrue(entered is TrackRepository.ManualTrackResult.Saved)
+        assertEquals(1, summary.tracks)
+        assertEquals(1, summary.overlapping)
+        assertEquals(
+            listOf(TrackOrigin.GOOGLE_TIMELINE.code, TrackOrigin.MANUAL.code),
+            target.repository.exportTracks().map { it.source },
+        )
+        assertEquals(2, summary.places)
+        assertEquals(setOf("home", "cafe"), googleIds())
+        DerivedConsistency.assertMatchesFreshDerive(target.db, back + 86_400_000L)
     }
 
     @Test fun `a trip its own jump check leaves one good fix is not loaded, nor its place made`() = runTest {

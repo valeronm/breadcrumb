@@ -59,45 +59,56 @@ internal object GoogleTimelineImporter {
     ): Summary {
         val export = GoogleTimelineParser.parse(reader)
         require(export.activities.isNotEmpty()) { "no readable trip in the Google Timeline export" }
+        // Planned against the history as it stands. Each batch checks again as it inserts, since a trip
+        // entered while the import runs can take a period first.
         val (free, overlapping) = export.activities.partition { !repositories.tracks.periodTaken(it.startMs, it.endMs) }
         val loaded = free.filter { GoogleTimelineTracks.hasLine(export, it, maxAccuracyM) }
         val ends = GoogleTimelineTracks.Ends(export.visits)
-        val stated = loaded.flatMapTo(HashSet()) { listOfNotNull(ends.startOf(it), ends.endOf(it)) }
         val candidates = GoogleTimelinePlaces.places(export.visits)
-        val existing = GoogleTimelinePlaces.matchExisting(
+        val rowOf = GoogleTimelinePlaces.matchExisting(
             candidates,
             repositories.places.allPlaces(),
             repositories.places.identitiesOf(PROVIDER),
             AndroidDistance,
-        )
-        val added = candidates.filter {
-            it.placeId !in existing && (it.placeId in stated || it.category != null)
+        ).toMutableMap()
+        var placesMade = 0
+        suspend fun make(wanted: List<GoogleTimelinePlaces.Candidate>) {
+            val fresh = wanted.filter { it.placeId !in rowOf }
+            if (fresh.isEmpty()) return
+            val rows = fresh.map {
+                Place(
+                    label = it.category?.let(placeLabel),
+                    lat = it.lat,
+                    lon = it.lon,
+                    createdAt = nowMs,
+                    radiusM = PlaceClusterer.DEFAULT_RADIUS_M,
+                    category = it.category?.code,
+                    source = PlaceOrigin.GOOGLE_TIMELINE.code,
+                ) to listOf(PlaceIdentity(PROVIDER, it.placeId, placeId = 0))
+            }
+            rowOf += fresh.map { it.placeId }.zip(repositories.places.restorePlaces(rows))
+            placesMade += fresh.size
         }
-        val places = added.map {
-            Place(
-                label = it.category?.let(placeLabel),
-                lat = it.lat,
-                lon = it.lon,
-                createdAt = nowMs,
-                radiusM = PlaceClusterer.DEFAULT_RADIUS_M,
-                category = it.category?.code,
-                source = PlaceOrigin.GOOGLE_TIMELINE.code,
-            ) to listOf(PlaceIdentity(PROVIDER, it.placeId, placeId = 0))
-        }
-        val made = repositories.places.restorePlaces(places)
-        val rowOf = existing + added.map { it.placeId }.zip(made)
+        // A home or a work stands with no trip there. Any other place is made in the transaction of the
+        // first trip loaded there, so a trip skipped late leaves no place behind.
+        make(candidates.filter { it.category != null })
+        val byId = candidates.associateBy { it.placeId }
         val total = loaded.size
         var done = 0
+        var takenLate = 0
         onProgress(0, total)
-        GoogleTimelineTracks.build(export, rowOf::get, maxAccuracyM, activities = loaded)
-            .chunked(BackupImporter.INSERT_BATCH)
-            .forEach { batch ->
-                repositories.tracks.insertBackupTracks(batch)
-                done += batch.size
-                onProgress(done, total)
+        for (batch in loaded.sortedBy { it.startMs }.chunked(BackupImporter.INSERT_BATCH)) {
+            val taken = repositories.tracks.insertWhereFree(batch, { it.startMs to it.endMs }) { trips ->
+                make(trips.flatMap { listOfNotNull(ends.startOf(it), ends.endOf(it)) }.distinct().mapNotNull(byId::get))
+                GoogleTimelineTracks.build(export, rowOf::get, maxAccuracyM, activities = trips).toList()
             }
+            takenLate += taken.size
+            done += batch.size
+            onProgress(done, total)
+        }
+        val inserted = total - takenLate
         // The places are seeds, and one pass over every track costs less than a repair per batch.
-        repositories.derivation.reconcile(stale = done > 0)
-        return Summary(done, places.size, overlapping.size, export.skipped)
+        repositories.derivation.reconcile(stale = inserted > 0)
+        return Summary(inserted, placesMade, overlapping.size + takenLate, export.skipped)
     }
 }
