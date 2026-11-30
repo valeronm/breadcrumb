@@ -77,6 +77,7 @@ export function clusterEndpoints(locations, radiusM, distance, seeds, statedPlac
   }
   // Built on the first stated location: a history the recorder wrote has none.
   let seedOfPlace = null;
+  const stated = new Set();
   locations.forEach((location, index) => {
     const placeId = statedPlaceAt(index);
     if (placeId != null) {
@@ -84,6 +85,7 @@ export function clusterEndpoints(locations, radiusM, distance, seeds, statedPlac
       const statedSeed = seedOfPlace.get(placeId);
       if (statedSeed != null) {
         members[statedSeed].push(index);
+        stated.add(index);
         return;
       }
     }
@@ -128,6 +130,8 @@ export function clusterEndpoints(locations, radiusM, distance, seeds, statedPlac
       },
       memberIndices: members[ci],
       members: locs,
+      // Parallel to members: whether each joined by being stated to this cluster's place.
+      memberStated: members[ci].map((i) => stated.has(i)),
       radiusM: radii[ci],
       seedIndex: ci < seeds.length ? ci : null,
     };
@@ -448,7 +452,7 @@ export function resolveClusters(stays, clusters, places) {
       visitCount: visits.get(clusterId) ?? 0,
       anchor: cluster.anchor,
       radiusM: cluster.radiusM,
-      endpoints: cluster.members,
+      endpoints: cluster.members.map((at, k) => ({ lat: at.lat, lon: at.lon, stated: cluster.memberStated[k] })),
     };
   });
 }

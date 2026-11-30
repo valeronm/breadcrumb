@@ -442,6 +442,12 @@ assert.equal(
     const { intervals, clusters } = derive(statedPair(at(600), at(0), 7), { placePins: [pin(0, 350, 7)] });
     const stay = stays(intervals.filter((i) => i.end != null))[0];
     assert.equal(clusters[stay.clusterId].seedIndex, 0);
+    // The map draws an end stated to the place apart from one the place captured by distance.
+    const resolved = resolveClusters(stays(intervals), clusters, [{ id: 7, label: "Home" }]);
+    assert.deepEqual(resolved[stay.clusterId].endpoints, [
+      { ...at(600), stated: true },
+      { ...at(0), stated: false },
+    ]);
   }
   // A stated end joins its own place over a nearer one.
   {
