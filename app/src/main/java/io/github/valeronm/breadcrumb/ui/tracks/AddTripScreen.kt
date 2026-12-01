@@ -494,8 +494,10 @@ internal fun AddTripScreen(
     val error = when {
         departMs != null && arriveMs != null && arriveMs <= departMs ->
             stringResource(R.string.addtrip_error_order)
+
         departMs != null && departMs > System.currentTimeMillis() ->
             stringResource(R.string.addtrip_error_future)
+
         else -> null
     }
     // Resolved here: the save callback below runs outside the composition.
@@ -1096,9 +1098,12 @@ private fun endMark(place: TripPlaces.Outcome, continues: Boolean): EndMark {
     val marker = TripPlaces.markerOf(place, continues)
     return when {
         marker == TripPlaces.Marker.POINT -> EndMark(Icons.Filled.FiberManualRecord, neutral, name)
+
         place is TripPlaces.Outcome.Held ->
             EndMark(place.place.placeCategory.discIcon, placeDiscStyle(place.place.placeCategory), name)
+
         marker == TripPlaces.Marker.SPOT -> EndMark(Icons.Outlined.Place, neutral, null)
+
         else -> EndMark(Icons.Filled.Place, neutral, name)
     }
 }

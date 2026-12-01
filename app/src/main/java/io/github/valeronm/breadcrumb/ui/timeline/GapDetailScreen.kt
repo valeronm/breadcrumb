@@ -180,6 +180,7 @@ internal fun GapDetailScreen(
                     onPick = { place -> stayedHere(detail, place) },
                     onCancel = { decision = null },
                 )
+
                 proposed != null -> GapProposal(
                     proposed,
                     detail,
@@ -189,6 +190,7 @@ internal fun GapDetailScreen(
                     onEdit = { onAddTrip(proposed.draft) },
                     onSave = { save(proposed) },
                 )
+
                 else -> {
                     GapFacts(detail, onOpenPlace)
                     GapSuggestion(detail.verdict, busy = fetching == detail.verdict.suggested, ::onFix)

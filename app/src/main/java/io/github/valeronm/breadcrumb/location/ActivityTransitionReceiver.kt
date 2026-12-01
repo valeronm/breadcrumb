@@ -46,6 +46,7 @@ class ActivityTransitionReceiver : BroadcastReceiver() {
                 val isExit = latest.transitionType == ActivityTransition.ACTIVITY_TRANSITION_EXIT
                 when (val decision = ActivityInterpreter.interpretTransition(detected, isExit)) {
                     ActivityInterpreter.TransitionDecision.Ignore -> Unit
+
                     is ActivityInterpreter.TransitionDecision.Forward -> {
                         if (decision.exitMapped) DebugLog.i(TAG, "  EXIT $detected -> treating as STILL")
                         if (service == null) {

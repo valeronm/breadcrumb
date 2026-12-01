@@ -227,10 +227,12 @@ class TrackListViewModel @JvmOverloads constructor(
 
         fun dress(item: TimelineItem): TimelineItem = when (item) {
             is TimelineItem.TrackItem, is TimelineItem.RecordingItem -> item
+
             is TimelineItem.StayItem -> {
                 val place = item.place?.let(::dress)
                 if (place === item.place) item else item.copy(place = place)
             }
+
             is TimelineItem.GapItem -> {
                 val from = item.fromPlace?.let(::dress)
                 val to = item.toPlace?.let(::dress)

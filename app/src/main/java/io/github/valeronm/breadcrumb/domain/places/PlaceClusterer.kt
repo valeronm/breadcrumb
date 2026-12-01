@@ -471,10 +471,12 @@ object PlaceClusterer {
                     held += Reach(candidate, distance.meters(anchor.lat, anchor.lon, candidate.lat, candidate.lon))
                     continue
                 }
+
                 StatedTo.ELSEWHERE -> {
                     heldElsewhere += candidate
                     continue
                 }
+
                 null -> Unit
             }
             if (reach.outOfReach(candidate.lat, candidate.lon, maxRadiusM)) {

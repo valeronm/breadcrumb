@@ -15,6 +15,10 @@ plugins {
     id("io.gitlab.arturbosch.detekt")
 }
 
+ktlint {
+    version.set("1.8.0")
+}
+
 // Rules are the detekt defaults minus the style-preference ones (config/detekt/detekt.yml);
 // the committed baseline grandfathers findings that predate adoption, so only new findings
 // fail. Regenerate after fixing baselined ones: ./gradlew :app:detektBaseline
@@ -80,6 +84,7 @@ tasks.register("provisionQemuTestJdk") {
             (System.getenv("PATH")?.split(File.pathSeparator).orEmpty() + "/usr/bin")
                 .map { File(it, "qemu-x86_64") }
                 .firstOrNull(File::exists)
+
         else -> File(qemuOverride).takeIf(File::exists)
     }
     // The emulator and sysroot are baked into the generated wrapper, so they belong in the

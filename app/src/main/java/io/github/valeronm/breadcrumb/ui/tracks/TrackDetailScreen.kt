@@ -360,12 +360,15 @@ internal fun TrackDetailScreen(
                 val part = (shown as? TripFocus.Part)?.part
                 when (action) {
                     TrackAction.CHANGE_TYPE -> choosingType = true
+
                     TrackAction.EDIT_TRIP -> if (part != null) onEditTrip?.invoke(tripDraftOf(part, points, storedPlaces, startZone))
+
                     TrackAction.SHARE -> if (part != null) {
                         viewModel.importExport.shareTracks(listOf(part.id)) { intent ->
                             if (intent != null) context.startActivity(intent)
                         }
                     }
+
                     TrackAction.DELETE, TrackAction.DELETE_PART -> onDelete?.invoke(shown.shownTrip.parts.map { it.id })
                 }
             }
@@ -374,6 +377,7 @@ internal fun TrackDetailScreen(
             val all = loads
             when {
                 all == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+
                 // A track without a drawable line still gets the map when it has noisy fixes to mark
                 // or a trip around it.
                 all.values.none { it.good.size >= KeepRule.MIN_LINE_POINTS || it.noisy.isNotEmpty() } -> Text(
@@ -381,6 +385,7 @@ internal fun TrackDetailScreen(
                     modifier = Modifier.align(Alignment.Center).padding(24.dp),
                     style = MaterialTheme.typography.bodyMedium,
                 )
+
                 else -> MapLibreTrackMap(
                     points = points.orEmpty(),
                     coloring = lineColoring,
@@ -534,9 +539,11 @@ private fun CutConfirmation(
             Text(
                 when {
                     preview.dropsBoth -> AnnotatedString(stringResource(R.string.track_split_drops_both_title))
+
                     preview.trims -> AnnotatedString(
                         stringResource(if (trimmedStart) R.string.track_trim_start_title else R.string.track_trim_end_title),
                     )
+
                     else -> annotatedStringResource(
                         R.string.track_split_at,
                         markedTime(preview.plan.cutTs, zone, reader, shiftColor, readerClock),
@@ -552,6 +559,7 @@ private fun CutConfirmation(
                         Span(preview.second)
                         Note(stringResource(R.string.track_split_drops_both_explainer))
                     }
+
                     preview.trims -> {
                         val trip = if (trimmedStart) preview.second else preview.first
                         Span(trip)
@@ -571,6 +579,7 @@ private fun CutConfirmation(
                         Text(change)
                         Note(stringResource(R.string.track_trim_explainer))
                     }
+
                     else -> {
                         Span(preview.first)
                         // The time the two trips leave between them, stated only where the
@@ -592,6 +601,7 @@ private fun CutConfirmation(
                 }) {
                     Text(stringResource(if (preview.trims) R.string.track_trim_confirm else R.string.track_split_confirm))
                 }
+
                 onDelete != null -> TextButton(onClick = {
                     onDismiss()
                     onDelete()
@@ -1086,7 +1096,9 @@ internal fun TrackScrubber(
 // they answer to those files, not to the theme. Only the wording is a resource.
 private fun noisyLegendEntry(reason: IgnoreReason?): Pair<Int, Color> = when (reason) {
     IgnoreReason.JUMP -> R.string.ignore_reason_jump to Color(0xFFE53935)
+
     IgnoreReason.NO_GNSS -> R.string.ignore_reason_no_gnss to Color(0xFFAB47BC)
+
     // Unreachable ([TrackPoints.noisy]).
     IgnoreReason.ACCURACY, IgnoreReason.EDGE_STAY, IgnoreReason.STATIONARY, null ->
         R.string.ignore_reason_accuracy to Color(0xFFFF8F00)

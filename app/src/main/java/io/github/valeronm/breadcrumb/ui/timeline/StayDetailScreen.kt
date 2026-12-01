@@ -127,6 +127,7 @@ internal fun StayDetailScreen(
             val where = when (detail) {
                 // An unnamed spot is no place yet to be measured from, so its visits stand in.
                 is StayDetail.Unnamed -> visitCountLabel(detail.spot.visitCount)
+
                 is StayDetail.Placed -> detail.placeDistanceM?.let { stringResource(R.string.stay_place_distance, fineDistanceText(it)) }
             }
             val subtitle = listOfNotNull(duration, where).joinToString(" · ").takeIf { it.isNotEmpty() }?.let(::AnnotatedString)

@@ -21,8 +21,11 @@ enum class UnitChoice {
     /** The system to format with; SYSTEM resolves by [country] (ISO 3166, `Locale.country`). */
     fun resolve(country: String): UnitSystem = when (this) {
         METRIC -> UnitSystem.METRIC
+
         IMPERIAL -> UnitSystem.IMPERIAL
+
         UK -> UnitSystem.UK
+
         // The non-metric countries (US, Liberia, Myanmar) and the UK's mixed system — the same
         // three-plus-one split as ICU's MeasurementSystem data.
         SYSTEM -> when (country.uppercase()) {

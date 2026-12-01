@@ -35,7 +35,9 @@ internal fun onlineLookups(
 ): Flow<OnlineLookup> = flow {
     when {
         query.isBlank() -> emit(OnlineLookup.Blank)
+
         !on -> emit(OnlineLookup.Settled(Outcome.Off))
+
         else -> {
             emit(OnlineLookup.Searching(previous))
             delay(SETTLE_MS)
@@ -50,6 +52,7 @@ internal enum class SearchNote { SEARCHING_ONLINE, NO_MATCHES, ONLINE_FAILED, ON
 internal fun searchNotes(lookup: OnlineLookup, anyRows: Boolean): List<SearchNote> = when (lookup) {
     // A request still out can fill a menu the local sources left empty.
     is OnlineLookup.Searching -> listOf(SearchNote.SEARCHING_ONLINE)
+
     is OnlineLookup.Settled -> listOfNotNull(
         SearchNote.NO_MATCHES.takeUnless { anyRows },
         when (lookup.outcome) {

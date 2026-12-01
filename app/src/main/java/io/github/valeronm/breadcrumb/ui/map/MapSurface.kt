@@ -366,11 +366,13 @@ private class MapHost(carried: CameraStand) {
                 map.cameraPosition = carried
                 markFitted()
             }
+
             opening != null -> {
                 opening(map)
                 markFitted()
                 coverage.stand.value = CameraStand.MOVED
             }
+
             else -> fit(map)
         }
     }
@@ -524,6 +526,7 @@ internal fun frameTo(
             val bounds = LatLngBounds.Builder().includes(positions).build()
             fitBounds(map, if (headroom > 1.0) bounds.scaled(headroom) else bounds, FRAME_MARGIN_PX, shown)
         }
+
         positions.size == 1 -> map.cameraPosition = paddedCamera(map, positions[0], singlePointZoom, shown)
     }
 }

@@ -47,20 +47,29 @@ internal class JsonPullReader(private val reader: Reader) {
         while (true) {
             when (val c = advance()) {
                 '"' -> return token.toString()
+
                 '\\' -> when (val e = advance()) {
                     '"', '\\', '/' -> token.append(e)
+
                     'n' -> token.append('\n')
+
                     'r' -> token.append('\r')
+
                     't' -> token.append('\t')
+
                     'b' -> token.append('\b')
+
                     'f' -> token.append('\u000C')
+
                     'u' -> {
                         val hex = String(CharArray(4) { advance() })
                         val code = hex.toIntOrNull(16) ?: error("bad unicode escape '\\u$hex'")
                         token.append(code.toChar())
                     }
+
                     else -> error("bad escape '\\$e'")
                 }
+
                 else -> {
                     check(c >= ' ') { "raw control char in string" }
                     token.append(c)
@@ -103,11 +112,13 @@ internal class JsonPullReader(private val reader: Reader) {
                 }
                 endObject()
             }
+
             '[' -> {
                 beginArray()
                 while (hasNext()) skipValue()
                 endArray()
             }
+
             else -> nextPrimitive()
         }
     }

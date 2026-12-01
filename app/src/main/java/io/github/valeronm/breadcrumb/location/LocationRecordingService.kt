@@ -171,7 +171,9 @@ class LocationRecordingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> handleStart()
+
             ACTION_STOP -> handleStop()
+
             // Null intent = the system restarted us (START_STICKY) after process death.
             else -> if (Settings.isAutoRecord(this)) handleStart() else stopSelf()
         }
@@ -395,8 +397,10 @@ class LocationRecordingService : Service() {
             val effects = core.onDeparture(nowMs, activitySettings())
             when {
                 effects.isEmpty() -> DebugLog.i(TAG, "departure ignored — already recording ($latency)")
+
                 effects.none { it is Effect.OpenTrack } ->
                     DebugLog.i(TAG, "departure: left the give-up spot — resuming GPS ($latency)")
+
                 else -> DebugLog.i(TAG, "departure: opening a Moving track ($latency)")
             }
             dispatch(effects)
@@ -785,10 +789,13 @@ class LocationRecordingService : Service() {
                             (if (giveUp.noFixAtAll) " with no fix at all" else "") +
                             " — GPS off (motion retry gated ${giveUp.retryGatedMs / 1000}s)",
                     )
+
                 ActivityIngest.GiveUp.ClosedByRelease ->
                     DebugLog.i(TAG, "no-fix guard: giving up — released the held ${core.confirmed}")
+
                 ActivityIngest.GiveUp.ClosedUnnamed ->
                     DebugLog.i(TAG, "no-fix guard: nothing left to measure — closed the track the triggers opened")
+
                 null -> Unit
             }
         }

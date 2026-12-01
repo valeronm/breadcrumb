@@ -135,6 +135,7 @@ internal object DerivedReadModel {
                     )
                 }
             }
+
             DerivedInterval.TYPE_GAP -> {
                 val from = storedSide(fromLat, fromLon, fromClusterId, indexOfRow)
                 val to = storedSide(toLat, toLon, toClusterId, indexOfRow)
@@ -145,6 +146,7 @@ internal object DerivedReadModel {
                     StayDeriver.Gap(start, endedAt, afterTrackId, from = from.side, to = to.side)
                 }
             }
+
             else -> null
         }
 

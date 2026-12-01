@@ -223,12 +223,14 @@ internal object DerivedConsistency {
             )
             when (verdict) {
                 StayDeriver.Verdict.None -> null
+
                 StayDeriver.Verdict.Stayed -> StayDeriver.Stay(
                     start = before.endedAt,
                     end = after.startedAt,
                     afterTrackId = before.trackId,
                     clusterId = checkNotNull(from) { "an agreeing pair has both ends" },
                 )
+
                 is StayDeriver.Verdict.Moved -> StayDeriver.Gap(
                     start = before.endedAt,
                     end = after.startedAt,
@@ -254,6 +256,7 @@ internal object DerivedConsistency {
         return when (this) {
             is StayDeriver.Stay ->
                 listOf("stay", start, end, afterTrackId, anchor(clusterId), null, null, null)
+
             is StayDeriver.Gap ->
                 listOf("gap", start, end, reason, afterTrackId, anchor(from?.clusterId), anchor(to?.clusterId), from?.at, to?.at)
         }

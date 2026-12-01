@@ -36,8 +36,11 @@ internal sealed interface GapAction {
 
 internal fun gapAction(fix: GapDiagnosis.Fix, detail: GapDetail): GapAction = when (fix) {
     GapDiagnosis.Fix.MISSED_START -> GapAction.ProposeStart(GapDrafts.missedStart(detail))
+
     GapDiagnosis.Fix.ADD_TRIP -> GapAction.AddTrip(GapDrafts.wholeGap(detail))
+
     GapDiagnosis.Fix.MERGE ->
         GapAction.Merge(checkNotNull(detail.verdict.merge) { "merge offered without a plan" })
+
     GapDiagnosis.Fix.STAYED_HERE -> stayedHereChoice(listOfNotNull(detail.fromPlace, detail.toPlace))
 }

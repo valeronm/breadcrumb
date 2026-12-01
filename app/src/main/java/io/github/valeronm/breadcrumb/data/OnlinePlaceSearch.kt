@@ -89,6 +89,7 @@ object OnlinePlaceSearch {
                     while (json.hasNext()) parseFeature(json)?.let(out::add)
                     json.endArray()
                 }
+
                 else -> json.skipValue()
             }
         }

@@ -98,7 +98,9 @@ internal fun SetupStep.bodyRes(state: SetupState): Int = when (this) {
         if (state.locationOk) R.string.setup_location_body_all_time else R.string.setup_location_body
 
     SetupStep.ACTIVITY -> R.string.setup_activity_body
+
     SetupStep.NOTIFICATIONS -> R.string.setup_notifications_body
+
     SetupStep.BATTERY -> R.string.setup_battery_body
 }
 
@@ -108,7 +110,9 @@ internal fun SetupStep.permissions(state: SetupState): List<String> = when (this
         if (state.locationOk) listOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION) else LOCATION_PERMISSIONS
 
     SetupStep.ACTIVITY -> listOf(Manifest.permission.ACTIVITY_RECOGNITION)
+
     SetupStep.NOTIFICATIONS -> listOf(Manifest.permission.POST_NOTIFICATIONS)
+
     SetupStep.BATTERY -> emptyList()
 }
 
@@ -150,8 +154,11 @@ internal data class SetupState(
         // Both positions of the one switch. Below Android 10 the second answers true for good, so
         // this reduces to the first without a version check of its own.
         SetupStep.LOCATION -> locationOk && backgroundOk
+
         SetupStep.ACTIVITY -> activityOk
+
         SetupStep.NOTIFICATIONS -> notificationsOk
+
         SetupStep.BATTERY -> batteryOk
     }
 
@@ -346,6 +353,7 @@ internal class RecorderSetup(private val context: Context) {
         }
         when (step) {
             SetupStep.BATTERY -> openOutside { requestIgnoreBatteryOptimization() }
+
             SetupStep.LOCATION, SetupStep.ACTIVITY, SetupStep.NOTIFICATIONS -> {
                 val permissions = step.permissions(state)
                 // Recorded before the dialog rather than after it: what this answers later is
@@ -375,7 +383,9 @@ internal class RecorderSetup(private val context: Context) {
                 autoOn = false
                 LocationRecordingService.stop(context)
             }
+
             state.pending.isEmpty() -> arm()
+
             else -> ladder.start(state, ::askFromLadder)
         }
     }

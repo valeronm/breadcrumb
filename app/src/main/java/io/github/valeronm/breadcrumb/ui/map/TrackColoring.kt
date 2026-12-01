@@ -69,18 +69,24 @@ private data class SpeedScale(val min: Float, val max: Float)
 private fun speedScaleFor(activity: ActivityType, units: UnitSystem): SpeedScale = when (activity) {
     ActivityType.DRIVING, ActivityType.TAXI, ActivityType.UNKNOWN ->
         units.bySpeedUnit(kmh = SpeedScale(30f, 150f), mph = SpeedScale(20f, 90f))
+
     ActivityType.CYCLING ->
         units.bySpeedUnit(kmh = SpeedScale(10f, 34f), mph = SpeedScale(6f, 22f))
+
     // A crossing spends its length near a steady cruise; on the road ramp that whole line is red.
     ActivityType.FERRY ->
         units.bySpeedUnit(kmh = SpeedScale(10f, 50f), mph = SpeedScale(5f, 35f))
+
     // From a metro crawl to intercity rail; high-speed stretches saturate red, which is honest.
     ActivityType.TRANSIT ->
         units.bySpeedUnit(kmh = SpeedScale(20f, 220f), mph = SpeedScale(10f, 140f))
+
     ActivityType.RUNNING ->
         units.bySpeedUnit(kmh = SpeedScale(6f, 16f), mph = SpeedScale(4f, 10f))
+
     ActivityType.WALKING, ActivityType.STILL ->
         units.bySpeedUnit(kmh = SpeedScale(2f, 8f), mph = SpeedScale(1f, 5f))
+
     // A cruise holds near one speed for hours; anchors wide enough that climb and descent shade.
     ActivityType.FLIGHT ->
         units.bySpeedUnit(kmh = SpeedScale(200f, 1000f), mph = SpeedScale(150f, 650f))
@@ -296,15 +302,19 @@ internal fun plottedSeries(
             val kmh = if (smooth) SpeedSmoother.smoothedKmh(points, speeds.kmh, speeds.errorKmh, seams.graphBreaks) else speeds.kmh
             PlottedSeries(mode, units, List(points.size) { units.plotSpeed(kmh[it]) }, symbols.of(units.speedUnitId))
         }
+
         ColorMode.ELEVATION -> {
             val meters = plotted.altitudes.map { it?.let(units::plotShort) }
             val plotted = if (smooth) MetricSmoother.timeAveraged(points, meters, seams.graphBreaks) else meters
             PlottedSeries(mode, units, plotted, symbols.of(units.shortUnitId))
         }
+
         ColorMode.ACCURACY ->
             PlottedSeries(mode, units, points.map { it.accuracy?.toDouble()?.let(units::plotShort) }, symbols.of(units.shortUnitId))
+
         ColorMode.SATELLITES ->
             PlottedSeries(mode, units, points.map { it.satellitesInFix?.toFloat() }, symbols.of(FixUnit.SATELLITES))
+
         ColorMode.CN0 -> PlottedSeries(mode, units, points.map { it.cn0 }, symbols.of(FixUnit.CARRIER_TO_NOISE))
     }
 }
@@ -341,6 +351,7 @@ internal fun trackColoring(series: PlottedSeries, activity: ActivityType?, dark:
             val s = speedScaleFor(activity ?: ActivityType.UNKNOWN, units)
             rampColoring(values, unit, RampPaint(s.min, s.max, mode.noDataRes, dark))
         }
+
         ColorMode.ELEVATION -> {
             // Anchors come from the track's own range; a zero-width span would make a flat track a
             // single hue. With no elevation at all the anchors go unread — rampColoring returns the
@@ -350,11 +361,14 @@ internal fun trackColoring(series: PlottedSeries, activity: ActivityType?, dark:
             val span = ((present.maxOrNull() ?: 0f) - lo).coerceAtLeast(1f)
             rampColoring(values, unit, RampPaint(lo, lo + span, mode.noDataRes, dark))
         }
+
         // Lower accuracy radius is better, so zero sits at the blue (good) end. The red anchor is
         // hand-rounded per display unit like the speed scales: 150 ft, not the converted 164.
         ColorMode.ACCURACY ->
             rampColoring(values, unit, RampPaint(units.byShortUnit(meters = 50f, feet = 150f), 0f, mode.noDataRes, dark))
+
         ColorMode.SATELLITES -> rampColoring(values, unit, RampPaint(0f, 12f, mode.noDataRes, dark))
+
         ColorMode.CN0 -> rampColoring(values, unit, RampPaint(15f, 45f, mode.noDataRes, dark))
     }
 }
@@ -385,10 +399,12 @@ internal fun ColorModeSelector(
 internal fun TrackLegend(legend: Legend) {
     when (legend) {
         Legend.Solid -> Unit
+
         is Legend.None ->
             LegendSurface {
                 Text(stringResource(legend.messageRes), style = MaterialTheme.typography.labelSmall)
             }
+
         is Legend.Ramp ->
             LegendSurface {
                 val luminance = rampLuminance(isMapDark())

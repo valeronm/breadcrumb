@@ -199,9 +199,11 @@ internal fun JourneyDetailScreen(
                             )
                         }
                     }
+
                     // Each list page derives its own rows: the pager composes only visible pages,
                     // so a reader who never leaves the map never pays for the tables.
                     JourneyPage.STATS -> StatsPage(journeyItems, nowMs)
+
                     JourneyPage.CITIES -> CitiesPage(summary)
                 }
             }

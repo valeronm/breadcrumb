@@ -254,6 +254,7 @@ internal fun TimelineTab(
                 mapOpenedOn = day
                 page = TimelinePage.MAP
             }
+
             TimelinePage.LIST -> {
                 if (mapDay != mapOpenedOn) mapDayTarget = mapDay
                 page = TimelinePage.LIST
@@ -274,11 +275,13 @@ internal fun TimelineTab(
     SideEffect(jump) {
         when (jump) {
             is TimelineJump.Row, is TimelineJump.Day -> page = TimelinePage.LIST
+
             TimelineJump.Home ->
                 if (page == TimelinePage.MAP) {
                     mapDay = LocalDate.now(timelineZone())
                     onJumpShown()
                 }
+
             null -> Unit
         }
     }
@@ -323,6 +326,7 @@ internal fun TimelineTab(
                     awayDays = awayDays,
                 )
             }
+
             TimelinePage.MAP -> viewStateHolder.SaveableStateProvider(TimelinePage.MAP) {
                 TimelineMapPage(
                     items = shown,
@@ -357,9 +361,12 @@ internal fun shownTimeline(
     // progress for the whole run; then "not derived yet"; then a history that really is empty.
     when {
         restoreProgress != null || googleImportProgress != null -> EmptyTracksState(viewModel, onOpenData, stateModifier)
+
         items == null -> DerivingState(stateModifier.fillMaxSize())
+
         // A recording alone is not an empty history: the list shows its row.
         items.isEmpty() && recording == null -> EmptyTracksState(viewModel, onOpenData, stateModifier)
+
         // The trailing stay closes at the recording's start.
         else -> return remember(items, recording) { recording?.let { listOf(it) + items } ?: items }
     }
@@ -421,6 +428,7 @@ private fun TimelineListPage(
     LaunchedEffect(jump, groups) {
         when (jump) {
             null -> return@LaunchedEffect
+
             // Consumed as the scroll starts, not as it ends: the animation suspends, and a tab
             // switch cancelling it mid-way would otherwise leave the request pending to replay on
             // the way back, over the reading position it restores. Consuming it restarts this
@@ -432,6 +440,7 @@ private fun TimelineListPage(
                 homeScroll.launch { listState.animateScrollToItem(0) }
                 return@LaunchedEffect
             }
+
             is TimelineJump.Row -> {
                 val hit = groups.indices.firstNotNullOfOrNull { g ->
                     groups[g].items.indexOfFirst(jump::matches).takeIf { it >= 0 }?.let { g to it }
@@ -455,6 +464,7 @@ private fun TimelineListPage(
                         ?.let { listState.scrollToItem(dayAnchors[it].itemIndex) }
                 }
             }
+
             // A journey's *latest* day, where the block starts as the eye meets it, the rows
             // running newest first. The exact day is looked for before the nearest one because the
             // dates are no longer monotonic: a westward crossing can put an earlier date on a later
@@ -903,8 +913,10 @@ private fun EmptyTracksState(viewModel: TrackListViewModel, onOpenData: () -> Un
     }
     val count = when {
         restore != null -> restoringCount(restore.tracksDone, restore.tracksTotal)
+
         import?.tracksTotal != null ->
             googleImportingCount(import.tracksDone, import.tracksTotal)
+
         else -> null
     }
     EmptyState(stringResource(headline), modifier.fillMaxSize().padding(24.dp)) {

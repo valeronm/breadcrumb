@@ -26,10 +26,12 @@ class WatchdogReceiver : BroadcastReceiver() {
                 val pending = goAsync()
                 service.onWatchdog { pending.finish() }
             }
+
             Settings.isAutoRecord(context) -> {
                 DebugLog.w(TAG, "watchdog: armed but service dead — restarting")
                 LocationRecordingService.startSafely(context, "watchdog restart")
             }
+
             else -> DebugLog.w(TAG, "watchdog fired while disarmed — ignoring")
         }
     }

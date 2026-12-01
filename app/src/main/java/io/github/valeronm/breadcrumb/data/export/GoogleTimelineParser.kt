@@ -130,7 +130,9 @@ internal object GoogleTimelineParser {
                     segmentsSeen = true
                     skipped += readSegments(json, activities, visits, path)
                 }
+
                 "rawSignals" -> readRawSignals(json, fixes)
+
                 else -> json.skipValue()
             }
         }

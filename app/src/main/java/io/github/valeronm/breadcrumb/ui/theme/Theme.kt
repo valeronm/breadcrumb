@@ -28,10 +28,12 @@ fun AppTheme(
         when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
                 if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+
             // The library's own defaults are the baseline purple, which is the Material sample's
             // colour and no app's identity. Below S there is no wallpaper to read, so the app
             // states one — see SeededScheme.
             darkTheme -> SeededDarkScheme
+
             else -> SeededLightScheme
         }.let {
             // Light theme ships inverted by default: the scaffold canvas is near-white (background)

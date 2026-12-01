@@ -90,10 +90,14 @@ class ActivityGate(private val footCeiling: Speed = Speed.UNLIMITED) {
         }
         val doubt = when {
             tooFastFor(raw, motion) -> Hold.CONTRADICTED
+
             raw != ActivityType.STILL -> null
+
             stop == StopPolicy.OUTLAST ->
                 if (motion is Motion.Stopped) Hold.CORROBORATED else Hold.UNCORROBORATED
+
             stop == StopPolicy.CORROBORATE && motion is Motion.Unknown -> Hold.UNCORROBORATED
+
             else -> null
         }
         if (doubt != null) {

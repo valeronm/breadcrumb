@@ -24,14 +24,31 @@ internal fun activityColorOr(activity: ActivityType?, fallback: Color): Color = 
     // OKLCH chroma 0.12, with lightness varied as well as hue: at one shared lightness, some pairs
     // are identical under red-green color blindness. Teal can't reach that chroma in sRGB and takes
     // the nearest. The web viewer's discs.js holds the same table.
-    ActivityType.WALKING -> Color(0xFF78BF7B) // green
-    ActivityType.RUNNING -> Color(0xFFA15A16) // orange
-    ActivityType.CYCLING -> Color(0xFF5FB3F0) // blue
-    ActivityType.DRIVING -> Color(0xFF827ACA) // periwinkle
-    ActivityType.TAXI -> Color(0xFFA2942E)    // gold
-    ActivityType.TRANSIT -> Color(0xFF96528D) // orchid
-    ActivityType.FERRY -> Color(0xFF02A8A4)   // teal
-    ActivityType.FLIGHT -> Color(0xFFC4666C)  // coral
+
+    // green
+    ActivityType.WALKING -> Color(0xFF78BF7B)
+
+    // orange
+    ActivityType.RUNNING -> Color(0xFFA15A16)
+
+    // blue
+    ActivityType.CYCLING -> Color(0xFF5FB3F0)
+
+    // periwinkle
+    ActivityType.DRIVING -> Color(0xFF827ACA)
+
+    // gold
+    ActivityType.TAXI -> Color(0xFFA2942E)
+
+    // orchid
+    ActivityType.TRANSIT -> Color(0xFF96528D)
+
+    // teal
+    ActivityType.FERRY -> Color(0xFF02A8A4)
+
+    // coral
+    ActivityType.FLIGHT -> Color(0xFFC4666C)
+
     else -> fallback
 }
 
@@ -76,11 +93,20 @@ private const val PIN_MUTED_SAT = 0.28f
  */
 private val PlaceCategoryGroup.hue: Float
     get() = when (this) {
-        PlaceCategoryGroup.HOME_PEOPLE -> 217f // blue
-        PlaceCategoryGroup.ERRANDS -> 22f      // orange
-        PlaceCategoryGroup.ROUTINE -> 285f     // violet
-        PlaceCategoryGroup.AWAY -> 116f        // green
-        PlaceCategoryGroup.TRANSIENT -> 200f   // blue-gray
+        // blue
+        PlaceCategoryGroup.HOME_PEOPLE -> 217f
+
+        // orange
+        PlaceCategoryGroup.ERRANDS -> 22f
+
+        // violet
+        PlaceCategoryGroup.ROUTINE -> 285f
+
+        // green
+        PlaceCategoryGroup.AWAY -> 116f
+
+        // blue-gray
+        PlaceCategoryGroup.TRANSIENT -> 200f
     }
 
 /**

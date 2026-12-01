@@ -499,12 +499,14 @@ class TrackRepository(
                 dao.closeTrack(track.id, applied.bounds.endedAt)
                 derivation.reknit(listOf(track.id))
             }
+
             KeepRule.Verdict.DISCARD -> dao.discardTrack(
                 track.id,
                 endedAt = applied.bounds.endedAt,
                 discardedAt = endedAt,
                 reason = DiscardReason.FILTERED.code,
             )
+
             KeepRule.Verdict.PURGE -> dao.purgeTrack(track.id)
         }
     }

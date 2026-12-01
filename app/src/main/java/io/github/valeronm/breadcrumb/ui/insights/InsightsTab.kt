@@ -153,9 +153,11 @@ private fun JourneysPage(
         // Not derived yet is not the same answer as none, and saying "you have never travelled"
         // while the history is still being read is the worse of the two to get wrong.
         rows == null -> DerivingState(Modifier.fillMaxSize())
+
         rows.isEmpty() -> EmptyState(stringResource(R.string.insights_empty), Modifier.fillMaxSize().padding(32.dp)) {
             RestoreOrImportButton(viewModel, onOpenData)
         }
+
         else -> TravelsList(rows, onOpenJourney)
     }
 }
@@ -327,9 +329,11 @@ private fun StatisticsPage(viewModel: TrackListViewModel, onOpenData: () -> Unit
     when {
         // As on the journeys page: still deriving is not the same answer as nothing recorded.
         rows == null -> DerivingState(Modifier.fillMaxSize())
+
         rows.isEmpty() -> EmptyState(stringResource(R.string.insights_stats_empty), Modifier.fillMaxSize().padding(32.dp)) {
             RestoreOrImportButton(viewModel, onOpenData)
         }
+
         else -> MonthlyStats(rows)
     }
 }

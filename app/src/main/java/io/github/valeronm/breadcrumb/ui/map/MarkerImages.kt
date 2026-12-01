@@ -294,6 +294,7 @@ private fun Canvas.drawVectorGroup(group: VectorGroup, paint: Paint) {
     for (node in group) {
         when (node) {
             is VectorGroup -> drawVectorGroup(node, paint)
+
             is VectorPath -> drawPath(
                 node.pathData.toAndroidPath().apply {
                     fillType = if (node.pathFillType == PathFillType.EvenOdd) {

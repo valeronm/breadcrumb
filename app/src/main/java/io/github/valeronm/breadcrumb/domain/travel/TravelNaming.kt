@@ -286,7 +286,9 @@ object TravelNaming {
     /** [ranked]'s answer as one line, or null when nothing named the journey. */
     fun title(names: List<String>): String? = when {
         names.isEmpty() -> null
+
         names.size <= MAX_NAMES -> names.joinToString(" · ")
+
         // Two names and a count, rather than three and a smaller count: the row has to hold the
         // nights and the distance too, and a third name is what pushes it into eliding one of those.
         else -> names.take(2).joinToString(" · ") + " +${names.size - 2}"

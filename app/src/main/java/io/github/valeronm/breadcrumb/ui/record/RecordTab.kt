@@ -140,6 +140,7 @@ internal fun RecordTab(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
             }
+
             cardState == RecordCardState.LIVE_MAP -> {
                 LiveTrackPreview(
                     viewModel = viewModel,
@@ -147,6 +148,7 @@ internal fun RecordTab(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
             }
+
             // The setup card owns the slot rather than sitting as a strip over totals that are a tab
             // away anyway. Which states outrank it is [cardStateWithSetup]'s to say, not this
             // list's — every branch here is an equality test, so their order carries no rule.
@@ -159,7 +161,9 @@ internal fun RecordTab(
             cardState == RecordCardState.SETUP -> Column(Modifier.weight(1f)) {
                 SetupCard(state = setup, onGrant = onGrantSetupStep)
             }
+
             cardState == RecordCardState.STATS_ONLY -> scrollingStats()
+
             else -> {
                 RecorderStateCard(cardState, status)
                 Spacer(Modifier.height(12.dp))

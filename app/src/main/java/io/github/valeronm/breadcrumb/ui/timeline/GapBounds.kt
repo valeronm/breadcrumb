@@ -37,7 +37,10 @@ internal fun gapBounds(
         lastingMs = StayDeriver.reportable(gap.end - gap.start),
         apartMeters = gap.apartMeters(distance),
     )
+
     holdsDeparture -> GapBounds.From(gap.start)
+
     holdsArrival -> GapBounds.Until(gap.end)
+
     else -> error("a gap row holds at least one end; this one was stamped with neither")
 }

@@ -42,8 +42,11 @@ object GpxParser {
         while (parser.next() != XmlPullParser.END_DOCUMENT) {
             if (parser.eventType != XmlPullParser.START_TAG) continue
             when (parser.name) {
-                "gpx" -> Unit // descend
+                // descend
+                "gpx" -> Unit
+
                 "trk" -> tracks.add(readTrack(parser))
+
                 else -> skip(parser)
             }
         }
@@ -160,6 +163,7 @@ object GpxParser {
                     "course" -> bearing = parser.nextText().toFloatOrNull()
                     else -> depth++
                 }
+
                 XmlPullParser.END_TAG -> depth--
             }
         }

@@ -72,7 +72,9 @@ internal fun formatDurationMs(durationMs: Long, symbols: DurationSymbols): Strin
             // Zero-padded, alone on the ladder: these line up in a column of stat cells.
             minutes >= 60 && minutes % 60 != 0L ->
                 "%d${symbols.hour} %02d${symbols.minute}".format(minutes / 60, minutes % 60)
+
             minutes >= 60 -> "${minutes / 60}${symbols.hour}"
+
             else -> "$minutes${symbols.minute}"
         }
     }

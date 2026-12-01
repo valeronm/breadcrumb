@@ -216,6 +216,7 @@ internal fun PrivacyGate(waitingImports: Int = 0, content: @Composable () -> Uni
                     )
 
                 Lifecycle.Event.ON_STOP -> Privacy.onStopped(SystemClock.elapsedRealtime())
+
                 else -> Unit
             }
         }

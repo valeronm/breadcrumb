@@ -176,6 +176,7 @@ class HistoryReading(private val summaries: List<TrackSummary>, private val hist
         val zonesOfInterval = { interval: StayDeriver.Interval ->
             when (interval) {
                 is StayDeriver.Stay -> history.clocks.ofInterval(interval)
+
                 // A gap side with no cluster reads the device zone on each call.
                 is StayDeriver.Gap -> gaps.byAnchor.getValue(interval.afterTrackId).clocks
             }
@@ -186,11 +187,14 @@ class HistoryReading(private val summaries: List<TrackSummary>, private val hist
         ).map { item ->
             when (item) {
                 is TimelineItem.TrackItem -> item.copy(clocks = history.clocks.ofTrip(item.trip))
+
                 is TimelineItem.RecordingItem -> item
+
                 // The slice already carries the zones.
                 is TimelineItem.GapItem -> gaps.byAnchor.getValue(item.gap.afterTrackId).let {
                     item.copy(fromPlace = it.fromPlace, toPlace = it.toPlace, merge = it.merge)
                 }
+
                 is TimelineItem.StayItem -> item.copy(
                     place = history.placeOfCluster(item.stay.clusterId),
                     swipe = staySwipes[item.stay.afterTrackId],

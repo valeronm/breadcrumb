@@ -61,6 +61,7 @@ internal fun relativeDay(epochMs: Long, style: RelativeDayStyle = RelativeDaySty
 @ReadOnlyComposable
 internal fun travelTitle(label: TravelLabel): String = when (label) {
     is TravelLabel.Destinations -> label.title
+
     is TravelLabel.NightsAway ->
         pluralStringResource(R.plurals.timeline_nights_away, label.nights, label.nights)
 }
@@ -181,8 +182,11 @@ private fun dayLabel(
     yesterdayText: String,
 ): String = when {
     date == today -> todayText
+
     date == today.minusDays(1) -> yesterdayText
+
     // The current year goes without saying.
     date.year == today.year -> date.format(dayHeaderFormatThisYear).standaloneCase()
+
     else -> date.format(dayHeaderFormat).standaloneCase()
 }

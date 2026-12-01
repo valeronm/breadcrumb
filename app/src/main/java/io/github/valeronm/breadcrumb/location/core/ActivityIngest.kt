@@ -558,14 +558,18 @@ class ActivityIngest(
         val contradicted = ingest.caseAgainst(changed) && ingest.trackClearsKeepBar(settings.keep)
         when (val action = controller.onActivity(changed, contradicted)) {
             RecordingAction.Noop -> Unit
+
             RecordingAction.Close -> stop(nowMs, settings, out)
+
             is RecordingAction.StartNew -> {
                 // A cross-family switch ends the track where the recorder stands, not at its last
                 // fix: the phone is demonstrably still moving, so there is no overrun to trim back.
                 close(nowMs, out)
                 open(action.activity, nowMs, settings, out)
             }
+
             is RecordingAction.ContinueSameTrack -> controller.onRecording(action.activity)
+
             is RecordingAction.Relabel -> {
                 ingest.onTrackRelabelled(action.activity)
                 controller.onRecording(action.activity)

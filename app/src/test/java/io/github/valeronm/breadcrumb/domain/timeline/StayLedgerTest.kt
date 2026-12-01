@@ -96,6 +96,7 @@ class StayLedgerTest {
             StayDeriver.Verdict.Stayed, start, end!!, afterTrackId,
             clusters[clusterId].anchor, null,
         )
+
         is Gap -> describe(
             StayDeriver.Verdict.Moved(reason), start, end, afterTrackId,
             from?.let { clusters[it.clusterId].anchor }, to?.let { clusters[it.clusterId].anchor },

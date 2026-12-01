@@ -39,11 +39,14 @@ internal object GoogleTimelinePlaces {
                     tally.home++
                     tally.labelled++
                 }
+
                 "WORK", "INFERRED_WORK" -> {
                     tally.work++
                     tally.labelled++
                 }
+
                 null, "UNKNOWN" -> Unit
+
                 else -> tally.labelled++
             }
         }

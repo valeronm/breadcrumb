@@ -60,11 +60,13 @@ class BackupExporterTest {
             while (hasNext()) map[nextName()] = readValue()
             endObject()
         }
+
         '[' -> ArrayList<Any?>().also { list ->
             beginArray()
             while (hasNext()) list.add(readValue())
             endArray()
         }
+
         else -> nextPrimitive()
     }
 

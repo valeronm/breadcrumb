@@ -217,7 +217,9 @@ object StayDeriver {
             val sameCluster = from != null && from.clusterId == to?.clusterId
             when (verdictBetween(prev, next, sameCluster, agreement)) {
                 Verdict.None -> Unit
+
                 is Verdict.Moved -> out += Gap(prev.endedAt, next.startedAt, afterTrackId = prev.trackId, from = from, to = to)
+
                 Verdict.Stayed -> out += Stay(
                     start = prev.endedAt,
                     end = next.startedAt,

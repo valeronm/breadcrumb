@@ -301,6 +301,7 @@ private fun PlacesMapPage(
                         R.string.places_all_long_ago,
                         stringResource(R.string.places_long_ago),
                     )
+
                     else -> stringResource(R.string.places_all_rare, stringResource(R.string.places_rare_stops))
                 }
                 EmptyState(message, Modifier.fillMaxSize().padding(24.dp))
@@ -493,7 +494,9 @@ private fun placeSubtitle(summary: PlaceResolver.PlaceSummary, sort: PlacesSort)
         // A visited place can lack a dated visit; its count is the true thing left to say.
         PlacesSort.LAST_VISIT -> summary.lastSeenMs?.let { relativeDay(it, RelativeDayStyle.FULL) }
             ?: visitPhrase(summary)
+
         PlacesSort.MOST_VISITS -> visitPhrase(summary)
+
         PlacesSort.TIME_SPENT -> durationText(summary.totalMs)
     }
 }

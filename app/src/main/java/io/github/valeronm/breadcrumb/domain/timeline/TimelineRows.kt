@@ -153,8 +153,11 @@ object TimelineRows {
             val interval = descSlices.getOrNull(v)?.interval
             val takeInterval = when {
                 interval == null -> false
+
                 track == null -> true
+
                 interval.start != track.startedAt -> interval.start > track.startedAt
+
                 // Start-time tie: an ongoing interval is the newest thing on the timeline, but a
                 // closed one ended the instant this track began, so the departing track is newer
                 // and the interval sorts between the two tracks.
@@ -171,6 +174,7 @@ object TimelineRows {
                         holdsStart = slice.holdsStart,
                         holdsEnd = slice.holdsEnd,
                     )
+
                     is StayDeriver.Gap -> TimelineItem.GapItem(
                         iv,
                         departureZone = slice.departureZone,

@@ -55,11 +55,16 @@ internal sealed interface StayBounds {
 internal fun stayBounds(start: Long, end: Long?, holdsStart: Boolean, holdsEnd: Boolean): StayBounds = when {
     // Cut at both ends, or cut at the start and still running: neither states a clock time.
     !holdsStart && (end == null || !holdsEnd) -> StayBounds.AllDay
+
     end == null -> StayBounds.Since(start)
+
     !holdsStart -> StayBounds.Until(end)
+
     !holdsEnd -> StayBounds.From(start)
+
     // Compared as minutes rather than as rendered text: the same question, without formatting
     // both ends again to ask it.
     end / 60_000 == start / 60_000 -> StayBounds.At(start)
+
     else -> StayBounds.Between(start, end)
 }

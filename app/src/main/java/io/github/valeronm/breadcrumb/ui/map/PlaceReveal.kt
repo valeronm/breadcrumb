@@ -110,6 +110,7 @@ private class RevealPass(private val ranked: List<RevealCandidate>) {
                     if (dotZoom[i] == NOT_YET) dotZoom[i] = zoom
                     shown.add(i, x, y, pinRadius)
                 }
+
                 dotZoom[i] == NOT_YET && (everyone || shown.clears(i, x, y, dotRadius)) -> {
                     dotZoom[i] = zoom
                     shown.add(i, x, y, dotRadius)

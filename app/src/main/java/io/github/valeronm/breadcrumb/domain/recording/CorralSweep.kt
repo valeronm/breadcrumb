@@ -82,7 +82,9 @@ object CorralSweep {
                         members++
                         lastInside = j
                     }
+
                     d > params.exitHardRadiusM -> break
+
                     p.timestamp - pts[lastInside].timestamp >= params.exitConfirmMs -> break
                 }
                 j++

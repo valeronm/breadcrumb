@@ -186,11 +186,13 @@ internal class ImportExportController(
 
     private fun restoreMessage(outcome: RestoreOutcome?): String = when (outcome) {
         null -> app.getString(R.string.data_restore_failed)
+
         is RestoreOutcome.Restored -> app.getString(
             R.string.data_restored,
             app.counted(R.plurals.data_trip_count, outcome.summary.tracks),
             app.counted(R.plurals.data_place_count, outcome.summary.places),
         )
+
         RestoreOutcome.NotEmpty -> app.getString(R.string.data_load_not_empty)
     }
 

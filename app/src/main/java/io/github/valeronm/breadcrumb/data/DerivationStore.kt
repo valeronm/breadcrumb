@@ -431,6 +431,7 @@ class DerivationStore(context: Context, private val db: AppDatabase = AppDatabas
             afterTrackId = afterTrackId,
             clusterId = checkNotNull(cluster) { "an agreeing pair has both ends" }.rowId(founded),
         )
+
         is StayDeriver.Verdict.Moved -> DerivedInterval(
             type = DerivedInterval.TYPE_GAP,
             start = start,
@@ -465,6 +466,7 @@ class DerivationStore(context: Context, private val db: AppDatabase = AppDatabas
                 afterTrackId = afterTrackId,
                 ends = StayLedger.Ends(ref(clusterId), null, null, null),
             )
+
             is StayDeriver.Gap -> StayLedger.IntervalRow(
                 verdict = StayDeriver.Verdict.Moved(reason),
                 start = start,

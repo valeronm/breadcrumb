@@ -123,7 +123,9 @@ object EdgeStayDetector {
             // AIR rides the vehicle tuning: a recorded flight's edge overrun is gate and taxi time,
             // drift at a vehicle's standstill pace rather than a pedestrian stop.
             TrackGroup.VEHICLE, TrackGroup.AIR -> VEHICLE
+
             TrackGroup.FOOT -> FOOT
+
             else -> BRIEF_STOP
         }
     }

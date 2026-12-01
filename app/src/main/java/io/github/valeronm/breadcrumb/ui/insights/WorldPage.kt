@@ -49,12 +49,14 @@ internal fun WorldPage(
     val countries = viewModel.world.collectAsStateWithLifecycle().value
     when {
         countries == null -> DerivingState(Modifier.fillMaxSize())
+
         countries.isEmpty() -> EmptyState(
             stringResource(R.string.insights_world_empty),
             Modifier.fillMaxSize().padding(32.dp),
         ) {
             RestoreOrImportButton(viewModel, onOpenData)
         }
+
         else -> CountryList(countries, onOpenCity)
     }
 }

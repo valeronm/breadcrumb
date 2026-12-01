@@ -54,23 +54,40 @@ import io.github.valeronm.breadcrumb.domain.places.PlaceCategory
 internal val PlaceCategory.icon: ImageVector
     get() = when (this) {
         PlaceCategory.HOME -> Icons.Filled.Home
+
         PlaceCategory.GROCERIES -> Icons.Filled.ShoppingBasket
+
         PlaceCategory.SHOPPING -> Icons.Filled.LocalMall
+
         PlaceCategory.KIDS_SCHOOL -> Icons.Filled.School
+
         PlaceCategory.SPORTS -> Icons.Filled.FitnessCenter
+
         PlaceCategory.OUTDOORS -> Icons.Filled.Terrain
+
         PlaceCategory.FRIENDS_FAMILY -> Icons.Filled.People
+
         PlaceCategory.SERVICES -> Icons.Filled.Handyman
+
         PlaceCategory.HEALTH -> Icons.Filled.MedicalServices
+
         PlaceCategory.TRAVEL -> Icons.Filled.Luggage
+
         PlaceCategory.FOOD -> Icons.Filled.Restaurant
+
         PlaceCategory.ENTERTAINMENT -> Icons.Filled.LocalActivity
+
         PlaceCategory.SIGHTSEEING -> Icons.Filled.AccountBalance
+
         PlaceCategory.GAS_STATION -> Icons.Filled.LocalGasStation
+
         PlaceCategory.SERVICE_AREA -> Icons.Filled.Signpost
+
         PlaceCategory.PARKING -> Icons.Filled.LocalParking
+
         // The departure board, not a bus or a train — the no-vehicle rule above.
         PlaceCategory.TRANSIT -> Icons.Filled.DepartureBoard
+
         PlaceCategory.WORK -> Icons.Filled.Work
     }
 
@@ -84,13 +101,21 @@ internal val PlaceCategory?.discIcon: ImageVector get() = this?.icon ?: Icons.Fi
  *  category set above stays clear of. */
 internal fun activityIcon(activity: ActivityType?): ImageVector = when (activity) {
     ActivityType.WALKING -> Icons.AutoMirrored.Filled.DirectionsWalk
+
     ActivityType.RUNNING -> Icons.AutoMirrored.Filled.DirectionsRun
+
     ActivityType.CYCLING -> Icons.AutoMirrored.Filled.DirectionsBike
+
     ActivityType.DRIVING -> Icons.Filled.DirectionsCar
+
     ActivityType.TAXI -> Icons.Filled.LocalTaxi
+
     ActivityType.FERRY -> Icons.Filled.DirectionsBoat
+
     ActivityType.TRANSIT -> Icons.Filled.DirectionsTransit
+
     ActivityType.FLIGHT -> Icons.Filled.Flight
+
     // Route, not Place: the pin means "a stay" in the timeline, and UNKNOWN tracks (e.g. a GPX
     // import without a <type>) are still movement.
     else -> Icons.Filled.Route

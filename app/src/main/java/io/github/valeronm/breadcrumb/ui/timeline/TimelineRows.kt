@@ -146,11 +146,13 @@ internal fun TimelineItemRow(
             onReplay = actions.onReplay,
             onShowHiddenStay = item.hiddenStayAfter?.let { hidden -> { actions.onShowStay(hidden) } },
         )
+
         is TimelineItem.RecordingItem -> RecordingRow(
             item = item,
             shape = shape,
             onClick = actions.onOpenRecording,
         )
+
         is TimelineItem.StayItem -> StayRow(
             item = item,
             shape = shape,
@@ -160,6 +162,7 @@ internal fun TimelineItemRow(
             onHide = actions.onHide,
             onClick = { actions.onOpenStay(item.stay.afterTrackId) },
         )
+
         is TimelineItem.GapItem ->
             GapRow(
                 item = item,
@@ -292,6 +295,7 @@ internal fun StayRow(
     val card = @Composable { StayCard(item, shape, highlighted, zone, onClick) }
     when (val swipe = item.swipe) {
         is StaySwipe.Merge -> MergeSwipeable(swipe.plan, shape, onMerge, card)
+
         is StaySwipe.Hide -> IntervalSwipeRow(
             shape,
             Icons.Filled.VisibilityOff,
@@ -299,6 +303,7 @@ internal fun StayRow(
             onDismiss = { onHide(swipe.stay) },
             card,
         )
+
         null -> card()
     }
 }
@@ -366,13 +371,18 @@ internal fun StayCard(
     // branch that states it: most branches state one, and a row that names no clock time formats none.
     val bounds = when (stated) {
         StayBounds.AllDay -> AnnotatedString(stringResource(R.string.timeline_all_day))
+
         is StayBounds.Since ->
             annotatedStringResource(R.string.timeline_stay_since, marked(stated.start))
+
         is StayBounds.Until ->
             annotatedStringResource(R.string.timeline_stay_until, marked(stated.end))
+
         is StayBounds.From ->
             annotatedStringResource(R.string.timeline_stay_from, marked(stated.start))
+
         is StayBounds.At -> marked(stated.moment)
+
         is StayBounds.Between -> annotatedStringResource(
             R.string.timeline_stay_between,
             marked(stated.start),
@@ -510,7 +520,9 @@ internal fun GapCard(
     // day's edge; a row holding both ends puts each time beside its place.
     val line = when (bounds) {
         is GapBounds.From -> annotatedStringResource(R.string.timeline_gap_from, departureAt(bounds.start))
+
         is GapBounds.Until -> annotatedStringResource(R.string.timeline_gap_until, arrivalAt(bounds.end))
+
         is GapBounds.Both -> AnnotatedString(
             listOfNotNull(
                 bounds.lastingMs?.let { durationText(it) },

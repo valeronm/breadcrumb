@@ -79,12 +79,17 @@ object GapDiagnosis {
         }
         val (suggested, reason) = when {
             apart == null -> (if (merge != null) Fix.MERGE else Fix.ADD_TRIP) to Reason.NO_POSITION
+
             close && atNamedPlace -> Fix.STAYED_HERE to Reason.ENDS_CLOSE
+
             // Trips entered by hand into such gaps mostly ran the whole way to the named place and
             // stayed there, where the next track starting somewhere unnamed is nearly always a missed start.
             parked && toNamed -> Fix.ADD_TRIP to Reason.NEXT_AT_NAMED_PLACE
+
             parked -> Fix.MISSED_START to Reason.PARKED_THEN_LEFT
+
             merge != null -> Fix.MERGE to Reason.DROPOUT
+
             else -> Fix.ADD_TRIP to Reason.TRAVELLED
         }
         return Verdict(

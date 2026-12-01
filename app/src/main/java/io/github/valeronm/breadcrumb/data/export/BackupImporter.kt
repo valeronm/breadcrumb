@@ -121,13 +121,16 @@ object BackupImporter {
                     require(json.nextString() == BackupExporter.FORMAT) { "not a Breadcrumb export" }
                     formatSeen = true
                 }
+
                 "version" -> {
                     val version = json.nextNumber().toInt()
                     require(version in 1..BackupExporter.VERSION) {
                         "export version $version needs a newer app"
                     }
                 }
+
                 "trackCount" -> trackCount = json.nextNumber().toInt()
+
                 "pointFields" -> {
                     val names = mutableListOf<String>()
                     json.beginArray()
@@ -135,6 +138,7 @@ object BackupImporter {
                     json.endArray()
                     fields = PointFields(names)
                 }
+
                 "tracks" -> {
                     require(formatSeen) { "not a Breadcrumb export" }
                     val index = requireNotNull(fields) { "tracks before pointFields" }
@@ -145,6 +149,7 @@ object BackupImporter {
                     }
                     json.endArray()
                 }
+
                 "places" -> {
                     val places = mutableListOf<RestoredPlace>()
                     json.beginArray()
@@ -152,6 +157,7 @@ object BackupImporter {
                     json.endArray()
                     onPlaces(places)
                 }
+
                 else -> json.skipValue()
             }
         }
@@ -207,26 +213,43 @@ object BackupImporter {
         while (json.hasNext()) {
             when (json.nextName()) {
                 "id" -> id = json.nextNumber().toLong()
+
                 "activityType" -> activityType = json.nextString()
+
                 "source" -> source = json.nextStringOrNull()
+
                 "startedAt" -> startedAt = json.nextNumber().toLong()
+
                 "endedAt" -> endedAt = json.nextNumberOrNull()?.toLong()
+
                 "distanceMeters" -> distanceMeters = json.nextNumber().toDouble()
+
                 "pointCount" -> pointCount = json.nextNumber().toInt()
+
                 "ignoredCount" -> ignoredCount = json.nextNumber().toInt()
+
                 "startLat" -> startLat = json.nextNumberOrNull()?.toDouble()
+
                 "startLon" -> startLon = json.nextNumberOrNull()?.toDouble()
+
                 "endLat" -> endLat = json.nextNumberOrNull()?.toDouble()
+
                 "endLon" -> endLon = json.nextNumberOrNull()?.toDouble()
+
                 "startPlaceId" -> startPlaceId = json.nextNumberOrNull()?.toLong()
+
                 "endPlaceId" -> endPlaceId = json.nextNumberOrNull()?.toLong()
+
                 "hidesStayBefore" -> hidesStayBefore = json.nextPrimitive() == true
+
                 "hidesStayAfter" -> hidesStayAfter = json.nextPrimitive() == true
+
                 "points" -> {
                     json.beginArray()
                     while (json.hasNext()) points.add(readPoint(json, fields, id, values))
                     json.endArray()
                 }
+
                 else -> json.skipValue()
             }
         }
@@ -309,21 +332,30 @@ object BackupImporter {
         while (json.hasNext()) {
             when (json.nextName()) {
                 "id" -> id = json.nextNumber().toLong()
+
                 "label" -> label = json.nextStringOrNull()
+
                 "lat" -> lat = json.nextNumber().toDouble()
+
                 "lon" -> lon = json.nextNumber().toDouble()
+
                 "createdAt" -> createdAt = json.nextNumber().toLong()
+
                 "radiusM" -> radiusM = json.nextNumber().toDouble()
+
                 // Read as a primitive, not a string: this exporter omits the key when untagged, but a
                 // writer that spells it `"category":null` must not abort the whole restore — the same
                 // tolerance nextNumberOrNull gives every other optional field.
                 "category" -> category = json.nextPrimitive() as? String
+
                 "source" -> source = json.nextStringOrNull()
+
                 "identities" -> {
                     json.beginArray()
                     while (json.hasNext()) readIdentity(json)?.let(identities::add)
                     json.endArray()
                 }
+
                 else -> json.skipValue()
             }
         }

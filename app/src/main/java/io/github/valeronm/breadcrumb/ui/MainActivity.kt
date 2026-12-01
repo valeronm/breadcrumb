@@ -233,10 +233,13 @@ class MainActivity : FragmentActivity() {
             Intent.ACTION_SEND -> listOfNotNull(
                 IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java),
             )
+
             Intent.ACTION_SEND_MULTIPLE ->
                 IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
                     .orEmpty()
+
             Intent.ACTION_VIEW -> listOfNotNull(intent.data)
+
             else -> emptyList()
         }
         if (uris.isNotEmpty()) pendingGpxImport.value = uris
@@ -575,12 +578,14 @@ private fun MainScreen(
                                 mapCamera = placesMapCamera,
                                 onOpenData = openData,
                             )
+
                             HomeTab.INSIGHTS -> InsightsTab(
                                 viewModel = viewModel,
                                 onOpenJourney = openJourney,
                                 onOpenData = openData,
                                 onOpenCity = { backStack.open(Destination.CityPage(it)) },
                             )
+
                             HomeTab.MAP -> MapTab(
                                 items = timeline,
                                 viewModel = viewModel,
@@ -797,6 +802,7 @@ private fun MainScreen(
 
         when (val open = setup.prompt) {
             null -> Unit
+
             is SetupPrompt.AllTimeLocation -> BackgroundLocationDisclosure(
                 onContinue = setup::answerPrompt,
                 onDismiss = setup::dismissPrompt,
@@ -1114,17 +1120,25 @@ private fun SettingsSectionPage(
 ) {
     when (page) {
         SettingsPage.Recording -> RecordingSettingsScreen(onBack)
+
         SettingsPage.Notifications -> NotificationsSettingsScreen(onBack)
+
         SettingsPage.Trips -> TripsSettingsScreen(onBack)
+
         SettingsPage.Display -> DisplaySettingsScreen(onBack, unitChoice, onUnitChoice, onMapShade, onSmoothTracks)
+
         SettingsPage.Privacy -> PrivacySettingsScreen(onBack)
+
         SettingsPage.Data -> DataSettingsScreen(onBack, viewModel)
+
         SettingsPage.RecentlyDeleted -> DiscardedTracksScreen(
             viewModel = viewModel,
             onBack = onBack,
             onOpenTrack = onOpenTrack,
         )
+
         SettingsPage.Logs -> LogsScreen(onBack = onBack)
+
         SettingsPage.About -> AboutSettingsScreen(viewModel::say, onBack)
     }
 }
