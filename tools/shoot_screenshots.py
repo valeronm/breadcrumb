@@ -28,7 +28,7 @@ adb refuses to pick between two devices, and `installDemo` installs on every one
   adb shell cmd deviceidle whitelist +io.github.valeronm.breadcrumb.demo
 
   # The tree is matched against the default `values/` table, which English renders; the PT
-  # region gives km, a 24-hour clock and a decimal comma.
+  # region gives km and a decimal comma.
   adb shell cmd locale set-app-locales io.github.valeronm.breadcrumb.demo --locales en-PT
   adb shell cmd uimode night yes
 
@@ -42,6 +42,9 @@ adb refuses to pick between two devices, and `installDemo` installs on every one
       \"android.theme.customization.theme_style\":\"TONAL_SPOT\",
       \"android.theme.customization.color_source\":\"preset\"}'"
 
+  # The hour cycle is a device setting the status bar and the app both follow; unset, it falls back
+  # to the emulator's en-US locale and its 12-hour clock.
+  adb shell settings put system time_12_24 24
   adb shell settings put global sysui_demo_allowed 1
   demo() { adb shell am broadcast -a com.android.systemui.demo -e command "$@"; }
   demo enter

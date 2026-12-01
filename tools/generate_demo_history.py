@@ -104,6 +104,17 @@ AMS_HOTEL = (4.8900, 52.3720)
 AMS_CANAL = (4.8840, 52.3680)
 AMS_MUSEUM = (4.8850, 52.3600)
 
+# A fix's altitude is above the WGS84 ellipsoid and the app subtracts the geoid height to show sea
+# level; one approximate EGM2008 height per city, in meters.
+GEOID_HEIGHTS = [
+    (HOME, 53), (POR_HOTEL, 54), (SEV_HOTEL, 50), (MAD_HOTEL, 52),
+    (BDX_HOTEL, 50), (LON_HOTEL, 46), (AMS_HOTEL, 43),
+]
+
+
+def geoid_height(c):
+    return min(GEOID_HEIGHTS, key=lambda city: meters(city[0], c))[1]
+
 # label, (route key, which end of it), category code (PlaceCategory.code), capture radius.
 #
 # Pinned at the route's *routed* endpoint rather than the coordinate asked for above: the router
@@ -225,7 +236,7 @@ def coarsen(coords, stride):
 
 def build_track(activity, coords, start_ms, speed, rng):
     """One track: points with the fix metadata a recorded track carries, plus its own aggregates."""
-    base_alt = rng.uniform(20, 70)
+    base_alt = rng.uniform(20, 70) + geoid_height(coords[0])
     profile = wander(len(coords), rng)
     relief = wander(len(coords), rng, floor=0.0, ceiling=2.0, window=12)
     points, distance = [], 0.0
