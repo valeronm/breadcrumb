@@ -5,10 +5,12 @@ on:
     branches: [main]
     paths:
       - 'AGENTS.md'
+      - 'site/AGENTS.md'
       - '.github/workflows/agents-md.yml'
   pull_request:
     paths:
       - 'AGENTS.md'
+      - 'site/AGENTS.md'
       - '.github/workflows/agents-md.yml'
 
 permissions:
@@ -20,10 +22,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Codex reads only the first 32 KiB of project instructions (its project_doc_max_bytes).
-      - name: Check AGENTS.md fits what Codex reads
+      # Codex reads only the first 32 KiB of project instructions (its project_doc_max_bytes),
+      # counted across every AGENTS.md from the root down to where it runs.
+      - name: Check the AGENTS.md files fit what Codex reads
         run: |
           max=32768
-          size=$(wc -c < AGENTS.md)
-          echo "AGENTS.md is $size of $max bytes"
+          size=$(cat AGENTS.md site/AGENTS.md | wc -c)
+          echo "AGENTS.md and site/AGENTS.md are $size of $max bytes"
           test "$size" -le "$max"

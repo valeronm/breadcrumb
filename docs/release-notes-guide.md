@@ -1,6 +1,7 @@
 # Release notes guideline
 
-How to write the Play Console "What's new" text for a Breadcrumb release.
+How to prepare, build and publish a Breadcrumb release, and write its Play
+Console "What's new" text.
 
 ## Audience
 
@@ -91,7 +92,7 @@ What's new:
 • <fix users would have noticed>
 ```
 
-## Versioning reminder
+## Versioning, building and publishing
 
 - The marketing version is `major.minor.patch` (the `versionName` in
   `app/build.gradle.kts`), bumped by hand when preparing an upload — which
@@ -125,6 +126,10 @@ What's new:
   one before the bump is committed is worse than pointless — it is stamped
   with a `-dirty` sha, so it validates a build that could not have shipped
   anyway. The sequence is bump → commit → push → tag → push tag → wait for CI.
+- Publishing: once the workflow has attached the `.aab`, append the "What's new"
+  text to the release body with `gh release edit`, under the generated
+  provenance line. Then download the `.aab` and upload it to the Play Console by
+  hand with the same text.
 
 ## Which part to bump
 

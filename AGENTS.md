@@ -6,8 +6,8 @@ button. `README.md` is the user-facing overview.
 
 This file holds what no single source file carries: rules that span files, environment gotchas, and
 the decisions behind them. Where one file's KDoc already carries the reasoning, the rule is stated
-here once with that file named. Codex reads only the first 32 KiB of this file, so it stays under
-that size.
+here once with that file named. Codex reads only the first 32 KiB of the AGENTS.md files on its
+path combined, so this file and `site/AGENTS.md` together stay under that size.
 
 ## Working in this repo
 
@@ -27,9 +27,6 @@ ktlint and detekt both run in CI, and each config states which rules it turns of
 (`.editorconfig`, `config/detekt/detekt.yml`). **Re-enabling a disabled rule is a style decision to
 raise with the user**, not a cleanup. A refactor that moves code `app/detekt-baseline.xml` holds can
 resurface its entry as new, which is intended.
-
-**The build's deprecation warnings from detekt stand deliberately**: the detekt pin in
-`build.gradle.kts` states why and when it moves.
 
 ### Testing on the device
 
@@ -314,11 +311,8 @@ sweeps (`HistorySweeps`) are not backfills: they run again whenever their rule's
 - **Never resize a `MapView`; give each screen its own** (`PlaceEditScreen`'s KDoc has the
   argument).
 - **A track is drawn as one line feature per stretch of same-colored fixes**, deliberately not as a
-  `line-gradient`: the banded ramp, the sources' simplification settings and the round caps are one
-  mechanism, and none survives being tidied alone (`casedLineJson`). Its casing is drawn in a
-  staggered order that puts a later pass over an earlier one without a seam at a color change, and
-  the line is built once per zoom band, since a fold narrower than the casing draws as a ring
-  (`casedStrokes`).
+  `line-gradient`. None of how it is drawn survives being tidied alone: `casedLineJson` and
+  `casedStrokes` state why.
 - **The stops, the overrun and the end connector are deliberately unlabeled.** Their meaning is in
   where they sit and how they are drawn, and a panel of times over the route says less while covering
   the map. Labeling them is a decision to take, not an oversight to fix.
@@ -339,55 +333,18 @@ starting by itself. The README has the order right, so take it from there.
 
 ### Site
 
-`site/` is the app's website at `breadcrumb.place`, an Astro project on GitHub Pages; the companion
-viewer is a page of it, with its own README in `site/src/viewer/`. **The viewer's Protomaps key is
-readable by anyone who opens the page**, so it is a key of its own (`pages.yml`). Every package in
-`site/package.json` is a development dependency, because nothing in `node_modules`
-reaches a visitor, and advisory alerts are filtered by that scope. The custom domain is a Pages
-setting rather than a `CNAME` file, since the Actions deploy carries none.
+The website under `site/` has rules of its own: read `site/AGENTS.md` before editing anything there.
 
-**The site is written for a person deciding whether to put the app on their phone**: an Android
-user, not a developer, who asks where location data goes before installing, because the app's
-proposition selects for exactly that reader. They come for four things: what the app is, what it
-looks like, what happens to their data, and how to get it. Every sentence answers one of those or
-goes. An existing user returning for the viewer or the privacy page, and Google's review checking
-the privacy-policy URL, read the same pages and need nothing more. Developers go to the repository,
-which the site links and then stops; nothing on it names a build type, a script, a tool or a
-mechanism, and nothing explains how the site or its screenshots were made. It is informational, not
-a pitch. The privacy page is the policy Play's listing points at, so its URL is fixed.
+### Releases
 
-**The copy is plain help-page prose, because that reader scans for answers rather than reads.** The
-reader is *you* and the actor is *the app* or *your phone*. A sentence opens on its subject, carries
-one fact, and stops; two facts joined by a semicolon are two sentences, and a merged pair is what
-the copy has read as machine-written on. No inverted clauses ("Trips a short stop split can be
-merged"), no appositions or balanced pairs, and no derivation's point of view: "when your stays
-keep landing in the same spot, the app makes it a place", not "stays that keep landing in the same
-spot form a place". The code's words stay in the code — *capture radius*, *fix*, *filter* — and the
-reader's stand in for them. Copy written from the source or the README carries their habits, so
-rewrite it rather than trim it.
-
-**The privacy page and the landing page weigh correctness differently.** The privacy page is a
-contract: every claim on it must hold against the code, and a qualifier that keeps a sentence true
-("unless your Android backup holds a copy") stays however it reads. The landing page must be
-correct too, but a fact is stated only as exactly as the reader needs it, and never as mechanics:
-"the year behind it" over "the twelve months before it", a watch for leaving where you stopped over
-a geofence and a probe. When accuracy and simplicity pull apart on the landing page, simplicity wins
-as long as the sentence is not false.
+A Play release — the version bump, building the bundle, the "What's new" text, the upload — follows
+`docs/release-notes-guide.md`. **A build's identity is three facts kept apart**
+(`util/BuildIdentity`): no variant suffix on the `versionName`, and no sha anywhere a reader sees.
 
 **The privacy page describes the released build, not `main`.** The site deploys on every push, so a
 page edited beside a feature is live while every installed app still behaves the old way, and the
 feature can change again before it ships. A change to what the app collects, logs or sends is
 written into the page in the release's version-bump commit.
-
-### Releases
-
-A Play release — the version bump, building the bundle, the "What's new" text — follows
-`docs/release-notes-guide.md`, which also states which part of the version to bump. After the Release
-workflow has attached the `.aab` to its GitHub Release, append the "What's new" text to the release
-body with `gh release edit`, under the generated provenance line, then download the `.aab` and
-upload it to the Play Console by hand with the same text. **A build's identity is three facts kept
-apart** (`util/BuildIdentity`): no variant suffix on the `versionName`, and no sha anywhere a reader
-sees.
 
 ## Conventions
 
