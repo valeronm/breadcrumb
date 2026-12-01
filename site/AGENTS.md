@@ -26,7 +26,7 @@ one fact, and stops; two facts joined by a semicolon are two sentences, and a me
 the copy has read as machine-written on. No inverted clauses ("Trips a short stop split can be
 merged"), no appositions or balanced pairs, and no derivation's point of view: "when your stays
 keep landing in the same spot, the app makes it a place", not "stays that keep landing in the same
-spot form a place". The code's words stay in the code — *capture radius*, *fix*, *filter* — and the
+spot form a place". The code's words stay in the code — *witness*, *fix*, *filter* — and the
 reader's stand in for them. Copy written from the source or the README carries their habits, so
 rewrite it rather than trim it.
 
