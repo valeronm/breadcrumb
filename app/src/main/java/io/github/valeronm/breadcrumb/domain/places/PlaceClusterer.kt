@@ -143,7 +143,7 @@ object PlaceClusterer {
                 // The band is walked out of index order, so a tie goes to the lower index as the
                 // plain scan's strict comparison leaves it.
                 val tie = seed.named == nearestNamed && meters == nearestM
-                if (outranks(seed.named, meters, nearestNamed, nearestM) || tie && i < nearest) {
+                if (outranks(seed.named, meters, nearestNamed, nearestM) || (tie && i < nearest)) {
                     nearest = i
                     nearestM = meters
                     nearestNamed = seed.named

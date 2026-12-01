@@ -19,11 +19,11 @@ internal const val INTERVAL_END_ARGB: Int = 0xFF1E88E5.toInt()
 internal fun activityColor(activity: ActivityType?): Color =
     activityColorOr(activity, MaterialTheme.colorScheme.onSurfaceVariant)
 
-// OKLCH chroma 0.12, with lightness varied as well as hue: at one shared lightness, some pairs are
-// identical under red-green color blindness. Teal can't reach that chroma in sRGB and takes the
-// nearest. The web viewer's discs.js holds the same table.
 /** [activityColor] for a caller outside composition, handed the theme fallback it read there. */
 internal fun activityColorOr(activity: ActivityType?, fallback: Color): Color = when (activity) {
+    // OKLCH chroma 0.12, with lightness varied as well as hue: at one shared lightness, some pairs
+    // are identical under red-green color blindness. Teal can't reach that chroma in sRGB and takes
+    // the nearest. The web viewer's discs.js holds the same table.
     ActivityType.WALKING -> Color(0xFF78BF7B) // green
     ActivityType.RUNNING -> Color(0xFFA15A16) // orange
     ActivityType.CYCLING -> Color(0xFF5FB3F0) // blue

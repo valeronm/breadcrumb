@@ -381,8 +381,6 @@ private fun TimelineListPage(
     onOpenStay: (afterTrackId: Long) -> Unit,
     onReplay: (TrackSummary) -> Unit,
     onOpenRecording: () -> Unit,
-    /** Open the map page on this day — a day header's date is the way in from here. */
-    /** Which days sit inside a journey — the tab derives it once for both views. */
     awayDays: Map<LocalDate, AwayDay>,
 ) {
     val context = LocalContext.current

@@ -7,7 +7,7 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/**
+/*
  * The shared geometry and time convention for the domain tests, in one place so the suites can't drift
  * apart on it: distances are flat-earth with 0.001° ≈ 100 m, so a fixture places points by *meters east
  * of an origin* and every assertion reasons in meters and minutes. The origin is deliberately neutral

@@ -49,7 +49,7 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 
-/**
+/*
  * The two maps whose subject is a place rather than a journey: one place at the zoom its own capture
  * radius frames, and the whole field of them at once. What crosses between them is what a place
  * is ([PlaceMarker]) and what it is drawn as ([markerIcon]); the zoom range forces the rest apart.

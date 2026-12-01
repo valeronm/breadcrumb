@@ -29,7 +29,7 @@ import org.maplibre.geojson.Polygon
 import kotlin.math.cos
 import kotlin.math.sin
 
-/**
+/*
  * What every map draws on a basemap: the capture-circle rings, the symbol layers a marker rides,
  * and the features feeding both. A map's own layers — the ones only it has — belong with that map;
  * what lands here is what two of them would otherwise each spell out.

@@ -2,7 +2,7 @@ package io.github.valeronm.breadcrumb.ui.format
 
 import kotlin.math.roundToLong
 
-/**
+/*
  * How long something took, as the screens say it. Kept apart from the widget files — whose
  * top-level state can reach the Android framework — so these stay reachable from a plain JVM test
  * on any dev box, the way the domain rules are.
@@ -51,6 +51,10 @@ internal fun formatDuration(startedAt: Long, endedAt: Long?, symbols: DurationSy
     return formatDurationMs(end - startedAt, symbols)
 }
 
+/** A rung of the ladder: the smaller unit is dropped rather than shown as a zero. */
+private fun twoUnits(big: Long, bigUnit: String, rest: Long, restUnit: String): String =
+    if (rest == 0L) "$big$bigUnit" else "$big$bigUnit $rest$restUnit"
+
 /**
  * A duration at whatever scale it happens to be, in at most two units.
  *
@@ -61,10 +65,6 @@ internal fun formatDuration(startedAt: Long, endedAt: Long?, symbols: DurationSy
  * Holding two units keeps the second one worth roughly a percent of the first, wherever the value
  * lands.
  */
-/** A rung of the ladder: the smaller unit is dropped rather than shown as a zero. */
-private fun twoUnits(big: Long, bigUnit: String, rest: Long, restUnit: String): String =
-    if (rest == 0L) "$big$bigUnit" else "$big$bigUnit $rest$restUnit"
-
 internal fun formatDurationMs(durationMs: Long, symbols: DurationSymbols): String {
     val minutes = (durationMs / 60000.0).roundToLong()
     if (minutes < MINUTES_PER_DAY) {

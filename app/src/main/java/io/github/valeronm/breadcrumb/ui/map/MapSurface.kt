@@ -70,7 +70,7 @@ import org.maplibre.android.offline.OfflineManager
 import java.util.WeakHashMap
 import kotlin.math.roundToInt
 
-/**
+/*
  * The map every screen draws on: the [MapView] and its lifecycle, the basemap flavor, the camera and
  * its frame, and what sits in the map's corners. Nothing here knows which map is on top of it.
  */

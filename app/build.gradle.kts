@@ -245,7 +245,7 @@ android {
             buildConfigField("boolean", "DEBUG_SETTINGS", "true")
             buildConfigField("boolean", "SHOW_BUILD_BADGE", "true")
         }
-        /**
+        /*
          * The build to measure on. Identical to debug except that it isn't debuggable, which is
          * the whole point: `debuggable = true` holds ART's optimizer back, and on the same commit
          * it tripled the track screen's open (~250 ms and 32 dropped frames, against ~80 ms and
@@ -269,7 +269,7 @@ android {
             buildConfigField("boolean", "DEBUG_SETTINGS", "true")
             buildConfigField("boolean", "SHOW_BUILD_BADGE", "true")
         }
-        /**
+        /*
          * The build to *shoot* from: an install of its own, with an empty database, that the demo
          * history `tools/generate_demo_history.py` writes can be restored into — Restore is offered
          * only on an empty timeline, and neither the release nor the debug install may be cleared
