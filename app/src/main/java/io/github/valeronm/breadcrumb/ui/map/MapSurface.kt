@@ -1,7 +1,6 @@
 package io.github.valeronm.breadcrumb.ui.map
 
 import android.content.Context
-import android.util.Log
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,6 +56,7 @@ import io.github.valeronm.breadcrumb.ui.MapFilterChips
 import io.github.valeronm.breadcrumb.ui.groupedRowShape
 import io.github.valeronm.breadcrumb.ui.theme.LocalDarkTheme
 import io.github.valeronm.breadcrumb.ui.touchHalo
+import io.github.valeronm.breadcrumb.util.DebugLog
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -440,7 +440,7 @@ private fun raiseAmbientCacheCeiling(ctx: Context) {
 
                 // Not fatal: the cache keeps working at whatever ceiling it already had.
                 override fun onError(message: String) {
-                    Log.w("Breadcrumb", "Could not raise the map tile cache ceiling: $message")
+                    DebugLog.w("Breadcrumb", "Could not raise the map tile cache ceiling: $message")
                 }
             },
         )

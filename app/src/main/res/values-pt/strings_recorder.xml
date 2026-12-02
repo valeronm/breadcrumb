@@ -14,7 +14,6 @@
     <string name="activity_flight">Voo</string>
     <string name="activity_still">Parado</string>
     <string name="activity_unknown">Em movimento</string>
-    <string name="activity_other">Outro</string>
 
     <!-- The mid-sentence word form; Portuguese lowercases these as English does. -->
     <string name="activity_inline_walking">a pé</string>

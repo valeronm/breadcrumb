@@ -49,6 +49,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -110,14 +111,8 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 /**
- * Whether [title] would be cut on the single line a closed top bar gives it — the question of
- * whether an expanding bar has anything to offer this particular name.
- *
- * The width is *reckoned*, not observed: the bar's own layout isn't available before it is composed,
- * and reading it back afterwards would make the answer depend on the state it decides. So the title
- * slot is taken to be the screen less the navigation icon and [actionSlots] action icons, each a
- * standard touch target, plus the bar's own inset. An estimate a few dp out only ever misjudges a
- * name that almost exactly fills the line, where either answer is defensible.
+ * Estimates the title width from the container instead of observing the top bar's layout, which
+ * isn't available before composition and would make the result depend on the bar state it chooses.
  */
 @Composable
 private fun titleNeedsMoreThanOneLine(title: String, actionSlots: Int): Boolean {
@@ -125,15 +120,15 @@ private fun titleNeedsMoreThanOneLine(title: String, actionSlots: Int): Boolean 
     val style = MaterialTheme.typography.titleLarge
     val density = LocalDensity.current
     val iconSlot = LocalMinimumInteractiveComponentSize.current
-    val screenWidth = LocalConfiguration.current.screenWidthDp
-    return remember(title, actionSlots, screenWidth, style, density, iconSlot) {
-        val slot = screenWidth.dp - iconSlot * (actionSlots + 1) - TOP_BAR_TITLE_INSET
+    val containerWidthPx = LocalWindowInfo.current.containerSize.width
+    return remember(title, actionSlots, containerWidthPx, style, density, iconSlot) {
+        val reservedPx = with(density) { (iconSlot * (actionSlots + 1) + TOP_BAR_TITLE_INSET).roundToPx() }
         measurer.measure(
             AnnotatedString(title),
             style = style,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            constraints = Constraints(maxWidth = with(density) { slot.roundToPx() }.coerceAtLeast(0)),
+            constraints = Constraints(maxWidth = (containerWidthPx - reservedPx).coerceAtLeast(0)),
         ).hasVisualOverflow
     }
 }

@@ -15,7 +15,6 @@
     <string name="activity_flight">Перелёт</string>
     <string name="activity_still">Без движения</string>
     <string name="activity_unknown">Движение</string>
-    <string name="activity_other">Другое</string>
 
     <string name="activity_inline_walking">ходьба</string>
     <string name="activity_inline_running">бег</string>

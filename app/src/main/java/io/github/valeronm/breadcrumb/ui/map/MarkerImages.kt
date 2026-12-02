@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.vector.VectorGroup
 import androidx.compose.ui.graphics.vector.VectorPath
 import androidx.core.graphics.createBitmap
+import androidx.core.graphics.withSave
 import io.github.valeronm.breadcrumb.domain.places.PlaceCategory
 import io.github.valeronm.breadcrumb.ui.categoryMutedPinColor
 import io.github.valeronm.breadcrumb.ui.categoryPinColor
@@ -269,45 +270,41 @@ private fun placePinBitmap(ctx: Context, fill: Color, glyph: ImageVector?): Bitm
     return withShadow(ctx, bmp, MarkerShadow.SUBJECT, PIN_MAX_SCALE)
 }
 
-/**
- * Rasterizes an `ImageVector` into [boxPx], in one flat [ink]. The glyph set is shared with the
- * lists ([discIcon]) and must stay so — a pin drawing a different shape than the row for the same
- * category is a worse bug than either shape being wrong.
- */
+/** Shares [discIcon]'s `ImageVector` set with the list rows instead of separate pin drawables. */
 private fun Canvas.drawGlyph(image: ImageVector, left: Float, top: Float, boxPx: Float, ink: Int) {
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink }
-    save()
-    translate(left, top)
-    val unit = boxPx / image.viewportWidth
-    scale(unit, unit)
-    drawVectorGroup(image.root, paint)
-    restore()
+    withSave {
+        translate(left, top)
+        val unit = boxPx / image.viewportWidth
+        scale(unit, unit)
+        drawVectorGroup(image.root, paint)
+    }
 }
 
 private fun Canvas.drawVectorGroup(group: VectorGroup, paint: Paint) {
-    save()
-    translate(group.translationX + group.pivotX, group.translationY + group.pivotY)
-    rotate(group.rotation)
-    scale(group.scaleX, group.scaleY)
-    translate(-group.pivotX, -group.pivotY)
-    if (group.clipPathData.isNotEmpty()) clipPath(group.clipPathData.toAndroidPath())
-    for (node in group) {
-        when (node) {
-            is VectorGroup -> drawVectorGroup(node, paint)
+    withSave {
+        translate(group.translationX + group.pivotX, group.translationY + group.pivotY)
+        rotate(group.rotation)
+        scale(group.scaleX, group.scaleY)
+        translate(-group.pivotX, -group.pivotY)
+        if (group.clipPathData.isNotEmpty()) clipPath(group.clipPathData.toAndroidPath())
+        for (node in group) {
+            when (node) {
+                is VectorGroup -> drawVectorGroup(node, paint)
 
-            is VectorPath -> drawPath(
-                node.pathData.toAndroidPath().apply {
-                    fillType = if (node.pathFillType == PathFillType.EvenOdd) {
-                        Path.FillType.EVEN_ODD
-                    } else {
-                        Path.FillType.WINDING
-                    }
-                },
-                paint,
-            )
+                is VectorPath -> drawPath(
+                    node.pathData.toAndroidPath().apply {
+                        fillType = if (node.pathFillType == PathFillType.EvenOdd) {
+                            Path.FillType.EVEN_ODD
+                        } else {
+                            Path.FillType.WINDING
+                        }
+                    },
+                    paint,
+                )
+            }
         }
     }
-    restore()
 }
 
 private fun List<PathNode>.toAndroidPath(): Path = PathParser().addPathNodes(this).toPath().asAndroidPath()

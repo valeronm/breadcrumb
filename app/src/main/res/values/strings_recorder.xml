@@ -21,17 +21,10 @@
     <string name="activity_still">Stationary</string>
     <!-- UNKNOWN: detected motion the recogniser could not name. -->
     <string name="activity_unknown">Moving</string>
-    <!-- Stands in for an activity in a total that has none. -->
-    <string name="activity_other">Other</string>
 
     <!--
-      Every type a sentence can name, again as a *word form*, for the slot the recorder's sentences
-      drop them into ("Recording walking", "walking resumes within 1m 40s") — the totals' stand-in
-      above is the one with no such slot. English lowercases a common noun there
-      and the labels above are the same words capitalized — but that is English's rule, not a
-      transform: German capitalizes its nouns wherever they sit, and a caller lowercasing the
-      translation would be deciding a language's orthography for it. So the form is authored, per
-      language, and a language whose two forms coincide simply repeats the word.
+      Authored per language rather than lowercased from activity_* because mid-sentence noun
+      capitalization is language-specific.
     -->
     <string name="activity_inline_walking">walking</string>
     <string name="activity_inline_running">running</string>
