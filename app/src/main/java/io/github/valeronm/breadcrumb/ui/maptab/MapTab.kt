@@ -134,7 +134,7 @@ internal fun MapTab(
         // The tabs' own bar takes the navigation bar's inset.
         bottomInset = WindowInsets(0, 0, 0, 0),
         topInset = WindowInsets.statusBars,
-        raisedShare = 0.5f,
+        halfShare = 0.5f,
         onRestingHeight = { restingPx = it },
         peek = { shownDay ->
             DaySelector(shownDay) { state.day = it }
@@ -172,7 +172,7 @@ private fun DayRows(items: List<TimelineItem>, actions: TimelineRowActions) {
         return
     }
     LazyColumn(
-        contentPadding = PaddingValues(horizontal = 16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(ROW_SEAM),
     ) {
         itemsIndexed(items, key = { _, item -> item.rowKey() }) { index, item ->
