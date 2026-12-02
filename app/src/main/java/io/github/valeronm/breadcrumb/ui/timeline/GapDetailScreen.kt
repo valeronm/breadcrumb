@@ -4,8 +4,10 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -199,7 +201,7 @@ internal fun GapDetailScreen(
                 }
             }
         },
-        raised = { detail ->
+        raised = { detail, endPadding ->
             val verdict = detail.verdict
             if (decision == null) {
                 val available = verdict.availableOthers
@@ -232,6 +234,7 @@ internal fun GapDetailScreen(
                     }
                 }
             }
+            Spacer(Modifier.height(endPadding))
         },
         map = { peekKey, _, obscured ->
             if (d != null) GapMap(d, proposal, viewModel, (peekKey != 0) to proposalKey, obscured)

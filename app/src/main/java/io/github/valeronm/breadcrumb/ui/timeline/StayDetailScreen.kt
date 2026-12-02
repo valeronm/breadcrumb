@@ -1,8 +1,10 @@
 package io.github.valeronm.breadcrumb.ui.timeline
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMerge
@@ -171,7 +173,7 @@ internal fun StayDetailScreen(
             // In the peek, so a lowered sheet still shows that more options follow.
             if (detail is StayDetail.Unnamed && detail.showsOtherOptions) SheetHeading(R.string.stay_other_options)
         },
-        raised = { detail ->
+        raised = { detail, endPadding ->
             val actions = detail.actions
             if (detail is StayDetail.Unnamed) {
                 actions.forEach { StayActionButton(it, onAction) }
@@ -184,6 +186,7 @@ internal fun StayDetailScreen(
                     )
                 }
             }
+            Spacer(Modifier.height(endPadding))
         },
         map = { peekKey, _, obscured ->
             if (d != null) StayMap(d, viewModel, peekKey != 0, obscured)

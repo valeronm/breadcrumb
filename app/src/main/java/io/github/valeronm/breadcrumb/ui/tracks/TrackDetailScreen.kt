@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -312,7 +313,7 @@ internal fun TrackDetailScreen(
                 }
             }
         },
-        raised = { shown ->
+        raised = { shown, endPadding ->
             val actions = remember(shown, onEditTrip != null, onDelete != null) {
                 pageActions(shown, canOpenForm = onEditTrip != null, canDelete = onDelete != null)
             }
@@ -341,6 +342,7 @@ internal fun TrackDetailScreen(
                     TrackAction.DELETE, TrackAction.DELETE_PART -> onDelete?.invoke(shown.shownTrip.parts.map { it.id })
                 }
             }
+            Spacer(Modifier.height(endPadding))
         },
         map = { peekKey, lowered, obscured ->
             val all = loads

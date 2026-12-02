@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
@@ -30,6 +31,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
@@ -57,7 +59,7 @@ class MapSheetPageTest {
                     topBar = {},
                     subject = subject,
                     peek = { Text("peek of $it") },
-                    raised = { Text("raised for $it") },
+                    raised = { shown, _ -> Text("raised for $shown") },
                     map = { _, _, _ -> },
                 )
             }
@@ -78,7 +80,7 @@ class MapSheetPageTest {
                     topBar = {},
                     subject = "gap",
                     peek = { Text("peek of $it") },
-                    raised = { if (rows) Text("raised for $it") },
+                    raised = { shown, _ -> if (rows) Text("raised for $shown") },
                     map = { _, _, _ -> },
                 )
             }
@@ -100,7 +102,7 @@ class MapSheetPageTest {
                     subject = "day",
                     onRestingHeight = { lowered = it },
                     peek = { Text("peek of $it") },
-                    raised = { Text("raised for $it") },
+                    raised = { shown, _ -> Text("raised for $shown") },
                     map = { _, _, _ -> },
                 )
             }
@@ -123,7 +125,7 @@ class MapSheetPageTest {
                     bottomInset = inset,
                     onRestingHeight = { lowered = it },
                     peek = { Text("peek of $it") },
-                    raised = { Text("raised for $it") },
+                    raised = { shown, _ -> Text("raised for $shown") },
                     map = { _, _, _ -> },
                 )
             }
@@ -147,7 +149,7 @@ class MapSheetPageTest {
                     subject = "day",
                     topInset = WindowInsets(top = 48),
                     peek = { Text("peek of $it") },
-                    raised = { Text("raised for $it") },
+                    raised = { shown, _ -> Text("raised for $shown") },
                     map = { _, _, obscured -> covered = obscured().top },
                 )
             }
@@ -240,7 +242,7 @@ class MapSheetPageTest {
                     topBar = {},
                     subject = "trip",
                     peek = { Text("peek of $it") },
-                    raised = { Box(Modifier.height(4000.dp)) },
+                    raised = { _, _ -> Box(Modifier.height(4000.dp)) },
                     map = { _, _, _ -> },
                 )
             }
@@ -367,7 +369,7 @@ class MapSheetPageTest {
                     topBar = {},
                     subject = "day",
                     peek = { Text("peek of $it") },
-                    raised = {},
+                    raised = { _, _ -> },
                     map = { _, _, _ -> seen = LocalContentColor.current },
                 )
             }
@@ -383,6 +385,22 @@ class MapSheetPageTest {
         LazyColumn(Modifier.testTag("rows")) {
             items(count) { Text("row $it", Modifier.height(48.dp)) }
         }
+    }
+
+    @Test
+    fun `a sheet dragged from lowered straight to the top frames the map as at its half stop`() {
+        var resting = 0
+        halfStopPage(onRestingHeight = { resting = it }, raised = { manyRows() })
+        compose.waitForIdle()
+
+        compose.onNodeWithText("peek of ", substring = true).performTouchInput {
+            swipe(start = center, end = Offset(centerX, -pageHeight()), durationMillis = 1000)
+        }
+        compose.waitForIdle()
+
+        val quarter = pageHeight() / 4
+        assertTrue("the peek starts at ${peekTop()}, above $quarter", peekTop() < quarter)
+        assertEquals(pageHeight() / 2, resting.toFloat(), 1f)
     }
 
     /** A page with a half stop at half its height, as the Map tab has. */
@@ -401,10 +419,10 @@ class MapSheetPageTest {
                     subject = "day",
                     bottomInset = bottomInset ?: WindowInsets.navigationBars,
                     topInset = topInset,
-                    halfShare = 0.5f,
+                    size = SheetSize.Stops(halfShare = 0.5f),
                     onRestingHeight = onRestingHeight,
                     peek = peek,
-                    raised = raised,
+                    raised = { shown, _ -> raised(shown) },
                     map = map,
                 )
             }

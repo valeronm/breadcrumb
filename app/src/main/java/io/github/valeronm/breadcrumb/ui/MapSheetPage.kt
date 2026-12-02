@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.valeronm.breadcrumb.R
@@ -59,6 +60,21 @@ import kotlin.math.roundToInt
 /** Declared from the bottom up: [next] steps by declaration order. */
 private enum class SheetStop { Lowered, Half, Raised }
 
+internal sealed interface SheetSize {
+    /** As tall as its content, lowered to its peek or raised whole. */
+    data object Wraps : SheetSize
+
+    /**
+     * Resting at the same heights whatever its rows hold: lowered, at [halfShare] of the page, and
+     * raised just below the page's top inset. Its sheet is as tall as the stop it rests on, so its
+     * rows scroll.
+     */
+    data class Stops(val halfShare: Float) : SheetSize
+}
+
+/** Handed to the raised content, which places it inside its scroll where it has one. */
+private val SheetEndPadding = 16.dp
+
 /**
  * A page whose map fills the screen under a sheet about [subject]: lowered, the sheet shows [peek],
  * measured so the map frames its content above it; raised, [raised] follows. Until its peek's height
@@ -67,11 +83,10 @@ private enum class SheetStop { Lowered, Half, Raised }
  * sheet settled at it and the count of lowerings that have settled, as keys for its frame. A host
  * whose own bottom bar takes the navigation bar's inset passes an empty [bottomInset], one whose
  * map runs under the status bar passes what covers it as [topInset], which the raised sheet stops
- * below. A [halfShare] adds a stop between lowered and raised, covering that share of the page, and
- * fixes the raised stop just below [topInset]. Its sheet is then as tall as the stop it rests on, so
- * [raised] scrolls and carries its own end padding.
- * [onRestingHeight] reports how much of the bottom the sheet covers each time it comes to rest; a
- * sheet raised past its half stop leaves too little map to frame, so it reports nothing there.
+ * below. [size] sets where the sheet rests, and [raised] is handed the padding to leave after its
+ * last row. [onRestingHeight] reports how much of the bottom the sheet covers each time it comes to
+ * rest; a sheet raised past its half stop leaves too little map to frame, so it reports the half
+ * stop's height there.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,10 +96,10 @@ internal fun <T : Any> MapSheetPage(
     lowerKey: Any? = null,
     bottomInset: WindowInsets = WindowInsets.navigationBars,
     topInset: WindowInsets = WindowInsets(0, 0, 0, 0),
-    halfShare: Float? = null,
+    size: SheetSize = SheetSize.Wraps,
     onRestingHeight: (Int) -> Unit = {},
     peek: @Composable ColumnScope.(T) -> Unit,
-    raised: @Composable ColumnScope.(T) -> Unit,
+    raised: @Composable ColumnScope.(T, endPadding: Dp) -> Unit,
     map: @Composable BoxScope.(peekKey: Int, lowered: Int, obscured: () -> MapInsets) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -110,10 +125,10 @@ internal fun <T : Any> MapSheetPage(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val pagePx = constraints.maxHeight
             val raisedPx = (pagePx - topInset.getTop(density)).coerceAtLeast(0)
-            // A sheet with a half stop rests at the same heights whatever its rows hold; one without wraps them.
-            val wraps = halfShare == null
-            val sizePx = if (wraps) sheetPx else raisedPx
-            val halfPx = halfShare?.let { (pagePx * it).toInt().coerceAtMost(sizePx) }?.takeIf { it > loweredPx }
+            val (sizePx, halfPx) = when (size) {
+                SheetSize.Wraps -> sheetPx to null
+                is SheetSize.Stops -> raisedPx to (pagePx * size.halfShare).toInt().coerceAtMost(raisedPx).takeIf { it > loweredPx }
+            }
             val halfTop = halfPx?.let { (pagePx - it).toFloat() }
             val stops = remember(pagePx, loweredPx, sizePx, halfPx) { sheetStops(pagePx, loweredPx, sizePx, halfPx) }
             // Read in measure, so the sheet is measured again only as it reaches or leaves its half stop.
@@ -125,7 +140,7 @@ internal fun <T : Any> MapSheetPage(
             val restingPx = when (restingStop()) {
                 SheetStop.Lowered -> loweredPx
                 SheetStop.Half -> halfPx
-                SheetStop.Raised -> sizePx.takeIf { halfTop == null }
+                SheetStop.Raised -> if (size is SheetSize.Stops) halfPx else sizePx
                 null -> null
             }
             SideEffect(restingPx) { restingPx?.let(onRestingHeight) }
@@ -156,13 +171,17 @@ internal fun <T : Any> MapSheetPage(
                     .widthIn(max = BottomSheetDefaults.SheetMaxWidth)
                     .fillMaxWidth()
                     .layout { measurable, constraints ->
-                        val placeable = if (wraps) {
-                            measurable.measure(constraints.copy(minHeight = 0, maxHeight = raisedPx)).also { sheetPx = it.height }
-                        } else {
-                            // Resting on its half stop, the sheet ends at the page's bottom so its rows scroll
-                            // within what shows.
-                            val heightPx = halfPx?.takeIf { atHalf } ?: raisedPx
-                            measurable.measure(constraints.copy(minHeight = heightPx, maxHeight = heightPx))
+                        val placeable = when (size) {
+                            SheetSize.Wraps -> {
+                                measurable.measure(constraints.copy(minHeight = 0, maxHeight = raisedPx)).also { sheetPx = it.height }
+                            }
+
+                            is SheetSize.Stops -> {
+                                // Resting on its half stop, the sheet ends at the page's bottom so its rows scroll
+                                // within what shows.
+                                val heightPx = halfPx?.takeIf { atHalf } ?: raisedPx
+                                measurable.measure(constraints.copy(minHeight = heightPx, maxHeight = heightPx))
+                            }
                         }
                         layout(placeable.width, placeable.height) { placeable.place(0, 0) }
                     }
@@ -192,10 +211,9 @@ internal fun <T : Any> MapSheetPage(
                             },
                     )
                     val shown = subject ?: return@Column
-                    // Rows that scroll at a half stop end at the page's bottom and carry their own end padding.
-                    Column(Modifier.windowInsetsPadding(bottomInset).padding(bottom = if (wraps) 16.dp else 0.dp)) {
+                    Column(Modifier.windowInsetsPadding(bottomInset)) {
                         Column(Modifier.onSizeChanged { peekPx = it.height }) { peek(shown) }
-                        raised(shown)
+                        raised(shown, SheetEndPadding)
                     }
                 }
             }

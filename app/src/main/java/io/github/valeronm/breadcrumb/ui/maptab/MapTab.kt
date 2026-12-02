@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.valeronm.breadcrumb.R
@@ -29,6 +30,7 @@ import io.github.valeronm.breadcrumb.domain.timeline.TimelineItem
 import io.github.valeronm.breadcrumb.domain.travel.TravelNaming
 import io.github.valeronm.breadcrumb.ui.EmptyState
 import io.github.valeronm.breadcrumb.ui.MapSheetPage
+import io.github.valeronm.breadcrumb.ui.SheetSize
 import io.github.valeronm.breadcrumb.ui.TrackListViewModel
 import io.github.valeronm.breadcrumb.ui.UndoSnackbar
 import io.github.valeronm.breadcrumb.ui.groupedRowShape
@@ -134,7 +136,7 @@ internal fun MapTab(
         // The tabs' own bar takes the navigation bar's inset.
         bottomInset = WindowInsets(0, 0, 0, 0),
         topInset = WindowInsets.statusBars,
-        halfShare = 0.5f,
+        size = SheetSize.Stops(halfShare = 0.5f),
         onRestingHeight = { restingPx = it },
         peek = { shownDay ->
             DaySelector(shownDay) { state.day = it }
@@ -143,7 +145,7 @@ internal fun MapTab(
             }
             DayTotals(dayTracks, dayItems, Modifier.padding(start = 16.dp, top = 2.dp, end = 16.dp, bottom = 10.dp))
         },
-        raised = { DayRows(dayItems, actions) },
+        raised = { _, endPadding -> DayRows(dayItems, actions, endPadding) },
         map = { _, _, obscured ->
             MapLibreDayMap(
                 lines = load.lines,
@@ -166,13 +168,13 @@ internal fun MapTab(
 }
 
 @Composable
-private fun DayRows(items: List<TimelineItem>, actions: TimelineRowActions) {
+private fun DayRows(items: List<TimelineItem>, actions: TimelineRowActions, endPadding: Dp) {
     if (items.isEmpty()) {
         EmptyState(stringResource(R.string.timeline_map_empty_day), Modifier.fillMaxWidth().padding(24.dp))
         return
     }
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = endPadding),
         verticalArrangement = Arrangement.spacedBy(ROW_SEAM),
     ) {
         itemsIndexed(items, key = { _, item -> item.rowKey() }) { index, item ->
