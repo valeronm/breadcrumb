@@ -77,6 +77,7 @@ internal fun NewPlaceScreen(
                         camera = camera,
                         modifier = Modifier.fillMaxSize(),
                         goTo = myLocation.goTo,
+                        mark = myLocation.mark,
                         crosshair = true,
                         topStart = { AimHint() },
                         corner = { MyLocationControl(myLocation) },

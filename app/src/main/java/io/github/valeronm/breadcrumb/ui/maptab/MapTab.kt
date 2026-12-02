@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -34,6 +35,7 @@ import io.github.valeronm.breadcrumb.ui.groupedRowShape
 import io.github.valeronm.breadcrumb.ui.map.CameraCarry
 import io.github.valeronm.breadcrumb.ui.map.MapLibreDayMap
 import io.github.valeronm.breadcrumb.ui.map.MyLocationControl
+import io.github.valeronm.breadcrumb.ui.map.liveFixOf
 import io.github.valeronm.breadcrumb.ui.map.rememberMyLocation
 import io.github.valeronm.breadcrumb.ui.map.rememberStayPlaces
 import io.github.valeronm.breadcrumb.ui.places.isListed
@@ -120,6 +122,8 @@ internal fun MapTab(
     }
 
     val myLocation = rememberMyLocation(viewModel::say)
+    val liveFix = remember(lines.liveFixes) { lines.liveFixes?.let(::liveFixOf) }
+    LaunchedEffect(liveFix) { myLocation.onLiveFix(liveFix) }
     val actions = timelineRowActions(
         viewModel, undo, onOpen, onOpenTrip, onReplay, onOpenRecording, onOpenStay, onOpenGap,
     )
@@ -151,6 +155,8 @@ internal fun MapTab(
                 coveredPx = state.coveredPx,
                 obscured = obscured,
                 goTo = myLocation.goTo,
+                mark = myLocation.mark,
+                onUserMove = myLocation::onUserMove,
                 onOpenPlace = onOpenPlace,
                 modifier = Modifier.fillMaxSize(),
                 corner = { MyLocationControl(myLocation) },

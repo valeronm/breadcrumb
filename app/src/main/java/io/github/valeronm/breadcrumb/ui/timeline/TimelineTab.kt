@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.valeronm.breadcrumb.R
+import io.github.valeronm.breadcrumb.data.db.TrackPoint
 import io.github.valeronm.breadcrumb.data.db.TrackSummary
 import io.github.valeronm.breadcrumb.domain.timeline.StayDeriver
 import io.github.valeronm.breadcrumb.domain.timeline.TimelineItem
@@ -549,7 +550,8 @@ internal fun rememberDayItems(items: List<TimelineItem>, day: LocalDate): List<T
     return itemsByDay[day].orEmpty()
 }
 
-internal class DayLines(val recorded: JourneyLineLoad, val live: JourneyLineLoad)
+/** [liveFixes] are the good fixes of the recording open on the day, if one is. */
+internal class DayLines(val recorded: JourneyLineLoad, val live: JourneyLineLoad, val liveFixes: List<TrackPoint>?)
 
 @Composable
 internal fun rememberDayLines(
@@ -560,9 +562,10 @@ internal fun rememberDayLines(
     val recorded = rememberJourneyLines(viewModel.journeyPolylines, dayTracks, clearOnReload = true)
     val recording = dayItems.firstNotNullOfOrNull { it as? TimelineItem.RecordingItem }
     val openTrackFixes by viewModel.openTrackFixes.collectAsStateWithLifecycle()
-    val live = recording?.let { rememberRecordingLine(it, openTrackFixes?.takeIf { f -> f.trackId == it.trackId }?.good) }
+    val liveFixes = recording?.let { openTrackFixes?.takeIf { f -> f.trackId == it.trackId }?.good }
+    val live = recording?.let { rememberRecordingLine(it, liveFixes) }
         ?: JourneyLineLoad(emptyList(), complete = true)
-    return DayLines(recorded, live)
+    return DayLines(recorded, live, liveFixes)
 }
 
 @Composable

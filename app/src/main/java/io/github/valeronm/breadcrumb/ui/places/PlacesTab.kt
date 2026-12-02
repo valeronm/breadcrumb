@@ -313,6 +313,7 @@ private fun PlacesMapPage(
                     camera = mapCamera,
                     modifier = Modifier.fillMaxSize(),
                     goTo = myLocation.goTo,
+                    mark = myLocation.mark,
                     topStart = filters,
                     corner = { MyLocationControl(myLocation) },
                     outlines = outlines,

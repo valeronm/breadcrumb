@@ -185,6 +185,15 @@ internal fun markerSymbolLayer(id: String, source: String): SymbolLayer =
         PropertyFactory.iconAnchor(Property.ICON_ANCHOR_CENTER),
     )
 
+internal const val BEARING_KEY = "bearing"
+
+internal fun iconSymbolLayer(id: String, source: String): SymbolLayer =
+    markerSymbolLayer(id, source).withProperties(
+        // Rotate with the map so the image keeps pointing along the ground-track bearing.
+        PropertyFactory.iconRotate(Expression.get(BEARING_KEY)),
+        PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
+    )
+
 /**
  * How far a place's name sits below its anchor, in ems of [PropertyFactory.textSize] — at the 12
  * used here, ~14 dp. Measured against the *pin* rather than the text, and squeezed from both sides:

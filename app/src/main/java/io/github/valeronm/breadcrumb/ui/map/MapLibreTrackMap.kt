@@ -342,6 +342,10 @@ private fun noisyIcon(p: TrackPoint): String = when (IgnoreReason.fromCode(p.ign
     IgnoreReason.ACCURACY, IgnoreReason.EDGE_STAY, IgnoreReason.STATIONARY, null -> IMG_NOISY
 }
 
+/** GPS only reports a bearing while moving, so at a standstill the newest fixes carry none: the
+ *  last *known* one keeps the pointer from flickering into a dot at stops. */
+internal fun lastCourse(points: List<TrackPoint>): Float? = points.lastOrNull { it.bearing != null }?.bearing
+
 private fun markerCollection(
     points: List<TrackPoint>,
     noisyPoints: List<TrackPoint>,
@@ -351,9 +355,7 @@ private fun markerCollection(
     noisyPoints.forEach { features.add(markerFeature(it, noisyIcon(it))) }
     points.firstOrNull()?.let { features.add(markerFeature(it, IMG_START)) }
     points.lastOrNull()?.let { last ->
-        // GPS only reports a bearing while moving, so at a standstill the newest fixes carry none —
-        // fall back to the last *known* heading so the pointer doesn't flicker into a dot at stops.
-        val bearing = if (directionalEnd) points.lastOrNull { it.bearing != null }?.bearing else null
+        val bearing = if (directionalEnd) lastCourse(points) else null
         if (bearing != null) {
             features.add(markerFeature(last, IMG_POINTER, bearing))
         } else {
@@ -428,8 +430,6 @@ private fun SelectionMarker(
     }
 }
 
-private const val BEARING_KEY = "bearing"
-
 private fun markerFeature(p: TrackPoint, icon: String, bearing: Float = 0f): Feature =
     Feature.fromGeometry(
         Point.fromLngLat(p.longitude, p.latitude),
@@ -437,11 +437,4 @@ private fun markerFeature(p: TrackPoint, icon: String, bearing: Float = 0f): Fea
             addProperty(ICON_KEY, icon)
             addProperty(BEARING_KEY, bearing)
         },
-    )
-
-private fun iconSymbolLayer(id: String, source: String): SymbolLayer =
-    markerSymbolLayer(id, source).withProperties(
-        // Rotate with the map so the droplet keeps pointing along the ground-track bearing.
-        PropertyFactory.iconRotate(Expression.get(BEARING_KEY)),
-        PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
     )

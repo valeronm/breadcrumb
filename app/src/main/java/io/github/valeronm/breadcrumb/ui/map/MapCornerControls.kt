@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.LocationSearching
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.ZoomOutMap
@@ -24,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -40,8 +42,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import io.github.valeronm.breadcrumb.R
+import io.github.valeronm.breadcrumb.data.db.TrackPoint
 import io.github.valeronm.breadcrumb.domain.Coordinate
 import io.github.valeronm.breadcrumb.location.DeviceLocation
 import io.github.valeronm.breadcrumb.ui.MapStackLegend
@@ -130,19 +136,34 @@ internal fun MyLocationControl(location: MyLocationState) {
             onDismiss = location::dismissSettings,
         )
     }
-    CornerFab(location::goThere) {
+    CornerFab(
+        location::goThere,
+        Modifier.semantics { toggleableState = ToggleableState(location.mark != null) },
+        active = location.following,
+    ) {
         val name = stringResource(R.string.places_my_location)
-        if (location.locating) {
-            SmallSpinner(label = name)
-        } else {
-            Icon(Icons.Filled.MyLocation, contentDescription = name)
+        when {
+            location.locating -> SmallSpinner(label = name)
+            location.mark == null -> Icon(Icons.Filled.LocationSearching, contentDescription = name)
+            else -> Icon(Icons.Filled.MyLocation, contentDescription = name)
         }
     }
 }
 
 @Composable
-private fun CornerFab(onClick: () -> Unit, content: @Composable () -> Unit) {
-    SmallFloatingActionButton(onClick = onClick, containerColor = MaterialTheme.colorScheme.surface, content = content)
+private fun CornerFab(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    active: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    SmallFloatingActionButton(
+        onClick = onClick,
+        modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentColor = if (active) MaterialTheme.colorScheme.primary else contentColorFor(MaterialTheme.colorScheme.surface),
+        content = content,
+    )
 }
 
 /** Material's small FAB container, which its library keeps internal. */
@@ -179,8 +200,9 @@ internal fun ColumnScope.AimHint() {
 }
 
 /**
- * The phone's position on a map, known only once the reader asks to go there ([goTo]), since a
- * position cached by any provider can be hours old. Asking is also what requests location when it
+ * The phone's position on a map, known only once the reader asks to see it ([mark]), since a
+ * position cached by any provider can be hours old. While a recording is open its fixes are that
+ * position, and the map can follow them. Asking is also what requests location when it
  * is not granted: wanting to see where you are is the intention the permission follows from.
  */
 internal class MyLocationState(
@@ -193,6 +215,21 @@ internal class MyLocationState(
 ) {
     var goTo by mutableStateOf<MapCenterRequest?>(null)
         private set
+
+    private var mode by mutableStateOf<Mode>(Mode.Hidden)
+
+    private var live by mutableStateOf<LocationMark?>(null)
+
+    /** The position drawn on the map, or null while it is hidden. */
+    val mark: LocationMark?
+        get() = when (val shown = mode) {
+            Mode.Hidden -> null
+            is Mode.Fixed -> LocationMark(shown.at, heading = null)
+            Mode.Following, Mode.Watching -> live
+        }
+
+    val following: Boolean get() = mode == Mode.Following
+
     var locating by mutableStateOf(false)
         private set
 
@@ -203,9 +240,14 @@ internal class MyLocationState(
      *  launcher is registered. */
     var ask: () -> Unit = {}
 
+    /** Shows the position, follows a recording, or hides the position, by what is shown now. */
     fun goThere() {
+        val fix = live
         when {
             locating -> Unit
+            mode == Mode.Following -> mode = Mode.Hidden
+            fix != null -> follow(fix)
+            mode != Mode.Hidden -> mode = Mode.Hidden
             granted() -> locate()
             blocked() -> showingSettingsDialog = true
             else -> ask()
@@ -217,8 +259,34 @@ internal class MyLocationState(
         if (granted()) locate()
     }
 
+    /** The open recording's newest fix, or null once none is open. */
+    fun onLiveFix(fix: LocationMark?) {
+        val last = live
+        live = fix
+        when (mode) {
+            Mode.Hidden -> Unit
+
+            is Mode.Fixed -> if (fix != null) mode = Mode.Watching
+
+            Mode.Following, Mode.Watching -> when {
+                fix == null -> mode = last?.let { Mode.Fixed(it.at) } ?: Mode.Hidden
+                mode == Mode.Following -> goTo = MapCenterRequest(fix.at)
+            }
+        }
+    }
+
+    /** A pan or a pinch: the reader wants to look somewhere else. */
+    fun onUserMove() {
+        if (mode == Mode.Following) mode = Mode.Watching
+    }
+
     fun dismissSettings() {
         showingSettingsDialog = false
+    }
+
+    private fun follow(fix: LocationMark) {
+        mode = Mode.Following
+        goTo = MapCenterRequest(fix.at)
     }
 
     private fun locate() {
@@ -229,10 +297,33 @@ internal class MyLocationState(
             if (here == null) {
                 onUnavailable()
             } else {
+                mode = Mode.Fixed(here)
                 goTo = MapCenterRequest(here)
             }
         }
     }
+
+    /** What the button has made of the position; the recording's own fixes say where it is. */
+    private sealed interface Mode {
+        data object Hidden : Mode
+
+        /** A one-shot position, or where a recording ended. */
+        data class Fixed(val at: Coordinate) : Mode
+
+        data object Following : Mode
+
+        /** A recording shown without the camera on it. */
+        data object Watching : Mode
+    }
+}
+
+/** The phone's position as drawn, turned to [heading] where a course is known. */
+internal class LocationMark(val at: Coordinate, val heading: Float?)
+
+/** Where a recording is now, pointing along the course it last reported. */
+internal fun liveFixOf(fixes: List<TrackPoint>): LocationMark? {
+    val last = fixes.lastOrNull() ?: return null
+    return LocationMark(Coordinate(last.latitude, last.longitude), lastCourse(fixes))
 }
 
 @Composable

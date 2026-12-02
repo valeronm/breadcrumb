@@ -20,8 +20,12 @@ internal fun MapLibreDayMap(
     camera: CameraCarry,
     coveredPx: Int,
     obscured: () -> MapInsets,
-    /** The phone's position, where the camera goes and the dot is drawn — see [MapCenterRequest]. */
+    /** Where the camera goes for the phone's position — see [MapCenterRequest]. */
     goTo: MapCenterRequest?,
+    /** The phone's position as drawn, or null while it is hidden. */
+    mark: LocationMark?,
+    /** The reader moving the camera by hand. */
+    onUserMove: () -> Unit,
     onOpenPlace: (String) -> Unit,
     modifier: Modifier = Modifier,
     corner: @Composable () -> Unit = {},
@@ -43,15 +47,15 @@ internal fun MapLibreDayMap(
         openAt = goTo?.let { request -> { map -> moveCameraTo(map, request.at) } },
         centerRequest = goTo,
         onCenterRequest = ::moveCameraTo,
+        onUserMove = onUserMove,
         onClick = { map, at -> overviewPlaceKeyNear(map, at)?.also(onOpenPlace) != null },
         onStyleLoaded = { ctx, style, dark ->
             addJourneyLayers(ctx, style, dark)
-            addUserLocationLayer(style)
+            addUserLocationLayer(ctx, style)
         },
         styled = {
             JourneyFeeds(lines, liveLines, places)
-            // A request that turns null leaves the dot where the last one put it.
-            goTo?.let { UserLocationFeed(it.at) }
+            UserLocationFeed(mark)
         },
     )
 }

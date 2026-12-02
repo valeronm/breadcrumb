@@ -92,6 +92,8 @@ internal fun MapLibrePlacesMap(
     /** Re-fits the camera when this differs from the value last applied. */
     frameKey: Any? = null,
     goTo: MapCenterRequest? = null,
+    /** The phone's position as drawn, or null while it is hidden. */
+    mark: LocationMark? = null,
     /** Caps the fit zoom and sets single-place open zoom; null leaves the fit uncapped. */
     maxZoom: Double? = null,
     crosshair: Boolean = false,
@@ -119,14 +121,13 @@ internal fun MapLibrePlacesMap(
         onStyleLoaded = { ctx, style, dark ->
             addOverviewCircles(style, dark, OVERVIEW_CIRCLE_ZOOM)
             addOverviewLayers(ctx, style, dark)
-            addUserLocationLayer(style)
+            addUserLocationLayer(ctx, style)
         },
         styled = {
             OverviewCirclesFeed(places)
             OverviewPlacesFeed(places)
             LaunchedEffect(visibleOutlines) { setOutlineLayers(style, dark, visibleOutlines, OVERVIEW_CIRCLE_FILL) }
-            // A request that turns null leaves the dot where the last one put it.
-            goTo?.let { UserLocationFeed(it.at) }
+            UserLocationFeed(mark)
         },
     )
 }

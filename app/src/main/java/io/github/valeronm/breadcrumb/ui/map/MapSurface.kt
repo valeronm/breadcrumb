@@ -138,6 +138,8 @@ internal fun MapLibreStyledMap(
     onLongClick: ((Coordinate) -> Unit)? = null,
     /** Where the camera came to rest, each time it stops. The handler is read at each stop. */
     onCameraIdle: (Coordinate) -> Unit = {},
+    /** The reader starting to move the camera by hand. The handler is read at each gesture. */
+    onUserMove: () -> Unit = {},
     /** The screen's own button in the bottom-right corner, under the reset button. */
     corner: @Composable () -> Unit = {},
     /** Drawn over the map's own pixels and under its controls, in the map view's coordinates. */
@@ -153,6 +155,7 @@ internal fun MapLibreStyledMap(
         val click by rememberUpdatedState(onClick)
         val longClick by rememberUpdatedState(onLongClick)
         val cameraIdle by rememberUpdatedState(onCameraIdle)
+        val userMove by rememberUpdatedState(onUserMove)
         val host = remember { MapHost(camera?.carriedStand ?: CameraStand.FRAMED) }
         val mapView = rememberMapLibreMapView(dark) {
             currentCamera?.detach(host.coverage.stand.value)
@@ -223,6 +226,7 @@ internal fun MapLibreStyledMap(
                             map.addOnCameraMoveStartedListener { reason ->
                                 if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
                                     host.coverage.stand.value = CameraStand.MOVED
+                                    userMove()
                                 }
                             }
                             readyMap.value = map
