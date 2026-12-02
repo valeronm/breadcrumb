@@ -73,14 +73,10 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.valeronm.breadcrumb.BuildConfig
 import io.github.valeronm.breadcrumb.R
-import io.github.valeronm.breadcrumb.data.AndroidDistance
 import io.github.valeronm.breadcrumb.data.db.Place
 import io.github.valeronm.breadcrumb.data.db.TrackSummary
-import io.github.valeronm.breadcrumb.domain.atlas.ListedCity
 import io.github.valeronm.breadcrumb.domain.places.PlaceClusterer
-import io.github.valeronm.breadcrumb.domain.places.PlaceOverlap
 import io.github.valeronm.breadcrumb.domain.places.PlaceResolver
-import io.github.valeronm.breadcrumb.domain.timeline.StayDeriver
 import io.github.valeronm.breadcrumb.domain.travel.TravelNaming
 import io.github.valeronm.breadcrumb.ui.format.LocalDurationSymbols
 import io.github.valeronm.breadcrumb.ui.format.LocalMeasures
@@ -93,20 +89,14 @@ import io.github.valeronm.breadcrumb.ui.format.rememberReaderClock
 import io.github.valeronm.breadcrumb.ui.format.storedUnitChoice
 import io.github.valeronm.breadcrumb.ui.insights.CityScreen
 import io.github.valeronm.breadcrumb.ui.insights.InsightsTab
-import io.github.valeronm.breadcrumb.ui.insights.JourneyDetailScreen
 import io.github.valeronm.breadcrumb.ui.map.CameraCarry
 import io.github.valeronm.breadcrumb.ui.map.LocalMapShade
 import io.github.valeronm.breadcrumb.ui.map.LocalSmoothTracks
 import io.github.valeronm.breadcrumb.ui.map.MapShade
-import io.github.valeronm.breadcrumb.ui.map.PlaceMarker
-import io.github.valeronm.breadcrumb.ui.map.rememberNeighborhood
 import io.github.valeronm.breadcrumb.ui.map.toLatLng
 import io.github.valeronm.breadcrumb.ui.maptab.MapTab
 import io.github.valeronm.breadcrumb.ui.maptab.MapTabState
-import io.github.valeronm.breadcrumb.ui.places.MergePlacesScreen
 import io.github.valeronm.breadcrumb.ui.places.NewPlaceScreen
-import io.github.valeronm.breadcrumb.ui.places.PlaceDetailScreen
-import io.github.valeronm.breadcrumb.ui.places.PlaceEditScreen
 import io.github.valeronm.breadcrumb.ui.places.PlacesTab
 import io.github.valeronm.breadcrumb.ui.record.BackgroundLocationDisclosure
 import io.github.valeronm.breadcrumb.ui.record.BlockedStepDialog
@@ -115,18 +105,10 @@ import io.github.valeronm.breadcrumb.ui.record.RecordTab
 import io.github.valeronm.breadcrumb.ui.record.SetupPrompt
 import io.github.valeronm.breadcrumb.ui.record.bodyRes
 import io.github.valeronm.breadcrumb.ui.record.rememberRecorderSetup
-import io.github.valeronm.breadcrumb.ui.settings.AboutSettingsScreen
-import io.github.valeronm.breadcrumb.ui.settings.DataSettingsScreen
-import io.github.valeronm.breadcrumb.ui.settings.DisplaySettingsScreen
-import io.github.valeronm.breadcrumb.ui.settings.LogsScreen
-import io.github.valeronm.breadcrumb.ui.settings.NotificationsSettingsScreen
 import io.github.valeronm.breadcrumb.ui.settings.Privacy
 import io.github.valeronm.breadcrumb.ui.settings.PrivacyGate
-import io.github.valeronm.breadcrumb.ui.settings.PrivacySettingsScreen
-import io.github.valeronm.breadcrumb.ui.settings.RecordingSettingsScreen
 import io.github.valeronm.breadcrumb.ui.settings.SettingsPage
 import io.github.valeronm.breadcrumb.ui.settings.SettingsScreen
-import io.github.valeronm.breadcrumb.ui.settings.TripsSettingsScreen
 import io.github.valeronm.breadcrumb.ui.settings.watchKeyguard
 import io.github.valeronm.breadcrumb.ui.theme.AppTheme
 import io.github.valeronm.breadcrumb.ui.timeline.GapDetailScreen
@@ -136,14 +118,11 @@ import io.github.valeronm.breadcrumb.ui.timeline.TimelineJump
 import io.github.valeronm.breadcrumb.ui.timeline.TimelineTab
 import io.github.valeronm.breadcrumb.ui.timeline.TimelineViewedDay
 import io.github.valeronm.breadcrumb.ui.tracks.AddTripScreen
-import io.github.valeronm.breadcrumb.ui.tracks.DiscardedTracksScreen
-import io.github.valeronm.breadcrumb.ui.tracks.TrackDetailScreen
 import io.github.valeronm.breadcrumb.ui.tracks.TrackReplayer
 import io.github.valeronm.breadcrumb.ui.tracks.TripDraft
 import io.github.valeronm.breadcrumb.util.BuildIdentity
 import io.github.valeronm.breadcrumb.util.UnitChoice
 import org.maplibre.android.camera.CameraPosition
-import java.time.LocalDate
 import io.github.valeronm.breadcrumb.data.Settings as AppSettings
 
 private fun Window.setFlag(flag: Int, on: Boolean) {
@@ -245,55 +224,6 @@ class MainActivity : FragmentActivity() {
         if (uris.isNotEmpty()) pendingGpxImport.value = uris
     }
 }
-
-/** A page the back stack can hold; each carries what identifies it and what it opens with. */
-private sealed interface Destination {
-    /** [wholeTrip] opens on the trip [id] is part of. */
-    data class TripPage(val id: Long, val wholeTrip: Boolean = false) : Destination
-    data object SettingsHub : Destination
-    data class SettingsSection(val page: SettingsPage) : Destination
-    data class DeletedTrackPage(val trackId: Long) : Destination
-    data object MissingRecordingsPage : Destination
-    data class GapPage(val afterTrackId: Long, val atDeparture: Boolean = true) : Destination
-    data class StayPage(val afterTrackId: Long) : Destination
-
-    /** Keyed by the journey's first night's sample instant, the only identity a derived journey has. */
-    data class JourneyPage(val firstNightAt: Long) : Destination
-    data class CityPage(val city: ListedCity) : Destination
-
-    /** [seed] is the summary the page shows until [key] resolves. */
-    data class PlacePage(override val key: String, val seed: PlaceResolver.PlaceSummary? = null) : PlaceShown
-
-    /**
-     * The capture-area editor. [placeEntry] is the place page it edits, which a create re-keys; null
-     * where a spot is named with no place page beneath.
-     */
-    data class PlaceEditor(
-        override val key: String,
-        val seed: PlaceResolver.PlaceSummary,
-        val placeEntry: Long?,
-        val stayClaim: StayClaim? = null,
-    ) : PlaceShown
-    data class PlaceMerge(override val key: String, val seed: PlaceResolver.PlaceSummary, val placeEntry: Long) : PlaceShown
-
-    /** [start] is null for a pick opened with no map showing. */
-    data class NewPlaceMap(val start: CameraPosition?, val stayClaim: StayClaim? = null) : Destination
-    data class TripForm(val draft: TripDraft) : Destination
-}
-
-/** A page showing one place by its [key]. */
-private sealed interface PlaceShown : Destination {
-    val key: String
-}
-
-private fun PlaceShown.withKey(key: String): PlaceShown = when (this) {
-    is Destination.PlacePage -> copy(key = key)
-    is Destination.PlaceEditor -> copy(key = key)
-    is Destination.PlaceMerge -> copy(key = key)
-}
-
-/** The pages showing a place, moved to [key]; any other page is left as it is. */
-private fun Destination.rekeyed(key: String): Destination = (this as? PlaceShown)?.withKey(key) ?: this
 
 /** [value] as last seen [uncovered]: a map under a page keeps what it draws rather than rebuilding unseen. */
 @Composable
@@ -815,331 +745,6 @@ private fun MainScreen(
                 onDismiss = setup::dismissPrompt,
             )
         }
-    }
-}
-
-@Composable
-private fun DeletedTrackDetailPage(
-    trackId: Long,
-    viewModel: TrackListViewModel,
-    onBack: () -> Unit,
-) {
-    // Collected here, so the aggregate query stays live no longer than this rarely-open page.
-    val discardedTracks by viewModel.discardedTracks.collectAsStateWithLifecycle()
-    val tracks = remember(discardedTracks, trackId) {
-        listOfNotNull(discardedTracks.firstOrNull { it.track.id == trackId }?.track)
-    }
-    TrackDetailScreen(
-        tracks = tracks,
-        openedId = trackId,
-        openWhole = false,
-        viewModel = viewModel,
-        onBack = onBack,
-        // No splitting or editing here: these tracks are on their way out of the timeline, not
-        // being organized on it. A deleted trip is restored first and edited after.
-        onSplit = null,
-        onDelete = null,
-        onEditTrip = null,
-        onShowOnTimeline = null,
-    )
-}
-
-@Composable
-private fun TripDetailPage(
-    page: Destination.TripPage,
-    viewModel: TrackListViewModel,
-    undo: UndoSnackbar,
-    closes: () -> Boolean,
-    onEditTrip: (TripDraft) -> Unit,
-    onShowOnTimeline: (TimelineJump) -> Unit,
-) {
-    // Resolved here rather than in the callback below, which is not a composable scope.
-    val splitUndoMessage = stringResource(R.string.undo_track_split)
-    val trimUndoMessage = stringResource(R.string.undo_track_trimmed)
-    val deletedUndoMessage = stringResource(R.string.timeline_undo_deleted)
-
-    // Off the summaries, not the resolved timeline: the row is all a page needs, and the
-    // timeline also re-emits for derivation changes no track row moved.
-    val tracks by viewModel.tracks.collectAsStateWithLifecycle()
-    TrackDetailScreen(
-        tracks = tracks,
-        openedId = page.id,
-        openWhole = page.wholeTrip,
-        viewModel = viewModel,
-        onBack = { closes() },
-        onSplit = { trackId, atTs ->
-            if (closes()) {
-                viewModel.splitTrack(trackId, atTs) { split ->
-                    undo.show(if (split.trimmed) trimUndoMessage else splitUndoMessage) {
-                        viewModel.unsplitTracks(trackId, split)
-                    }
-                }
-            }
-        },
-        onDelete = { trackIds -> if (closes()) undo.deleteTracks(viewModel, trackIds, deletedUndoMessage) },
-        // The form stacks on this screen, which stays open underneath.
-        onEditTrip = onEditTrip,
-        onShowOnTimeline = { trip -> onShowOnTimeline(TimelineJump.TripRow(trip)) },
-    )
-}
-
-/** True once [subject] has been [present] and no longer is; a new [subject] has to be seen again. */
-@Composable
-internal fun rememberVanished(subject: Any?, present: Boolean): Boolean {
-    val seen = remember(subject) { mutableStateOf(false) }
-    SideEffect(subject, present) { if (present) seen.value = true }
-    return seen.value && !present
-}
-
-/**
- * The live summary [key] resolves to ([rememberPlaceSummary]), holding the last one it resolved to
- * from [seed] on, and reporting through [onRekey] a summary found under another key.
- */
-@Composable
-private fun rememberFollowedPlace(
-    summaries: List<PlaceResolver.PlaceSummary>?,
-    pending: TrackListViewModel.PendingPlace?,
-    key: String,
-    seed: PlaceResolver.PlaceSummary?,
-    onRekey: (String) -> Unit,
-): PlaceResolver.PlaceSummary? {
-    var snapshot by remember { mutableStateOf(seed) }
-    val summary = rememberPlaceSummary(summaries, key, snapshot, pending)
-    SideEffect(summary) {
-        // Only a summary the fresh list held may re-key: `reacquire` hands back this very snapshot
-        // when neither the key nor the pin matched anything yet, and following that key would
-        // rewrite it back to the cluster a place was just created from.
-        if (summary != null && summary !== snapshot) {
-            snapshot = summary
-            if (summary.key != key) onRekey(summary.key)
-        }
-    }
-    return summary
-}
-
-/**
- * A place's detail, re-found by the page's key on each derivation.
- *
- * A write the editor has just committed is already carried by the summary this resolves to, dressed
- * in `TrackListViewModel.places` for every reader of it.
- */
-@Composable
-private fun PlaceDetailPage(
-    page: Destination.PlacePage,
-    viewModel: TrackListViewModel,
-    onRekey: (String) -> Unit,
-    onBack: () -> Unit,
-    onOpenVisit: (StayDeriver.Stay) -> Unit,
-    onOpenGap: (PlaceResolver.PlaceGap) -> Unit,
-    onOpenPlace: (String) -> Unit,
-    onAdjustArea: (PlaceResolver.PlaceSummary) -> Unit,
-    onRemove: (Place) -> Unit,
-    onOpenMerge: (PlaceResolver.PlaceSummary) -> Unit,
-) {
-    // Collected here, so the summaries behind `places` are computed only while this page is open:
-    // the derivation itself stays hot for the timeline, but this reading of it is idle unless a
-    // screen wants it.
-    val placeSummaries by viewModel.places.collectAsStateWithLifecycle()
-    val pending by viewModel.pendingPlaceRow.collectAsStateWithLifecycle()
-    val summary = rememberFollowedPlace(placeSummaries, pending, page.key, page.seed, onRekey)
-    // `storedPlaces` starts empty, and a created row reaches it after the page already shows it.
-    val storedPlaces by viewModel.storedPlaces.collectAsStateWithLifecycle()
-    val placeId = summary?.place?.id
-    val stored = remember(storedPlaces, placeId) { storedPlaces.any { it.id == placeId } }
-    val removed = rememberVanished(placeId, stored)
-    if (removed) LaunchedEffect(Unit) { onBack() }
-    summary?.let { detail ->
-        val canMerge = remember(detail.place, placeSummaries) {
-            val row = detail.place ?: return@remember false
-            PlaceOverlap.candidatesFor(row, placeSummaries.orEmpty().mapNotNull { it.place }, AndroidDistance)
-                .isNotEmpty()
-        }
-        PlaceDetailScreen(
-            summary = detail,
-            viewModel = viewModel,
-            onBack = onBack,
-            onOpenVisit = onOpenVisit,
-            onOpenGap = onOpenGap,
-            onOpenPlace = onOpenPlace,
-            onAdjustArea = { onAdjustArea(detail) },
-            onRemove = onRemove,
-            canMerge = canMerge,
-            onOpenMerge = { onOpenMerge(detail) },
-        )
-    }
-}
-
-@Composable
-private fun JourneyDetailPage(
-    firstNightAt: Long,
-    viewModel: TrackListViewModel,
-    onBack: () -> Unit,
-    onOpenDay: (LocalDate) -> Unit,
-    onOpenPlace: (String) -> Unit,
-) {
-    // Collected here, so the journeys are derived only while this page is open.
-    val travels by viewModel.travels.collectAsStateWithLifecycle()
-    // The last summary the key resolved to keeps the screen alive while the derivation
-    // re-runs, and through a re-derivation that moved the journey's first night out from
-    // under its key. Local to the page: its lifetime is the entry's, so nothing above
-    // needs to hold or clear it.
-    var snapshot by remember { mutableStateOf<TravelNaming.Summary?>(null) }
-    val resolved = travels?.firstOrNull { it.travel.firstNightAt == firstNightAt }
-    if (resolved != null) SideEffect(resolved) { snapshot = resolved }
-    (resolved ?: snapshot)?.let { detail ->
-        JourneyDetailScreen(
-            summary = detail,
-            viewModel = viewModel,
-            onBack = onBack,
-            onOpenDay = onOpenDay,
-            onOpenPlace = onOpenPlace,
-        )
-    }
-}
-
-@Composable
-private fun PlaceEditPage(
-    page: Destination.PlaceEditor,
-    viewModel: TrackListViewModel,
-    snackbarHostState: SnackbarHostState,
-    onRekey: (String) -> Unit,
-    onClose: () -> Unit,
-    onSaved: () -> ((createdId: Long) -> Unit)?,
-    onRemove: (Place) -> Unit,
-) {
-    val placeSummaries by viewModel.places.collectAsStateWithLifecycle()
-    val pending by viewModel.pendingPlaceRow.collectAsStateWithLifecycle()
-    // A named place's key is `place:<id>` and nothing can move it, but a cluster being named here is
-    // keyed by its rounded centroid, which a re-derivation is free to move.
-    val summary = rememberFollowedPlace(placeSummaries, pending, page.key, page.seed, onRekey)
-    summary?.let { detail ->
-        val neighborhood = rememberNeighborhood(page.key, detail, placeSummaries)
-        // Their endpoints as gray dots, named neighbors as labeled pins — the only part of a
-        // neighborhood that is about drawing rather than about what a radius would take.
-        val neighbors = remember(neighborhood) {
-            buildList(neighborhood.candidates.size) {
-                for (other in neighborhood.nearby) {
-                    for (endpoint in other.endpoints) add(PlaceMarker(endpoint))
-                    other.place?.let { add(PlaceMarker(other.anchor, it)) }
-                }
-            }
-        }
-        PlaceEditScreen(
-            summary = detail,
-            neighbors = neighbors,
-            candidates = neighborhood.candidates,
-            rivals = neighborhood.rivals,
-            viewModel = viewModel,
-            snackbarHostState = snackbarHostState,
-            onClose = onClose,
-            onSaved = onSaved,
-            stayClaim = page.stayClaim,
-            onRemove = onRemove,
-        )
-    }
-}
-
-@Composable
-private fun PlaceMergePage(
-    page: Destination.PlaceMerge,
-    leaving: Boolean,
-    viewModel: TrackListViewModel,
-    onRekey: (String) -> Unit,
-    onBack: () -> Unit,
-    onMerge: (Place, List<Place>) -> Unit,
-) {
-    val liveSummaries by viewModel.places.collectAsStateWithLifecycle()
-    val livePending by viewModel.pendingPlaceRow.collectAsStateWithLifecycle()
-    // A merge removes the absorbed rows, the opened one among them, while this page is still
-    // animating out.
-    val held = remember { HeldMergeSources() }
-    if (!leaving || held.summaries == null) {
-        held.summaries = liveSummaries
-        held.pending = livePending
-    }
-    val placeSummaries = held.summaries
-    val pending = held.pending
-    val opened = rememberFollowedPlace(placeSummaries, pending, page.key, page.seed, onRekey)?.place ?: return
-    val placed = remember(placeSummaries) {
-        placeSummaries.orEmpty().mapNotNull { s -> s.place?.let { it to s } }
-    }
-    val rows = remember(placed) { placed.map { it.first } }
-    // Fixed on open: choosing a keeper changes only the roles.
-    val memberIds = remember(page.key, placeSummaries != null) {
-        listOf(opened.id) + PlaceOverlap.candidatesFor(opened, rows, AndroidDistance).map { it.id }
-    }
-    val members = remember(placed, memberIds) {
-        val byId = placed.filter { it.first.id in memberIds }.associate { it.first.id to it.second }
-        memberIds.mapNotNull { byId[it] }
-    }
-    MergePlacesScreen(
-        opened = opened,
-        members = members,
-        onBack = onBack,
-        onMerge = onMerge,
-    )
-}
-
-private class HeldMergeSources {
-    var summaries: List<PlaceResolver.PlaceSummary>? = null
-    var pending: TrackListViewModel.PendingPlace? = null
-}
-
-/**
- * The live summary a place-screen key points at. Zero-visit pass-through clusters are included
- * (summarize emits every cluster): gap sides open even without an earned stay, and their endpoints
- * show as neighbor context on adjacent places' maps. [snapshot] keeps the screen stable between
- * re-derivations and re-finds a just-named cluster by centroid (its key moves `cluster:` → `place:`).
- *
- * [summaries] is null until the derivation lands, which needs no case of its own: a key resolves
- * against nothing then, and null is already the answer for a key this list doesn't hold.
- *
- * [pending] dresses the answer too, since [snapshot] is in no list it dresses.
- */
-@Composable
-private fun rememberPlaceSummary(
-    summaries: List<PlaceResolver.PlaceSummary>?,
-    key: String?,
-    snapshot: PlaceResolver.PlaceSummary?,
-    pending: TrackListViewModel.PendingPlace?,
-): PlaceResolver.PlaceSummary? =
-    remember(summaries, key, snapshot, pending) {
-        PlaceResolver.reacquire(summaries.orEmpty(), key, snapshot)?.let { pending?.dress(it) ?: it }
-    }
-
-@Composable
-private fun SettingsSectionPage(
-    page: SettingsPage,
-    viewModel: TrackListViewModel,
-    unitChoice: UnitChoice,
-    onUnitChoice: (UnitChoice) -> Unit,
-    onMapShade: (MapShade) -> Unit,
-    onSmoothTracks: (Boolean) -> Unit,
-    onBack: () -> Unit,
-    onOpenTrack: (Long) -> Unit,
-) {
-    when (page) {
-        SettingsPage.Recording -> RecordingSettingsScreen(onBack)
-
-        SettingsPage.Notifications -> NotificationsSettingsScreen(onBack)
-
-        SettingsPage.Trips -> TripsSettingsScreen(onBack)
-
-        SettingsPage.Display -> DisplaySettingsScreen(onBack, unitChoice, onUnitChoice, onMapShade, onSmoothTracks)
-
-        SettingsPage.Privacy -> PrivacySettingsScreen(onBack)
-
-        SettingsPage.Data -> DataSettingsScreen(onBack, viewModel)
-
-        SettingsPage.RecentlyDeleted -> DiscardedTracksScreen(
-            viewModel = viewModel,
-            onBack = onBack,
-            onOpenTrack = onOpenTrack,
-        )
-
-        SettingsPage.Logs -> LogsScreen(onBack = onBack)
-
-        SettingsPage.About -> AboutSettingsScreen(viewModel::say, onBack)
     }
 }
 
