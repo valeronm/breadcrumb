@@ -19,6 +19,7 @@ import io.github.valeronm.breadcrumb.domain.tracks.ManualPath
 import io.github.valeronm.breadcrumb.domain.tracks.TrackOrigin
 import io.github.valeronm.breadcrumb.ui.INTERVAL_END_ARGB
 import io.github.valeronm.breadcrumb.ui.tracks.TouchingTrack
+import org.maplibre.android.camera.CameraUpdate
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
@@ -101,13 +102,9 @@ internal fun MapLibreTripMap(
     MapLibreStyledMap(
         modifier = modifier,
         obscured = obscured,
-        frame = { map ->
-            frameTripMap(map, trip, places, force = true)
-            // The initial frame runs before the camera-idle listener is attached.
-            map.cameraPosition.target?.let { onCenterSettled(it.toCoordinate()) }
-        },
+        frame = { map -> tripMapFrame(map, trip, places, force = true) },
         frameKey = frameKey,
-        keepInView = { map -> frameTripMap(map, trip, places, force = false) },
+        keepInView = { map -> tripMapFrame(map, trip, places, force = false)?.let(map::moveCamera) },
         keepInViewKey = origin to destination,
         centerRequest = center,
         // The zoom stays where the user put it: they asked to go somewhere, not to see it at a particular scale.
@@ -244,20 +241,23 @@ private fun lineCollection(line: List<Coordinate>?): FeatureCollection =
  * Skips reframing when [trip] is already well-centered unless [force]d, so a long-pressed pin
  * doesn't yank the camera under the user's finger.
  */
-private fun frameTripMap(
+private fun tripMapFrame(
     map: MapLibreMap,
     trip: List<Coordinate>,
     places: List<OverviewPlace>,
     force: Boolean,
-) {
+): CameraUpdate? {
     val positions = trip.map { it.toLatLng() }
-    if (positions.isEmpty()) {
-        if (force) frameAllPlaces(map, places)
-        return
+    return when {
+        positions.isEmpty() -> if (force) allPlacesFrame(map, places) else null
+
+        !force && showsWell(map, positions) -> null
+
+        else -> {
+            val framed = trip.singleOrNull()?.let { squareAround(it, LONE_END_REACH_M) } ?: positions
+            frameUpdate(map, framed + circleReaches(places), singlePointZoom = 9.0)
+        }
     }
-    if (!force && showsWell(map, positions)) return
-    val framed = trip.singleOrNull()?.let { squareAround(it, LONE_END_REACH_M) } ?: positions
-    frameTo(map, framed + circleReaches(places), singlePointZoom = 9.0)
 }
 
 private fun circleReaches(places: List<OverviewPlace>): List<LatLng> =
@@ -309,9 +309,9 @@ internal fun MapLibreStayMap(
     MapLibreStyledMap(
         modifier = modifier,
         obscured = obscured,
-        frame = { map -> frameStayMap(map, ends, framedPlaces, force = true) },
+        frame = { map -> stayMapFrame(map, ends, framedPlaces, force = true) },
         frameKey = frameKey,
-        keepInView = { map -> frameStayMap(map, ends, framedPlaces, force = false) },
+        keepInView = { map -> stayMapFrame(map, ends, framedPlaces, force = false)?.let(map::moveCamera) },
         keepInViewKey = arrival to departure,
         topStart = topStart,
         onStyleLoaded = { ctx, style, dark ->
@@ -345,12 +345,11 @@ internal fun MapLibreStayMap(
     )
 }
 
-private fun frameStayMap(map: MapLibreMap, ends: List<Coordinate>, places: List<OverviewPlace>, force: Boolean) {
+private fun stayMapFrame(map: MapLibreMap, ends: List<Coordinate>, places: List<OverviewPlace>, force: Boolean): CameraUpdate? {
     val positions = ends.map { it.toLatLng() }
-    if (positions.isEmpty()) {
-        if (force) frameAllPlaces(map, places)
-        return
+    return when {
+        positions.isEmpty() -> if (force) allPlacesFrame(map, places) else null
+        !force && showsWell(map, positions) -> null
+        else -> frameUpdate(map, ends.flatMap { squareAround(it, STAY_END_PAD_M) } + circleReaches(places), singlePointZoom = 9.0)
     }
-    if (!force && showsWell(map, positions)) return
-    frameTo(map, ends.flatMap { squareAround(it, STAY_END_PAD_M) } + circleReaches(places), singlePointZoom = 9.0)
 }

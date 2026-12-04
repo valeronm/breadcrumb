@@ -111,7 +111,7 @@ internal fun MapLibreTrackMap(
     val drawn = remember(points, activity, dashed, smoothed) { lazy { PathSmoother.lonLat(points, activity, dashed, smoothed) } }
     val frameWhole = { map: MapLibreMap ->
         val track = framePositions(points, noisyPoints, greatCircleLegs, endLinks)
-        frameTo(map, partPositions(subjectParts, activity) + track, singlePointZoom = 15.0)
+        frameUpdate(map, partPositions(subjectParts, activity) + track, singlePointZoom = 15.0)
     }
 
     MapLibreStyledMap(
@@ -128,7 +128,7 @@ internal fun MapLibreTrackMap(
         obscured = obscured,
         // The live preview frames itself as the recording grows, and has no frame to return to.
         frame = frameWhole.takeUnless { directionalEnd },
-        openAt = frameWhole.takeIf { directionalEnd },
+        openAt = if (directionalEnd) { map -> frameWhole(map)?.let(map::moveCamera) } else null,
         // A track still loading fits once its points arrive.
         frameKey = (if (wholeTrip) otherParts.isEmpty() else points.isEmpty()) to frameKey,
         frameCovers = remember(points, noisyPoints, endLinks, subjectParts) { listOf(points, noisyPoints, endLinks, subjectParts) },
@@ -182,7 +182,7 @@ private fun followLive(map: MapLibreMap, points: List<TrackPoint>) {
     // Headroom so the position lands inside showsWell's margin, not straight back on its edge (which would
     // re-frame again on the next fix while moving outward). 1.2 keeps each zoom step small; the fit padding
     // provides the rest of the slack.
-    frameTo(map, points.map { LatLng(it.latitude, it.longitude) }, singlePointZoom = 15.0, headroom = 1.2)
+    frameUpdate(map, points.map { LatLng(it.latitude, it.longitude) }, singlePointZoom = 15.0, headroom = 1.2)?.let(map::moveCamera)
 }
 
 /** A part's good fixes, and whether its writer implied their motion. */

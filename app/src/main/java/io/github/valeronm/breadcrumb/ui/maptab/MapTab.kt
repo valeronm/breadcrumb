@@ -24,7 +24,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.valeronm.breadcrumb.R
+import io.github.valeronm.breadcrumb.data.JourneyLine
 import io.github.valeronm.breadcrumb.data.db.TrackSummary
+import io.github.valeronm.breadcrumb.domain.Coordinate
 import io.github.valeronm.breadcrumb.domain.timeline.TimelineItem
 import io.github.valeronm.breadcrumb.domain.travel.TravelNaming
 import io.github.valeronm.breadcrumb.ui.EmptyState
@@ -35,7 +37,9 @@ import io.github.valeronm.breadcrumb.ui.UndoSnackbar
 import io.github.valeronm.breadcrumb.ui.map.CameraCarry
 import io.github.valeronm.breadcrumb.ui.map.MapLibreDayMap
 import io.github.valeronm.breadcrumb.ui.map.MyLocationControl
+import io.github.valeronm.breadcrumb.ui.map.OverviewPlace
 import io.github.valeronm.breadcrumb.ui.map.liveFixOf
+import io.github.valeronm.breadcrumb.ui.map.rememberDrawnDay
 import io.github.valeronm.breadcrumb.ui.map.rememberMyLocation
 import io.github.valeronm.breadcrumb.ui.map.rememberStayPlaces
 import io.github.valeronm.breadcrumb.ui.places.isListed
@@ -111,6 +115,7 @@ internal fun MapTab(
 
     var restingPx by remember { mutableIntStateOf(0) }
     val ready = summaries != null && load.complete && live.complete && restingPx > 0
+    val drawn = rememberDrawnDay(DayDrawing(load.lines, live.lines, places, frame), ready)
     // Held until the day is complete: a refit would otherwise take a frame still filling in.
     SideEffect(ready, day, restingPx, state.homeRequest) {
         if (ready) {
@@ -136,11 +141,12 @@ internal fun MapTab(
         onRestingHeight = { restingPx = it },
         map = { _, _, obscured ->
             MapLibreDayMap(
-                lines = load.lines,
-                liveLines = live.lines,
-                places = places,
-                frame = frame,
+                lines = drawn.value.lines,
+                liveLines = drawn.value.liveLines,
+                places = drawn.value.places,
+                frame = drawn.value.frame,
                 frameKey = state.framing,
+                frameComplete = drawn.complete,
                 camera = state.camera,
                 coveredPx = state.coveredPx,
                 obscured = obscured,
@@ -175,6 +181,13 @@ internal fun MapTab(
         }
     }
 }
+
+private data class DayDrawing(
+    val lines: List<JourneyLine>,
+    val liveLines: List<JourneyLine>,
+    val places: List<OverviewPlace>,
+    val frame: List<Coordinate>,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -18,6 +18,8 @@ import io.github.valeronm.breadcrumb.ui.DebugTools
 import io.github.valeronm.breadcrumb.ui.mark
 import io.github.valeronm.breadcrumb.ui.places.overviewPlacesOf
 import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdate
+import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
@@ -108,7 +110,7 @@ internal fun MapLibrePlacesMap(
         modifier = modifier,
         camera = camera,
         crosshair = crosshair,
-        frame = { map -> if (opened != null) map.cameraPosition = opened else frameAllPlaces(map, places, maxZoom) },
+        frame = { map -> if (opened != null) CameraUpdateFactory.newCameraPosition(opened) else allPlacesFrame(map, places, maxZoom) },
         frameKey = frameKey,
         // Places arriving after the fit change what it covers without moving the camera.
         frameCovers = pins.takeIf { opened == null },
@@ -132,11 +134,9 @@ internal fun MapLibrePlacesMap(
     )
 }
 
-internal fun frameAllPlaces(map: MapLibreMap, places: List<OverviewPlace>, maxZoom: Double? = null) {
-    frameTo(map, places.map { it.marker.location.toLatLng() }, singlePointZoom = maxZoom ?: 13.0)
-    val camera = map.cameraPosition
-    val target = camera.target
-    if (maxZoom != null && camera.zoom > maxZoom && target != null) map.cameraPosition = paddedCamera(map, target, maxZoom)
+internal fun allPlacesFrame(map: MapLibreMap, places: List<OverviewPlace>, maxZoom: Double? = null): CameraUpdate? {
+    val positions = places.map { it.marker.location.toLatLng() }
+    return if (maxZoom == null) frameUpdate(map, positions, singlePointZoom = 13.0) else cappedFrameUpdate(map, positions, maxZoom)
 }
 
 /** At zoom 12 a default capture radius is about 5 px across; below it rings collapse into smudges behind markers. */

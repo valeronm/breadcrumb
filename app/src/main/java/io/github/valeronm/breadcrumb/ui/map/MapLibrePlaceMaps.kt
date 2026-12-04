@@ -17,6 +17,7 @@ import io.github.valeronm.breadcrumb.domain.places.PlaceClusterer
 import io.github.valeronm.breadcrumb.domain.places.PlaceResolver
 import io.github.valeronm.breadcrumb.domain.places.placeCategory
 import io.github.valeronm.breadcrumb.ui.mark
+import org.maplibre.android.camera.CameraUpdate
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
@@ -107,7 +108,7 @@ internal fun MapLibrePlaceMap(
         modifier = modifier,
         camera = camera,
         crosshair = crosshair,
-        frame = { framePlace(it, center.location, radiusM) },
+        frame = { placeFrame(it, center.location, radiusM) },
         // A changed radius refits, the circle being the subject. A moved pin does not: the move was
         // aimed at a point the user was looking at, which a refit would slide out from under them.
         frameKey = radiusM,
@@ -266,7 +267,7 @@ internal fun MapLibreMergeMap(
 ) {
     MapLibreStyledMap(
         modifier = modifier,
-        frame = { frameMerge(it, places) },
+        frame = { mergeFrame(it, places) },
         onClick = { _, at ->
             val point = at.toCoordinate()
             val hit = places
@@ -347,7 +348,7 @@ private fun mergeMarkers(places: List<MergeMapPlace>): FeatureCollection {
     return FeatureCollection.fromFeatures(features)
 }
 
-private fun frameMerge(map: MapLibreMap, places: List<MergeMapPlace>) {
+private fun mergeFrame(map: MapLibreMap, places: List<MergeMapPlace>): CameraUpdate? {
     val extent = places.flatMap { p ->
         val r = p.place.radiusM
         listOf(
@@ -357,7 +358,7 @@ private fun frameMerge(map: MapLibreMap, places: List<MergeMapPlace>) {
             offsetMeters(p.place.pin, 0.0, -r),
         ).map { it.toLatLng() }
     }
-    frameTo(map, extent, singlePointZoom = 16.0)
+    return frameUpdate(map, extent, singlePointZoom = 16.0)
 }
 
 private const val MERGE_OPENED_SOURCE = "merge-opened-src"

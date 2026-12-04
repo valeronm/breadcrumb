@@ -60,6 +60,7 @@ import io.github.valeronm.breadcrumb.ui.touchHalo
 import io.github.valeronm.breadcrumb.util.DebugLog
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdate
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
@@ -111,9 +112,12 @@ internal fun MapLibreStyledMap(
     topStart: (@Composable ColumnScope.() -> Unit)? = null,
     /**
      * The fit the map opens on, unless a carried camera or [openAt] places it, and the one the reset
-     * button returns to once the camera has left it. Null where nothing is framed.
+     * button returns to once the camera has left it. The map jumps to it until the camera has shown a
+     * complete frame, and glides to it from then on. Null where nothing is framed.
      */
-    frame: ((MapLibreMap) -> Unit)? = null,
+    frame: ((MapLibreMap) -> CameraUpdate?)? = null,
+    /** Whether [frame] holds all it will: until it does, the map fits it only on opening. */
+    frameComplete: Boolean = true,
     /** [frame] runs again, once the layout the change sets off has run, whenever this differs from the
      *  value it last ran under. */
     frameKey: Any? = null,
@@ -166,7 +170,7 @@ internal fun MapLibreStyledMap(
         host.view = mapView
         // Read through the host at the tap, so a frame rebuilt with each composition never reaches the
         // overlay's inputs.
-        val onReset: () -> Unit = remember(host) { { host.map?.let(host::refit) } }
+        val onReset: () -> Unit = remember(host) { { host.map?.let(host::reset) } }
         val readyMap = remember { mutableStateOf<MapLibreMap?>(null) }
         val styledMap = remember { mutableStateOf<StyledMap?>(null) }
         LaunchedEffect(readyMap.value) {
@@ -182,6 +186,7 @@ internal fun MapLibreStyledMap(
         // *latest* composition's, not what the first composition captured.
         host.onStyleLoaded = onStyleLoaded
         host.frame = frame
+        host.frameComplete = frameComplete
         host.frameKey = frameKey
         host.frameCovers = frameCovers
         host.frameArea = frameArea
@@ -241,6 +246,8 @@ internal fun MapLibreStyledMap(
                             map.setStyle(Style.Builder().fromJson(styleFlavor(view.context, dark).json)) { style ->
                                 host.onStyleLoaded(view.context, style, dark)
                                 host.open(map, currentCamera?.takeCarried())
+                                // The opening jump comes before the idle listener is attached.
+                                map.cameraPosition.target?.let { cameraIdle(it.toCoordinate()) }
                                 styledMap.value = StyledMap(mapView, style, zoom, dark)
                             }
                         }
@@ -348,7 +355,8 @@ private class MapHost(carried: CameraStand) {
     val coverage = Coverage(carried)
     var inited = false
     var onStyleLoaded: (Context, Style, Boolean) -> Unit = { _, _, _ -> }
-    var frame: ((MapLibreMap) -> Unit)? = null
+    var frame: ((MapLibreMap) -> CameraUpdate?)? = null
+    var frameComplete = true
     var frameKey: Any? = null
     var frameCovers: Any? = null
     var frameArea: Any? = null
@@ -362,12 +370,15 @@ private class MapHost(carried: CameraStand) {
     private var fittedKey: Any? = null
     private var fittedCovers: Any? = null
     private var fittedArea: Any? = null
+    private var framedWhole = false
     private var keptKey: Any? = null
     private var answered: MapCenterRequest? = null
 
+    private var postedGlide = false
+
     // Posted rather than run in the update: a screen's sheet can grow in the layout the same change
     // sets off, and a fit taken before it would leave what it frames under the sheet.
-    val postedRefit = Runnable { map?.let(::refit) }
+    val postedRefit = Runnable { map?.let { refit(it, postedGlide) } }
     val keep = Runnable { map?.let { keepInView?.invoke(it) } }
 
     fun open(map: MapLibreMap, carried: CameraPosition?) {
@@ -378,29 +389,37 @@ private class MapHost(carried: CameraStand) {
             carried != null -> {
                 map.cameraPosition = carried
                 markFitted()
+                framedWhole = true
             }
 
             opening != null -> {
                 opening(map)
                 markFitted()
+                framedWhole = true
                 coverage.stand.value = CameraStand.MOVED
             }
 
-            else -> fit(map)
+            else -> fit(map, glide = false)
         }
     }
 
+    /** The reset button: a fit whatever has changed, moving as a refit of a new frame would. */
+    fun reset(map: MapLibreMap) {
+        refit(map, glide = frameFit(changed = true, frameComplete, framedWhole) == FrameFit.GLIDE)
+    }
+
     /** Unlike the opening fit, this one is reported through [onUserMove]. */
-    fun refit(map: MapLibreMap) {
-        fit(map)
+    private fun refit(map: MapLibreMap, glide: Boolean) {
+        fit(map, glide)
         onUserMove()
     }
 
     /** A frame is drawn north up, whatever turn the camera was given since. */
-    private fun fit(map: MapLibreMap) {
+    private fun fit(map: MapLibreMap, glide: Boolean) {
         if (map.cameraPosition.bearing != 0.0) map.cameraPosition = CameraPosition.Builder(map.cameraPosition).bearing(0.0).build()
-        frame?.invoke(map)
+        frame?.invoke(map)?.let { if (glide) map.animateCamera(it, REFIT_GLIDE_MS) else map.moveCamera(it) }
         markFitted()
+        framedWhole = framedWhole || frameComplete
         coverage.stand.value = CameraStand.FRAMED
     }
 
@@ -417,8 +436,10 @@ private class MapHost(carried: CameraStand) {
         }
         if (frame == null) return
         val areaChanged = frameArea != fittedArea && coverage.stand.value != CameraStand.MOVED
-        if (frameKey != fittedKey || areaChanged) {
+        val fit = frameFit(changed = frameKey != fittedKey || areaChanged, frameComplete, framedWhole)
+        if (fit != FrameFit.NONE) {
             markFitted()
+            postedGlide = fit == FrameFit.GLIDE
             view?.removeCallbacks(postedRefit)
             view?.post(postedRefit)
             return
@@ -528,36 +549,43 @@ private fun LatLngBounds.scaled(factor: Double): LatLngBounds {
 }
 
 /**
- * Fits the camera to the part of the map left uncovered by the [shown] insets: ≥2 [positions] → a bounds fit
+ * The camera move that fits the part of the map left uncovered by the [shown] insets: ≥2 [positions] → a bounds fit
  * [FRAME_MARGIN_PX] in from its edges, exactly 1 → [singlePointZoom].
  * [headroom] > 1 zooms out beyond the exact fit (half-spans scaled around the center), which is what
  * a caller re-framing a moving position needs: an exact fit lands it on the viewport edge, due to
  * re-frame again on the next fix.
  */
-internal fun frameTo(
+internal fun frameUpdate(
     map: MapLibreMap,
     positions: List<LatLng>,
     singlePointZoom: Double,
     headroom: Double = 1.0,
     shown: MapInsets = covered(map),
-) {
-    when {
-        // moveCamera (not easeCamera): the map should open already framed, with no zoom animation.
-        positions.size >= 2 -> {
-            val bounds = LatLngBounds.Builder().includes(positions).build()
-            fitBounds(map, if (headroom > 1.0) bounds.scaled(headroom) else bounds, FRAME_MARGIN_PX, shown)
-        }
-
-        positions.size == 1 -> map.cameraPosition = paddedCamera(map, positions[0], singlePointZoom, shown)
+): CameraUpdate? = when {
+    positions.size >= 2 -> {
+        val bounds = LatLngBounds.Builder().includes(positions).build()
+        boundsUpdate(if (headroom > 1.0) bounds.scaled(headroom) else bounds, FRAME_MARGIN_PX, shown)
     }
+
+    positions.size == 1 -> CameraUpdateFactory.newCameraPosition(paddedCamera(map, positions[0], singlePointZoom, shown))
+
+    else -> null
+}
+
+/** Long enough to follow the camera from one frame's ground to the next, short enough not to hold up the reading. */
+private const val REFIT_GLIDE_MS = 400
+
+/** [frameUpdate]'s fit, coming no closer than [maxZoom], which is also a lone position's zoom. */
+internal fun cappedFrameUpdate(map: MapLibreMap, positions: List<LatLng>, maxZoom: Double): CameraUpdate? {
+    val shown = covered(map)
+    val fit = frameUpdate(map, positions, singlePointZoom = maxZoom, shown = shown) ?: return null
+    val target = fit.getCameraPosition(map)?.takeIf { it.zoom > maxZoom }?.target ?: return fit
+    return CameraUpdateFactory.newCameraPosition(paddedCamera(map, target, maxZoom, shown))
 }
 
 /** Fits [bounds] [marginPx] in from the edges of the part of the map left uncovered by the [shown] insets. */
-internal fun fitBounds(map: MapLibreMap, bounds: LatLngBounds, marginPx: Int, shown: MapInsets = covered(map)) {
-    map.moveCamera(
-        CameraUpdateFactory.newLatLngBounds(bounds, marginPx, marginPx + shown.top, marginPx, marginPx + shown.bottom),
-    )
-}
+internal fun boundsUpdate(bounds: LatLngBounds, marginPx: Int, shown: MapInsets): CameraUpdate =
+    CameraUpdateFactory.newLatLngBounds(bounds, marginPx, marginPx + shown.top, marginPx, marginPx + shown.bottom)
 
 /** [at] at [zoom], in the middle of the part of the map left uncovered by the [shown] insets, turned to [bearing] or
  *  as the map is turned now. */

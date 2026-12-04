@@ -17,6 +17,7 @@ internal fun MapLibreDayMap(
     places: List<OverviewPlace>,
     frame: List<Coordinate>,
     frameKey: Any?,
+    frameComplete: Boolean,
     camera: CameraCarry,
     coveredPx: Int,
     obscured: () -> MapInsets,
@@ -35,10 +36,8 @@ internal fun MapLibreDayMap(
         camera = camera,
         obscured = obscured,
         corner = corner,
-        frame = { map ->
-            val hidden = covered(map, obscured().copy(bottom = coveredPx))
-            frameTo(map, frame.map { it.toLatLng() }, singlePointZoom = 13.0, shown = hidden)
-        },
+        frame = { map -> frameUpdate(map, frame.map { it.toLatLng() }, singlePointZoom = 13.0, shown = covered(map, obscured().copy(bottom = coveredPx))) },
+        frameComplete = frameComplete,
         frameKey = frameKey,
         frameArea = coveredPx,
         // The live line alone: the rest of the frame fills in as a day loads, which would offer a reset on

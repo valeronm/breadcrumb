@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.valeronm.breadcrumb.R
+import io.github.valeronm.breadcrumb.data.JourneyLine
 import io.github.valeronm.breadcrumb.data.db.TrackPoint
 import io.github.valeronm.breadcrumb.data.db.TrackSummary
 import io.github.valeronm.breadcrumb.domain.timeline.StayDeriver
@@ -91,6 +92,8 @@ import io.github.valeronm.breadcrumb.ui.icon
 import io.github.valeronm.breadcrumb.ui.map.JourneyLineLoad
 import io.github.valeronm.breadcrumb.ui.map.MapCard
 import io.github.valeronm.breadcrumb.ui.map.MapLibreJourneyMap
+import io.github.valeronm.breadcrumb.ui.map.OverviewPlace
+import io.github.valeronm.breadcrumb.ui.map.rememberDrawnDay
 import io.github.valeronm.breadcrumb.ui.map.rememberJourneyLines
 import io.github.valeronm.breadcrumb.ui.map.rememberRecordingLine
 import io.github.valeronm.breadcrumb.ui.map.rememberStayPlaces
@@ -580,7 +583,8 @@ internal fun rememberAwayDays(viewModel: TrackListViewModel): Map<LocalDate, Awa
  *
  * The lines are loaded per selected day rather than history-wide: a day is a handful of tracks,
  * and the polyline cache makes stepping back to a recent day a cache hit. The load restarts from
- * empty on a day switch so the frame taken for the new day never covers the old day's lines.
+ * empty on a day switch so the frame taken for the new day never covers the old day's lines, while
+ * the map keeps the last loaded day drawn until the new one is whole.
  */
 @Composable
 private fun TimelineMapPage(
@@ -605,6 +609,8 @@ private fun TimelineMapPage(
     val placeSummaries by viewModel.places.collectAsStateWithLifecycle()
     val mergeableAnchors by viewModel.mergeableAnchors.collectAsStateWithLifecycle()
     val mapPlaces = rememberStayPlaces(dayItems, placeSummaries, mergeableAnchors)
+    val empty = dayTracks.isEmpty() && mapPlaces.isEmpty() && recording == null
+    val drawn = rememberDrawnDay(MapDay(day, load.lines, live.lines, mapPlaces, empty), ready = load.complete && live.complete)
 
     Column(Modifier.fillMaxSize()) {
         DaySelector(day, onSelect = onSelectDay)
@@ -616,7 +622,8 @@ private fun TimelineMapPage(
             dayItems = dayItems,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
         )
-        if (dayTracks.isEmpty() && mapPlaces.isEmpty() && recording == null) {
+        // Read off the drawn day, so a day loading after an empty one opens its map whole rather than gliding in from nowhere.
+        if (drawn.value.empty) {
             // The day, not the history, is empty — a bare basemap would read as a broken map.
             EmptyState(
                 stringResource(R.string.timeline_map_empty_day),
@@ -625,12 +632,12 @@ private fun TimelineMapPage(
         } else {
             MapCard(Modifier.weight(1f).fillMaxWidth()) {
                 MapLibreJourneyMap(
-                    lines = load.lines,
-                    liveLines = live.lines,
-                    places = mapPlaces,
-                    frameKey = day,
-                    linesComplete = load.complete,
-                    liveComplete = live.complete,
+                    lines = drawn.value.lines,
+                    liveLines = drawn.value.liveLines,
+                    places = drawn.value.places,
+                    frameKey = drawn.value.day,
+                    linesComplete = drawn.complete,
+                    liveComplete = drawn.complete,
                     onOpenPlace = onOpenPlace,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -638,6 +645,14 @@ private fun TimelineMapPage(
         }
     }
 }
+
+private data class MapDay(
+    val day: LocalDate,
+    val lines: List<JourneyLine>,
+    val liveLines: List<JourneyLine>,
+    val places: List<OverviewPlace>,
+    val empty: Boolean,
+)
 
 /**
  * The map page's day: the arrows step it, the date itself opens a picker. The label is worded

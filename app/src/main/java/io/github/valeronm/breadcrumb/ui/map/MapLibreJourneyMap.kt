@@ -25,7 +25,6 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.withContext
 import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
 
 /**
@@ -36,11 +35,9 @@ import org.maplibre.android.maps.Style
  * No per-metric ramp here — one line per track, one color per activity, which is the web viewer's
  * overview convention.
  *
- * The camera frames what is shown once per [frameKey] — the day selection — plus once more when
- * [linesComplete] turns true: a first open styles the map while the per-track loads are still
- * streaming in, and the frame taken then covers only what had arrived. Between those moments lines
- * redraw the sources under a camera that stays put. [liveLines] hold that second frame back only until [liveComplete]
- * first turns true per [frameKey]: a recording that starts later grows a map already framed.
+ * The camera frames what is shown once per [frameKey], the day selection, once [linesComplete] and [liveComplete]
+ * are both true; a map styled before then opens on what had arrived. Lines arriving in between redraw the sources
+ * under a camera that stays put, and so does a recording that starts later.
  */
 @Composable
 internal fun MapLibreJourneyMap(
@@ -55,12 +52,11 @@ internal fun MapLibreJourneyMap(
     liveLines: List<JourneyLine> = emptyList(),
     liveComplete: Boolean = true,
 ) {
-    var liveFramed by remember(frameKey) { mutableStateOf(false) }
-    LaunchedEffect(frameKey, liveComplete) { if (liveComplete) liveFramed = true }
     MapLibreStyledMap(
         modifier = modifier,
-        frame = { frame(it, lines + liveLines, places) },
-        frameKey = frameKey to (linesComplete && liveFramed),
+        frame = { frameUpdate(it, framePositions(lines + liveLines, places), singlePointZoom = 13.0) },
+        frameComplete = linesComplete && liveComplete,
+        frameKey = frameKey,
         frameCovers = liveLines.map { it.corners },
         onClick = { map, at -> overviewPlaceKeyNear(map, at)?.also(onOpenPlace) != null },
         onStyleLoaded = { ctx, style, dark -> addJourneyLayers(ctx, style, dark) },
@@ -85,10 +81,6 @@ internal fun StyledMap.JourneyFeeds(lines: List<JourneyLine>, liveLines: List<Jo
     CasedLineBuild(JOURNEY_LIVE_LINES, liveLines) { liveLines.map { CasedLine(it, colorOf(it.activityType)) } }
     OverviewCirclesFeed(places)
     OverviewPlacesFeed(places)
-}
-
-private fun frame(map: MapLibreMap, lines: List<JourneyLine>, places: List<OverviewPlace>) {
-    frameTo(map, framePositions(lines, places), singlePointZoom = 13.0)
 }
 
 /**

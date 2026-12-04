@@ -9,6 +9,7 @@ import io.github.valeronm.breadcrumb.domain.places.PlaceClusterer
 import io.github.valeronm.breadcrumb.ui.icon
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.maplibre.android.camera.CameraUpdate
 import org.maplibre.android.constants.MapLibreConstants
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
@@ -384,9 +385,8 @@ internal fun offsetMeters(e: Coordinate, northM: Double, eastM: Double): Coordin
 )
 
 /** Fits the camera to the capture circle [radiusM] around [center] — the ring is the subject. */
-internal fun framePlace(map: MapLibreMap, center: Coordinate, radiusM: Double) {
-    fitBounds(map, LatLngBounds.Builder().includes(squareAround(center, radiusM)).build(), 64)
-}
+internal fun placeFrame(map: MapLibreMap, center: Coordinate, radiusM: Double): CameraUpdate =
+    boundsUpdate(LatLngBounds.Builder().includes(squareAround(center, radiusM)).build(), 64, covered(map))
 
 /** The north-east and south-west corners of the square [radiusM] out from [center] on each side. */
 internal fun squareAround(center: Coordinate, radiusM: Double): List<LatLng> =
