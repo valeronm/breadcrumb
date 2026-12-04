@@ -1,13 +1,21 @@
 package io.github.valeronm.breadcrumb.ui.maptab
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import io.github.valeronm.breadcrumb.R
@@ -96,6 +104,27 @@ class DaySpineTest {
         val earlier = compose.onNodeWithText("Earlier").getBoundsInRoot().top
         val later = compose.onNodeWithText("Later").getBoundsInRoot().top
         assertTrue("the earlier stay sits above the later one", earlier < later)
+    }
+
+    @Test
+    fun `a day scrolled to its end keeps it in view as its sheet shrinks`() {
+        var height by mutableStateOf(600.dp)
+        val stays = (0 until 30).map { stay(midnight + it * HOUR / 2, midnight + it * HOUR / 2 + HOUR / 4, "Stay $it") }
+        compose.setContent {
+            AppTestTheme {
+                Box(Modifier.height(height)) {
+                    DaySpine(stays.asReversed(), anchoredAtEnd = false, actions, endPadding = 16.dp, background = Color.Black)
+                }
+            }
+        }
+        compose.onNode(hasScrollAction()).performScrollToIndex(stays.lastIndex)
+        val end = compose.onNodeWithText("Stay 29").getBoundsInRoot().bottom - compose.onNode(hasScrollAction()).getBoundsInRoot().bottom
+
+        height = 300.dp
+        compose.waitForIdle()
+
+        val shrunk = compose.onNodeWithText("Stay 29").getBoundsInRoot().bottom - compose.onNode(hasScrollAction()).getBoundsInRoot().bottom
+        assertEquals(end, shrunk)
     }
 
     @Test

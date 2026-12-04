@@ -286,6 +286,27 @@ class MapSheetPageTest {
     }
 
     @Test
+    fun `rows end at the page's bottom while the sheet is held between its stops`() {
+        halfStopPage(
+            bottomInset = WindowInsets(bottom = 0),
+            raised = { manyRows() },
+        )
+        expand()
+        val half = peekTop()
+
+        compose.onNodeWithText("peek of ", substring = true).performTouchInput {
+            down(center)
+            repeat(10) { moveBy(Offset(0f, -10f), delayMillis = 100) }
+        }
+        compose.waitForIdle()
+
+        assertTrue("the peek moved from $half to ${peekTop()}", peekTop() < half - 50)
+        val bottom = compose.onNodeWithTag("rows").fetchSemanticsNode().boundsInRoot.bottom
+        assertEquals(pageHeight(), bottom, 1f)
+        compose.onNodeWithText("peek of ", substring = true).performTouchInput { up() }
+    }
+
+    @Test
     fun `rows at the half stop reach the bottom of the page`() {
         halfStopPage(
             bottomInset = WindowInsets(bottom = 0),
@@ -299,7 +320,7 @@ class MapSheetPageTest {
     }
 
     @Test
-    fun `rows swiped down at their start leave a raised sheet where it is`() {
+    fun `rows swiped down at their start lower a raised sheet`() {
         halfStopPage(
             raised = { manyRows() },
         )
@@ -310,7 +331,43 @@ class MapSheetPageTest {
         compose.onNodeWithTag("rows").performTouchInput { swipeDown() }
         compose.waitForIdle()
 
+        assertTrue("the peek moved from $raised to ${peekTop()}", peekTop() > raised + pageHeight() / 4)
+    }
+
+    @Test
+    fun `a drag that lowered the sheet from its rows raises it again when turned back`() {
+        halfStopPage(
+            raised = { manyRows() },
+        )
+        expand()
+        expand()
+        val raised = peekTop()
+        val rowTop = compose.onNodeWithText("row 0").fetchSemanticsNode().boundsInRoot.top
+
+        compose.onNodeWithTag("rows").performTouchInput {
+            down(topCenter + Offset(0f, 10f))
+            repeat(10) { moveBy(Offset(0f, 20f)) }
+            repeat(5) { moveBy(Offset(0f, -20f)) }
+            up()
+        }
+        compose.waitForIdle()
+
         assertEquals(raised, peekTop(), 1f)
+        assertEquals(rowTop, compose.onNodeWithText("row 0").fetchSemanticsNode().boundsInRoot.top, 1f)
+    }
+
+    @Test
+    fun `a swipe on rows that fit raises the sheet past its half stop`() {
+        halfStopPage(
+            raised = { manyRows(count = 2) },
+        )
+        expand()
+        val half = peekTop()
+
+        compose.onNodeWithTag("rows").performTouchInput { swipeUp(durationMillis = 300) }
+        compose.waitForIdle()
+
+        assertTrue("the peek moved from $half to ${peekTop()}", peekTop() < half / 2)
     }
 
     @Test

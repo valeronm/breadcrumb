@@ -1,9 +1,12 @@
 package io.github.valeronm.breadcrumb.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.AnchoredDraggableDefaults
 import androidx.compose.foundation.gestures.AnchoredDraggableState
 import androidx.compose.foundation.gestures.DraggableAnchors
+import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.gestures.anchoredDraggable
 import androidx.compose.foundation.gestures.animateTo
 import androidx.compose.foundation.layout.Box
@@ -38,6 +41,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -50,6 +57,7 @@ import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import io.github.valeronm.breadcrumb.R
 import io.github.valeronm.breadcrumb.ui.map.MapCover
@@ -131,6 +139,8 @@ internal fun <T : Any> MapSheetPage(
     var sheetPx by remember { mutableIntStateOf(0) }
     val loweredPx = if (peekPx == 0) 0 else handlePx + peekPx + bottomInset.getBottom(density)
     val sheet = remember { AnchoredDraggableState(SheetStop.Lowered) }
+    val fling = AnchoredDraggableDefaults.flingBehavior(sheet)
+    val rowsDrag = remember(sheet, fling) { RowsDragSheet(sheet, fling) }
     val scope = rememberCoroutineScope()
     var lowered by remember { mutableIntStateOf(0) }
     var seenLowerKey by remember { mutableStateOf(lowerKey) }
@@ -153,8 +163,10 @@ internal fun <T : Any> MapSheetPage(
             }
             val halfTop = halfPx?.let { (pagePx - it).toFloat() }
             val stops = remember(pagePx, loweredPx, sizePx, halfPx) { sheetStops(pagePx, loweredPx, sizePx, halfPx) }
-            // Read in measure, so the sheet is measured again only as it reaches or leaves its half stop.
-            val atHalf by remember(halfTop) { derivedStateOf { sheet.offset == halfTop } }
+            // Derived, so the rows are measured again only while the sheet is above its half stop.
+            val rowsPx by remember(halfPx, pagePx) {
+                derivedStateOf { halfPx?.let { half -> sheet.offset.takeUnless { it.isNaN() }?.let { (pagePx - it).roundToInt().coerceAtLeast(half) } } }
+            }
             SideEffect(stops) { sheet.updateAnchors(stops, sheet.targetValue.takeIf(stops::hasPositionFor) ?: SheetStop.Lowered) }
 
             // Null while the sheet is moving.
@@ -198,23 +210,26 @@ internal fun <T : Any> MapSheetPage(
                                 measurable.measure(constraints.copy(minHeight = 0, maxHeight = raisedPx)).also { sheetPx = it.height }
                             }
 
-                            is SheetSize.Stops -> {
-                                // Resting on its half stop, the sheet ends at the page's bottom so its rows scroll
-                                // within what shows.
-                                val heightPx = halfPx?.takeIf { atHalf } ?: raisedPx
-                                measurable.measure(constraints.copy(minHeight = heightPx, maxHeight = heightPx))
-                            }
+                            is SheetSize.Stops -> measurable.measure(constraints.copy(minHeight = raisedPx, maxHeight = raisedPx))
                         }
                         layout(placeable.width, placeable.height) { placeable.place(0, 0) }
                     }
                     .offset { IntOffset(0, sheet.offset.takeUnless { it.isNaN() }?.roundToInt() ?: pagePx) }
-                    // A drag that starts in scrolling rows scrolls them.
-                    .anchoredDraggable(sheet, Orientation.Vertical),
+                    .nestedScroll(rowsDrag)
+                    .anchoredDraggable(sheet, Orientation.Vertical, flingBehavior = fling),
                 shape = BottomSheetDefaults.ExpandedShape,
                 color = BottomSheetDefaults.ContainerColor,
                 shadowElevation = BottomSheetDefaults.Elevation,
             ) {
-                Column {
+                Column(
+                    Modifier.layout { measurable, constraints ->
+                        // From its half stop up, the sheet's rows end at the page's bottom so they scroll within
+                        // what shows, and rows at their end reveal earlier ones as the sheet rises.
+                        val heightPx = rowsPx?.coerceAtMost(constraints.maxHeight)
+                        val placeable = measurable.measure(heightPx?.let { constraints.copy(minHeight = it, maxHeight = it) } ?: constraints)
+                        layout(placeable.width, maxOf(placeable.height, constraints.minHeight)) { placeable.place(0, 0) }
+                    },
+                ) {
                     SlimDragHandle(
                         Modifier
                             .onSizeChanged { handlePx = it.height }
@@ -248,6 +263,29 @@ private fun sheetStops(pagePx: Int, loweredPx: Int, sheetPx: Int, halfPx: Int?):
         if (halfPx != null) SheetStop.Half at (pagePx - halfPx).toFloat()
         if (sheetPx > maxOf(loweredPx, halfPx ?: 0)) SheetStop.Raised at (pagePx - sheetPx).toFloat()
     }
+
+/** Once moving, the sheet keeps the drag until it settles, even when the drag turns back. */
+private class RowsDragSheet(private val sheet: AnchoredDraggableState<SheetStop>, private val fling: FlingBehavior) : NestedScrollConnection {
+    private val moving get() = sheet.offset != sheet.anchors.positionOf(sheet.settledValue)
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
+        if (source == NestedScrollSource.UserInput && moving) Offset(0f, sheet.dispatchRawDelta(available.y)) else Offset.Zero
+
+    // A fling the rows ran out of leaves the sheet where it is.
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+        if (source == NestedScrollSource.UserInput) Offset(0f, sheet.dispatchRawDelta(available.y)) else Offset.Zero
+
+    override suspend fun onPreFling(available: Velocity): Velocity {
+        if (!moving) return Velocity.Zero
+        sheet.anchoredDrag {
+            val scroll = object : ScrollScope {
+                override fun scrollBy(pixels: Float): Float = sheet.dispatchRawDelta(pixels)
+            }
+            with(fling) { scroll.performFling(available.y) }
+        }
+        return available
+    }
+}
 
 private fun DraggableAnchors<SheetStop>.next(from: SheetStop, up: Boolean): SheetStop? {
     val present = SheetStop.entries.filter(::hasPositionFor)

@@ -18,9 +18,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -31,10 +34,15 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -98,7 +106,15 @@ internal fun DaySpine(
     background: Color,
 ) {
     val rows = if (anchoredAtEnd) newestFirst else newestFirst.asReversed()
-    LazyColumn(reverseLayout = anchoredAtEnd, contentPadding = PaddingValues(bottom = endPadding)) {
+    val list = rememberLazyListState()
+    val end = remember(list) { EndKeeper(list) }
+    LazyColumn(
+        // Laid out from the bottom, the list keeps its end by itself.
+        if (anchoredAtEnd) Modifier else Modifier.layout { measurable, constraints -> with(end) { measure(measurable, constraints) } },
+        list,
+        reverseLayout = anchoredAtEnd,
+        contentPadding = PaddingValues(bottom = endPadding),
+    ) {
         for (row in rows) {
             val hidden = (row as? TimelineItem.TrackItem)?.hiddenStayAfter
             // The hidden stay sits below its trip, so a bottom-up list places it first.
@@ -106,6 +122,20 @@ internal fun DaySpine(
             item(key = row.rowKey()) { SpineItem(row, actions, background) }
             if (hidden != null && !anchoredAtEnd) hiddenStaySeam(row, hidden, actions, background)
         }
+    }
+}
+
+/** A top-down list holds its first visible item as it shrinks, which scrolls its end out of view. */
+private class EndKeeper(private val list: LazyListState) {
+    private var heightPx = 0
+
+    fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+        if (constraints.maxHeight < heightPx && list.canScrollBackward && !list.canScrollForward) {
+            list.requestScrollToItem(list.layoutInfo.totalItemsCount - 1)
+        }
+        heightPx = constraints.maxHeight
+        val placeable = measurable.measure(constraints)
+        return layout(placeable.width, placeable.height) { placeable.place(0, 0) }
     }
 }
 
