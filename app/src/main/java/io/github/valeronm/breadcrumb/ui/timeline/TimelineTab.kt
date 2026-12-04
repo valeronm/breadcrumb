@@ -540,15 +540,15 @@ private fun TimelineListPage(
 internal fun List<TimelineItem>.trackParts(): List<TrackSummary> =
     filterIsInstance<TimelineItem.TrackItem>().flatMap { it.trip.parts }
 
+/**
+ * Indexed once per emission rather than filtered per day step: filing is time-zone arithmetic per
+ * row, and an arrow tap re-asking it of the whole history would pay O(history) for a handful of
+ * rows. groupBy welds a crossing's repeated date into one entry, which is right here — the map
+ * shows the whole date, however many runs the list cut it into.
+ */
 @Composable
-internal fun rememberDayItems(items: List<TimelineItem>, day: LocalDate): List<TimelineItem> {
-    // Indexed once per emission rather than filtered per day step: filing is time-zone arithmetic
-    // per row, and an arrow tap re-asking it of the whole history would pay O(history) for a
-    // handful of rows. groupBy welds a crossing's repeated date into one entry, which is right
-    // here — the map shows the whole date, however many runs the list cut it into.
-    val itemsByDay = remember(items) { items.groupBy { it.filedOn } }
-    return itemsByDay[day].orEmpty()
-}
+internal fun rememberItemsByDay(items: List<TimelineItem>): Map<LocalDate, List<TimelineItem>> =
+    remember(items) { items.groupBy { it.filedOn } }
 
 /** [liveFixes] are the good fixes of the recording open on the day, if one is. */
 internal class DayLines(val recorded: JourneyLineLoad, val live: JourneyLineLoad, val liveFixes: List<TrackPoint>?)
@@ -595,7 +595,7 @@ private fun TimelineMapPage(
     /** Open the journey detail — the band over a day inside one is the way in, as on the list. */
     onOpenJourney: (TravelNaming.Summary) -> Unit,
 ) {
-    val dayItems = rememberDayItems(items, day)
+    val dayItems = rememberItemsByDay(items)[day].orEmpty()
     val dayTracks = remember(dayItems) { dayItems.trackParts() }
     val lines = rememberDayLines(viewModel, dayItems, dayTracks)
     val load = lines.recorded
@@ -607,7 +607,7 @@ private fun TimelineMapPage(
     val mapPlaces = rememberStayPlaces(dayItems, placeSummaries, mergeableAnchors)
 
     Column(Modifier.fillMaxSize()) {
-        DaySelector(day, onSelectDay)
+        DaySelector(day, onSelect = onSelectDay)
         away?.let { TravelHeading(it, Modifier.padding(horizontal = 16.dp)) { onOpenJourney(it.summary) } }
         // The same figures the list's day header states, so the two views describe a day alike.
         // Zero-height on an empty day, whose message below says all there is to say.
@@ -643,10 +643,11 @@ private fun TimelineMapPage(
  * The map page's day: the arrows step it, the date itself opens a picker. The label is worded
  * exactly as the list's day headers are, so the two pages name a day the same way. The forward
  * arrow stops at today — the days ahead are empty by construction — while the picker is free to
- * jump anywhere, a hand-entered future trip being reachable that way.
+ * jump anywhere, a hand-entered future trip being reachable that way. Neither goes before
+ * [earliest], where one is given.
  */
 @Composable
-internal fun DaySelector(day: LocalDate, onSelect: (LocalDate) -> Unit) {
+internal fun DaySelector(day: LocalDate, earliest: LocalDate? = null, onSelect: (LocalDate) -> Unit) {
     val today = LocalDate.now(timelineZone())
     val dayLabelOf = rememberDayLabel()
     var pickerOpen by remember { mutableStateOf(false) }
@@ -654,7 +655,7 @@ internal fun DaySelector(day: LocalDate, onSelect: (LocalDate) -> Unit) {
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = { onSelect(day.minusDays(1)) }) {
+        IconButton(onClick = { onSelect(day.minusDays(1)) }, enabled = earliest == null || day > earliest) {
             Icon(
                 Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                 contentDescription = stringResource(R.string.timeline_map_prev_day),
@@ -684,6 +685,7 @@ internal fun DaySelector(day: LocalDate, onSelect: (LocalDate) -> Unit) {
                 onSelect(it)
             },
             onDismiss = { pickerOpen = false },
+            days = earliest?.let { it..LocalDate.MAX },
         )
     }
 }

@@ -88,7 +88,6 @@ private val SheetEndPadding = 16.dp
  * rest; a sheet raised past its half stop leaves too little map to frame, so it reports the half
  * stop's height there.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun <T : Any> MapSheetPage(
     topBar: @Composable () -> Unit,
@@ -101,6 +100,29 @@ internal fun <T : Any> MapSheetPage(
     peek: @Composable ColumnScope.(T) -> Unit,
     raised: @Composable ColumnScope.(T, endPadding: Dp) -> Unit,
     map: @Composable BoxScope.(peekKey: Int, lowered: Int, obscured: () -> MapInsets) -> Unit,
+) = MapSheetPage(topBar, subject, lowerKey, bottomInset, topInset, size, onRestingHeight, map) { shown, sheet ->
+    Column(sheet.peek) { peek(shown) }
+    raised(shown, sheet.endPadding)
+}
+
+/**
+ * For content holding its peek and raised rows together, such as pages side by side: the sheet
+ * measures whatever wears [peek].
+ */
+internal class SheetSlots(val peek: Modifier, val endPadding: Dp)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun <T : Any> MapSheetPage(
+    topBar: @Composable () -> Unit,
+    subject: T?,
+    lowerKey: Any? = null,
+    bottomInset: WindowInsets = WindowInsets.navigationBars,
+    topInset: WindowInsets = WindowInsets(0, 0, 0, 0),
+    size: SheetSize = SheetSize.Wraps,
+    onRestingHeight: (Int) -> Unit = {},
+    map: @Composable BoxScope.(peekKey: Int, lowered: Int, obscured: () -> MapInsets) -> Unit,
+    content: @Composable ColumnScope.(T, SheetSlots) -> Unit,
 ) {
     val density = LocalDensity.current
     val cover = remember { MapCover() }
@@ -211,10 +233,8 @@ internal fun <T : Any> MapSheetPage(
                             },
                     )
                     val shown = subject ?: return@Column
-                    Column(Modifier.windowInsetsPadding(bottomInset)) {
-                        Column(Modifier.onSizeChanged { peekPx = it.height }) { peek(shown) }
-                        raised(shown, SheetEndPadding)
-                    }
+                    val slots = remember { SheetSlots(Modifier.onSizeChanged { peekPx = it.height }, SheetEndPadding) }
+                    Column(Modifier.windowInsetsPadding(bottomInset)) { content(shown, slots) }
                 }
             }
         }

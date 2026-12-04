@@ -1,5 +1,6 @@
 package io.github.valeronm.breadcrumb.ui.maptab
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,8 +44,8 @@ import io.github.valeronm.breadcrumb.ui.timeline.DayTotals
 import io.github.valeronm.breadcrumb.ui.timeline.TimelineRowActions
 import io.github.valeronm.breadcrumb.ui.timeline.TravelHeading
 import io.github.valeronm.breadcrumb.ui.timeline.rememberAwayDays
-import io.github.valeronm.breadcrumb.ui.timeline.rememberDayItems
 import io.github.valeronm.breadcrumb.ui.timeline.rememberDayLines
+import io.github.valeronm.breadcrumb.ui.timeline.rememberItemsByDay
 import io.github.valeronm.breadcrumb.ui.timeline.shownTimeline
 import io.github.valeronm.breadcrumb.ui.timeline.timelineRowActions
 import io.github.valeronm.breadcrumb.ui.timeline.timelineZone
@@ -86,7 +87,8 @@ internal fun MapTab(
     val shown = shownTimeline(items, viewModel, onOpenData, Modifier.statusBarsPadding()) ?: return
     val day = state.day
 
-    val dayItems = rememberDayItems(shown, day)
+    val itemsByDay = rememberItemsByDay(shown)
+    val dayItems = itemsByDay[day].orEmpty()
     val dayTracks = remember(dayItems) { dayItems.trackParts() }
     // Keyed on the day so a load never reads complete over the last day's lines.
     val lines = key(day) { rememberDayLines(viewModel, dayItems, dayTracks) }
@@ -132,17 +134,6 @@ internal fun MapTab(
         topInset = WindowInsets.statusBars,
         size = SheetSize.Stops(halfShare = 0.5f),
         onRestingHeight = { restingPx = it },
-        peek = { shownDay ->
-            DaySelector(shownDay) { state.day = it }
-            awayDays[shownDay]?.let {
-                TravelHeading(it, Modifier.padding(horizontal = 16.dp)) { onOpenJourney(it.summary) }
-            }
-            DayTotals(dayTracks, dayItems, Modifier.padding(start = 16.dp, top = 2.dp, end = 16.dp, bottom = 10.dp))
-        },
-        raised = { shownDay, endPadding ->
-            // A list per day, so each opens at its own anchor rather than where the last one was left.
-            key(shownDay) { DayRows(dayItems, today = shownDay == LocalDate.now(timelineZone()), actions, endPadding) }
-        },
         map = { _, _, obscured ->
             MapLibreDayMap(
                 lines = load.lines,
@@ -161,7 +152,28 @@ internal fun MapTab(
                 corner = { MyLocationControl(myLocation) },
             )
         },
-    )
+    ) { shownDay, sheet ->
+        DayPager(shownDay, onSettle = { state.day = it }, Modifier.fillMaxSize()) { pageDay ->
+            val pageItems = itemsByDay[pageDay].orEmpty()
+            Column {
+                // Only the shown day's date bar is measured as the peek: a neighbor's would move the
+                // sheet mid-swipe, and the bar is the one part every day draws at one height.
+                // Padded below as the handle is above, centering the bar between the sheet's top and the tab bar.
+                Column((if (pageDay == shownDay) sheet.peek else Modifier).padding(bottom = 8.dp)) {
+                    DaySelector(pageDay, earliest = FIRST_PAGED_DAY) { state.day = it }
+                }
+                awayDays[pageDay]?.let {
+                    TravelHeading(it, Modifier.padding(horizontal = 16.dp)) { onOpenJourney(it.summary) }
+                }
+                DayTotals(
+                    remember(pageItems) { pageItems.trackParts() },
+                    pageItems,
+                    Modifier.padding(start = 16.dp, top = 2.dp, end = 16.dp, bottom = 10.dp),
+                )
+                DayRows(pageItems, today = pageDay == LocalDate.now(timelineZone()), actions, sheet.endPadding)
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

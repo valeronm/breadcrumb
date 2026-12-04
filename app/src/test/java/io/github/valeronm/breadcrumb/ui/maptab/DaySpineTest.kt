@@ -18,6 +18,7 @@ import io.github.valeronm.breadcrumb.domain.Coordinate
 import io.github.valeronm.breadcrumb.domain.places.PlaceResolver
 import io.github.valeronm.breadcrumb.domain.timeline.HiddenStay
 import io.github.valeronm.breadcrumb.domain.timeline.StayDeriver
+import io.github.valeronm.breadcrumb.domain.timeline.StaySwipe
 import io.github.valeronm.breadcrumb.domain.timeline.TimelineItem
 import io.github.valeronm.breadcrumb.domain.timeline.Trip
 import io.github.valeronm.breadcrumb.domain.tracks.TrackOrigin
@@ -164,10 +165,12 @@ class DaySpineTest {
     }
 
     @Test
-    fun `a trip offers its delete under a swipe`() {
-        spine(listOf(trip(noon)))
+    fun `no row offers an action under a swipe`() {
+        val hideable = stay(noon, noon + HOUR, "Café").copy(swipe = StaySwipe.Hide(HiddenStay(TRIP_ID, TRIP_ID + 1)))
+        spine(listOf(trip(noon + HOUR), hideable))
 
-        compose.onNodeWithContentDescription(context.getString(R.string.common_delete)).assertExists()
+        compose.onNodeWithContentDescription(context.getString(R.string.common_delete)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(context.getString(R.string.timeline_hide_stay)).assertDoesNotExist()
     }
 
     @Test

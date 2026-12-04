@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,11 +60,8 @@ import io.github.valeronm.breadcrumb.ui.statedTitleColor
 import io.github.valeronm.breadcrumb.ui.timeline.GapBounds
 import io.github.valeronm.breadcrumb.ui.timeline.HIDDEN_STAY_MARK_SIZE
 import io.github.valeronm.breadcrumb.ui.timeline.HiddenStayMark
-import io.github.valeronm.breadcrumb.ui.timeline.MergeSwipeable
 import io.github.valeronm.breadcrumb.ui.timeline.StayBounds
-import io.github.valeronm.breadcrumb.ui.timeline.StaySwipeable
 import io.github.valeronm.breadcrumb.ui.timeline.TimelineRowActions
-import io.github.valeronm.breadcrumb.ui.timeline.TripDeleteSwipe
 import io.github.valeronm.breadcrumb.ui.timeline.annotatedStringResource
 import io.github.valeronm.breadcrumb.ui.timeline.clock
 import io.github.valeronm.breadcrumb.ui.timeline.gapBounds
@@ -89,10 +85,9 @@ import java.time.ZoneId
  * out from the bottom up, which reads the same way down and keeps the end of the day in view as the
  * sheet changes height and rows arrive below; otherwise it is reversed and opens at the morning.
  *
- * Rows sit on [background] rather than on cards, and every swipe still slides its row away whole, so
- * the row paints the sheet's color under itself to hide the action behind it at rest. That paint
- * also covers anything a row above draws past its own bottom, which is why every bar ends inside
- * its row.
+ * Rows sit on [background] rather than on cards, and each paints it under itself, which covers
+ * anything a row above draws past its own bottom: that is why every bar ends inside its row. A row
+ * offers no swipe, since a horizontal swipe on the sheet turns the day; its actions are on its page.
  */
 @Composable
 internal fun DaySpine(
@@ -136,17 +131,10 @@ private fun LazyListScope.hiddenStaySeam(
 @Composable
 private fun SpineItem(item: TimelineItem, actions: TimelineRowActions, background: Color) {
     when (item) {
-        is TimelineItem.StayItem -> StaySwipeable(item.swipe, SQUARE, actions.onMerge, actions.onHide) {
-            SpineStay(item, background) { actions.onOpenStay(item.stay.afterTrackId) }
-        }
-
+        is TimelineItem.StayItem -> SpineStay(item, background) { actions.onOpenStay(item.stay.afterTrackId) }
         is TimelineItem.TrackItem -> SpineTrip(item, actions, background)
-
         is TimelineItem.RecordingItem -> SpineRecording(item, background, actions.onOpenRecording)
-
-        is TimelineItem.GapItem -> MergeSwipeable(item.merge, SQUARE, actions.onMerge) {
-            SpineGap(item, background) { actions.onOpenGap(item.gap.afterTrackId) }
-        }
+        is TimelineItem.GapItem -> SpineGap(item, background) { actions.onOpenGap(item.gap.afterTrackId) }
     }
 }
 
@@ -201,19 +189,17 @@ private fun SpineTrip(item: TimelineItem.TrackItem, actions: TimelineRowActions,
     val activity = ActivityType.ofName(main.activityType)
     val name = activityLabel(LocalContext.current, main.activityType)
     val color = activityColor(activity)
-    TripDeleteSwipe(SQUARE, { actions.onDelete(trip) }) {
-        SpineRow(
-            time = null,
-            rail = Rail.Bar(color),
-            background = background,
-            modifier = Modifier.combinedClickable(
-                onClick = { if (trip.chained) actions.onOpenTrip(main.id) else actions.onOpen(main.id) },
-                onLongClick = actions.onReplay?.let { replay -> { replay(main) } },
-            ),
-        ) {
-            TitleLine(trackRowTitle(name, trip.distanceMeters), MaterialTheme.colorScheme.onSurface)
-            SubtitleLine(AnnotatedString(durationText(trip.startedAt, trip.endedAt)))
-        }
+    SpineRow(
+        time = null,
+        rail = Rail.Bar(color),
+        background = background,
+        modifier = Modifier.combinedClickable(
+            onClick = { if (trip.chained) actions.onOpenTrip(main.id) else actions.onOpen(main.id) },
+            onLongClick = actions.onReplay?.let { replay -> { replay(main) } },
+        ),
+    ) {
+        TitleLine(trackRowTitle(name, trip.distanceMeters), MaterialTheme.colorScheme.onSurface)
+        SubtitleLine(AnnotatedString(durationText(trip.startedAt, trip.endedAt)))
     }
 }
 
@@ -240,7 +226,7 @@ private fun SpineGap(item: TimelineItem.GapItem, background: Color, onClick: () 
             ?.joinToString(" · ")
     }
     val rail = Rail.Gap(
-        // No merge is marked here, as no stay wears the badge: the swipe still offers it.
+        // No merge is marked here, as no stay wears the badge: the gap's page offers it.
         color = gapConnectorColor(mergeable = false),
         fill = background,
         dash = rememberGapDash(),
@@ -415,9 +401,6 @@ private fun timeMarker(zone: ZoneId): (Long) -> AnnotatedString {
     val readerClock = LocalReaderClock.current
     return { at -> markedTime(at, zone, reader, shiftColor, readerClock) }
 }
-
-/** The rows sit flush on the sheet, so a swipe reveals its action square-edged. */
-private val SQUARE = RoundedCornerShape(0.dp)
 
 private val GUTTER = 64.dp
 private val RAIL_WIDTH = 40.dp
