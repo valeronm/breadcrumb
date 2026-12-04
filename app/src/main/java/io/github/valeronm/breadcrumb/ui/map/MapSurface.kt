@@ -70,6 +70,7 @@ import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.offline.OfflineManager
 import java.util.WeakHashMap
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /*
@@ -376,6 +377,24 @@ private class MapHost(carried: CameraStand) {
 
     private var postedGlide = false
 
+    /** MapLibre keeps the world in view around the camera's target, which a fit's sheet padding moves off the map's middle. */
+    private fun inWorld(map: MapLibreMap, update: CameraUpdate): CameraUpdate {
+        val position = update.getCameraPosition(map) ?: return update
+        val target = position.target ?: return update
+        val padding = position.padding ?: return update
+        val dpPx = view?.resources?.displayMetrics?.density ?: return update
+        val center = worldBoundCenter(
+            target.latitude,
+            worldPx = WORLD_DP * dpPx * 2.0.pow(position.zoom),
+            mapPx = map.height.toDouble(),
+            topPx = padding[1],
+            bottomPx = padding[3],
+        ) ?: return update
+        return CameraUpdateFactory.newCameraPosition(
+            CameraPosition.Builder(position).target(LatLng(center, target.longitude)).padding(padding[0], 0.0, padding[2], 0.0).build(),
+        )
+    }
+
     // Posted rather than run in the update: a screen's sheet can grow in the layout the same change
     // sets off, and a fit taken before it would leave what it frames under the sheet.
     val postedRefit = Runnable { map?.let { refit(it, postedGlide) } }
@@ -417,7 +436,7 @@ private class MapHost(carried: CameraStand) {
     /** A frame is drawn north up, whatever turn the camera was given since. */
     private fun fit(map: MapLibreMap, glide: Boolean) {
         if (map.cameraPosition.bearing != 0.0) map.cameraPosition = CameraPosition.Builder(map.cameraPosition).bearing(0.0).build()
-        frame?.invoke(map)?.let { if (glide) map.animateCamera(it, REFIT_GLIDE_MS) else map.moveCamera(it) }
+        frame?.invoke(map)?.let { inWorld(map, it) }?.let { if (glide) map.animateCamera(it, REFIT_GLIDE_MS) else map.moveCamera(it) }
         markFitted()
         framedWhole = framedWhole || frameComplete
         coverage.stand.value = CameraStand.FRAMED

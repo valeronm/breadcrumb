@@ -318,7 +318,7 @@ private fun casing(zoom: Int): Double = Pen.CASING_BORDER.widthDp / 2.0.pow(zoom
 
 /** A turn past which two stretches meeting at a fix lie over each other for more than their caps. */
 private const val FOLD_TURN = 2 * PI / 3
-private const val WORLD_DP = 512.0
+internal const val WORLD_DP = 512.0
 private const val HALF_TURN_DEG = 180.0
 private const val FULL_TURN_DEG = 360.0
 
