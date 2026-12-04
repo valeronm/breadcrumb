@@ -9,17 +9,9 @@ recorded, GPX import/export and a full backup.
 
 Website: <https://breadcrumb.place>, with the [privacy policy](https://breadcrumb.place/privacy/).
 
-## Try it (closed testing)
+## Install
 
-Breadcrumb is on Google Play in closed testing. Testers are admitted through a Google Group, so
-all three steps are needed — and all of them with the same Google account you use on your phone:
-
-1. [Join the testers group](https://groups.google.com/g/breadcrumbtesting)
-2. [Opt in to the test](https://play.google.com/apps/testing/io.github.valeronm.breadcrumb)
-3. [Install from Google Play](https://play.google.com/store/apps/details?id=io.github.valeronm.breadcrumb)
-
-Step 2 can take a little while to take effect after joining the group; if the store page doesn't
-offer the install yet, try again later.
+<a href="https://play.google.com/store/apps/details?id=io.github.valeronm.breadcrumb"><img src="docs/google-play-badge.png" alt="Get it on Google Play" width="180"></a>
 
 ## Screenshots
 

@@ -144,26 +144,8 @@ main > section + section {
 
 .yours li::marker { color: var(--crumb); }
 
-.get ol {
-  counter-reset: step;
-  list-style: none;
-  padding: 0;
-  margin: 1.5rem 0;
-}
-.get ol li {
-  counter-increment: step;
-  display: grid;
-  grid-template-columns: 2.2rem 1fr;
-  align-items: center;
-  gap: 0.8rem;
-  padding: 0.7rem 0;
-  border-bottom: 1px solid var(--line);
-  font-size: 1.1rem;
-}
-.get ol li::before { content: counter(step); font-family: var(--mono); }
-.get ol a { text-decoration: none; }
-.get ol a:hover { text-decoration: underline; }
-.note { font-size: 0.95rem; }
+/* Google's badge rules ask for clear space of a quarter of the badge's height. */
+.play-badge { display: inline-block; margin: 0.9rem 0; line-height: 0; }
 
 /* ---- prose pages ---- */
 .prose { padding: clamp(1.5rem, 5vh, 3rem) 0; }

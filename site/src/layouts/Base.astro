@@ -50,7 +50,6 @@ const current = (href: string) => (Astro.url.pathname === href ? "page" : undefi
         <nav>
           <a href="/viewer/" aria-current={current("/viewer/")}>Viewer</a>
           <a href="/privacy/" aria-current={current("/privacy/")}>Privacy</a>
-          <a href="/#install">Install</a>
           <a class="github" href="https://github.com/valeronm/breadcrumb" aria-label="Source on GitHub" title="Source on GitHub">
             <GitHubMark width="20" height="20" aria-hidden="true" />
           </a>

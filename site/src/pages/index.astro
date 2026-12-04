@@ -6,6 +6,7 @@ import record from "../../../docs/screenshots/record.png";
 import places from "../../../docs/screenshots/places.png";
 import journeys from "../../../docs/screenshots/journeys.png";
 import trackDetail from "../../../docs/screenshots/track-detail.png";
+import playBadge from "../../../docs/google-play-badge.png";
 ---
 
 <Base
@@ -22,7 +23,9 @@ import trackDetail from "../../../docs/screenshots/track-detail.png";
         and no server.
       </p>
       <p class="hero-meta">Free · Open source · No ads</p>
-      <p class="hero-meta"><a href="#install">In closed testing on Google Play</a></p>
+      <a class="play-badge" href="https://play.google.com/store/apps/details?id=io.github.valeronm.breadcrumb" target="_blank" rel="noopener">
+        <Image src={playBadge} width={180} densities={[1, 2]} loading="eager" alt="Get it on Google Play" />
+      </a>
     </div>
 
     <Image
@@ -124,41 +127,6 @@ import trackDetail from "../../../docs/screenshots/track-detail.png";
       </li>
     </ul>
     <p>The <a href="/privacy/">privacy page</a> has the details.</p>
-  </section>
-
-  <section class="get" id="install">
-    <h2>Installing</h2>
-    <p>
-      Breadcrumb is on Google Play in closed testing. Google requires a new app to be tested by a
-      closed group before it can be published to everyone. Anyone can join, and every tester who
-      stays opted in brings that release closer. Use the Google account your phone uses for every
-      step below.
-    </p>
-    <h3>What it needs</h3>
-    <ul>
-      <li>
-        Location set to “Allow all the time”. The app records while it is closed. Turning Auto
-        recording off stops the recording.
-      </li>
-      <li>
-        Physical activity and an exemption from battery optimisation. The app asks for each when you
-        turn on Auto recording. It also asks to show notifications. You can say no.
-      </li>
-      <li>Google Play Services, for activity recognition.</li>
-    </ul>
-    <h3>The steps</h3>
-    <ol>
-      <li><a href="https://groups.google.com/g/breadcrumbtesting" target="_blank" rel="noopener">Join the testers group</a></li>
-      <li><a href="https://play.google.com/apps/testing/io.github.valeronm.breadcrumb" target="_blank" rel="noopener">Opt in to the test</a></li>
-      <li>
-        <div>
-          <a href="https://play.google.com/store/apps/details?id=io.github.valeronm.breadcrumb" target="_blank" rel="noopener">Install from Google Play</a>
-          <div class="note">
-            If the store page does not offer the install yet, wait a while and try again.
-          </div>
-        </div>
-      </li>
-    </ol>
   </section>
 
   <section id="viewer">
