@@ -112,7 +112,7 @@ internal fun MapLibrePlacesMap(
         frameKey = frameKey,
         // Places arriving after the fit change what it covers without moving the camera.
         frameCovers = pins.takeIf { opened == null },
-        openAt = goTo?.let { request -> { map -> moveCameraTo(map, request.at) } },
+        openAt = goTo?.let { request -> { map -> moveCameraTo(map, request, glide = false) } },
         centerRequest = goTo,
         onCenterRequest = ::moveCameraTo,
         topStart = topStart,

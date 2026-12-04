@@ -245,7 +245,7 @@ internal class MyLocationState(
         val fix = live
         when {
             locating -> Unit
-            mode == Mode.Following -> mode = Mode.Hidden
+            mode == Mode.Following -> stopFollowing(fix)
             fix != null -> follow(fix)
             mode != Mode.Hidden -> mode = Mode.Hidden
             granted() -> locate()
@@ -270,12 +270,12 @@ internal class MyLocationState(
 
             Mode.Following, Mode.Watching -> when {
                 fix == null -> mode = last?.let { Mode.Fixed(it.at) } ?: Mode.Hidden
-                mode == Mode.Following -> goTo = MapCenterRequest(fix.at)
+                mode == Mode.Following -> goTo = MapCenterRequest(fix.at, fix.heading, glide = true)
             }
         }
     }
 
-    /** A pan or a pinch: the reader wants to look somewhere else. */
+    /** A pan, a pinch or a refit to the frame: the reader wants to look somewhere else. */
     fun onUserMove() {
         if (mode == Mode.Following) mode = Mode.Watching
     }
@@ -286,7 +286,13 @@ internal class MyLocationState(
 
     private fun follow(fix: LocationMark) {
         mode = Mode.Following
-        goTo = MapCenterRequest(fix.at)
+        goTo = MapCenterRequest(fix.at, fix.heading)
+    }
+
+    /** Following turns the map to the course, so a tap off returns it north up. */
+    private fun stopFollowing(fix: LocationMark?) {
+        mode = Mode.Hidden
+        if (fix != null) goTo = MapCenterRequest(fix.at, bearing = 0f)
     }
 
     private fun locate() {

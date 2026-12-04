@@ -55,7 +55,7 @@ private const val TRIP_LINE = "trip-line"
 private const val TRIP_DIRECTION_SOURCE = "trip-direction-src"
 
 /** Reference-equal by design so repeating a request for the same [at] still triggers a camera move. */
-internal class MapCenterRequest(val at: Coordinate)
+internal class MapCenterRequest(val at: Coordinate, val bearing: Float? = null, val glide: Boolean = false)
 
 @Composable
 internal fun MapLibreTripMap(
@@ -111,7 +111,7 @@ internal fun MapLibreTripMap(
         keepInViewKey = origin to destination,
         centerRequest = center,
         // The zoom stays where the user put it: they asked to go somewhere, not to see it at a particular scale.
-        onCenterRequest = { map, at -> centerOn(map, at.toLatLng()) },
+        onCenterRequest = { map, request -> centerOn(map, request.at.toLatLng()) },
         onCameraIdle = onCenterSettled,
         onLongClick = onLongPress,
         onClick = { map, at ->

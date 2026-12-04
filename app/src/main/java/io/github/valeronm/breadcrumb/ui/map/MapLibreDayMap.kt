@@ -24,7 +24,7 @@ internal fun MapLibreDayMap(
     goTo: MapCenterRequest?,
     /** The phone's position as drawn, or null while it is hidden. */
     mark: LocationMark?,
-    /** The reader moving the camera by hand. */
+    /** The reader moving the camera, by hand or by fitting it to the day. */
     onUserMove: () -> Unit,
     onOpenPlace: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -44,7 +44,7 @@ internal fun MapLibreDayMap(
         // The live line alone: the rest of the frame fills in as a day loads, which would offer a reset on
         // every open.
         frameCovers = liveLines.map { it.corners },
-        openAt = goTo?.let { request -> { map -> moveCameraTo(map, request.at) } },
+        openAt = goTo?.let { request -> { map -> moveCameraTo(map, request, glide = false) } },
         centerRequest = goTo,
         onCenterRequest = ::moveCameraTo,
         onUserMove = onUserMove,

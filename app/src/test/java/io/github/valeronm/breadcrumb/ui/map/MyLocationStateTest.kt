@@ -93,6 +93,30 @@ class MyLocationStateTest {
         assertEquals(90f, state.mark?.heading)
     }
 
+    @Test fun `while following the map turns to the course and glides to each fix`() {
+        state.onLiveFix(start)
+        state.goThere()
+        assertFalse(state.goTo!!.glide)
+        state.onLiveFix(moved)
+        assertEquals(90f, state.goTo?.bearing)
+        assertTrue(state.goTo!!.glide)
+    }
+
+    @Test fun `with no course yet following keeps the map's turn`() {
+        state.onLiveFix(start)
+        state.goThere()
+        assertNull(state.goTo?.bearing)
+    }
+
+    @Test fun `a tap that stops following turns the map back to north where it stands`() {
+        state.onLiveFix(start)
+        state.goThere()
+        state.onLiveFix(moved)
+        state.goThere()
+        assertEquals(moved.at, state.goTo?.at)
+        assertEquals(0f, state.goTo?.bearing)
+    }
+
     @Test fun `a fix with no course yet is drawn as the dot`() {
         state.onLiveFix(start)
         state.goThere()

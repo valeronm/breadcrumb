@@ -131,14 +131,14 @@ internal fun MapLibreStyledMap(
     keepInViewKey: Any? = null,
     /** Answered by [onCenterRequest] once; the request outstanding when the map opens is answered by the opening. */
     centerRequest: MapCenterRequest? = null,
-    onCenterRequest: (MapLibreMap, Coordinate) -> Unit = { _, _ -> },
+    onCenterRequest: (MapLibreMap, MapCenterRequest) -> Unit = { _, _ -> },
     /** A tap on the map, true where it was handled. The handler is read at each tap. */
     onClick: (MapLibreMap, LatLng) -> Boolean = { _, _ -> false },
     /** A long press on the map, in map coordinates. The handler is read at each press. */
     onLongClick: ((Coordinate) -> Unit)? = null,
     /** Where the camera came to rest, each time it stops. The handler is read at each stop. */
     onCameraIdle: (Coordinate) -> Unit = {},
-    /** The reader starting to move the camera by hand. The handler is read at each gesture. */
+    /** The reader moving the camera: a gesture, or a refit. The handler is read at each move. */
     onUserMove: () -> Unit = {},
     /** The screen's own button in the bottom-right corner, under the reset button. */
     corner: @Composable () -> Unit = {},
@@ -155,18 +155,17 @@ internal fun MapLibreStyledMap(
         val click by rememberUpdatedState(onClick)
         val longClick by rememberUpdatedState(onLongClick)
         val cameraIdle by rememberUpdatedState(onCameraIdle)
-        val userMove by rememberUpdatedState(onUserMove)
         val host = remember { MapHost(camera?.carriedStand ?: CameraStand.FRAMED) }
         val mapView = rememberMapLibreMapView(dark) {
             currentCamera?.detach(host.coverage.stand.value)
             host.map?.let(coverages::remove)
-            host.view?.removeCallbacks(host.refit)
+            host.view?.removeCallbacks(host.postedRefit)
             host.view?.removeCallbacks(host.keep)
         }
         host.view = mapView
         // Read through the host at the tap, so a frame rebuilt with each composition never reaches the
         // overlay's inputs.
-        val onReset: () -> Unit = remember(host) { { host.map?.let(host::fit) } }
+        val onReset: () -> Unit = remember(host) { { host.map?.let(host::refit) } }
         val readyMap = remember { mutableStateOf<MapLibreMap?>(null) }
         val styledMap = remember { mutableStateOf<StyledMap?>(null) }
         LaunchedEffect(readyMap.value) {
@@ -190,6 +189,7 @@ internal fun MapLibreStyledMap(
         host.keepInViewKey = keepInViewKey
         host.centerRequest = centerRequest
         host.onCenterRequest = onCenterRequest
+        host.onUserMove = onUserMove
         host.coverage.obscured = obscured
         // The view's update reruns only when its captures change, which a new frame key alone does not.
         SideEffect { if (host.map?.style != null) host.follow() }
@@ -226,7 +226,7 @@ internal fun MapLibreStyledMap(
                             map.addOnCameraMoveStartedListener { reason ->
                                 if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
                                     host.coverage.stand.value = CameraStand.MOVED
-                                    userMove()
+                                    host.onUserMove()
                                 }
                             }
                             readyMap.value = map
@@ -348,7 +348,8 @@ private class MapHost(carried: CameraStand) {
     var keepInView: ((MapLibreMap) -> Unit)? = null
     var keepInViewKey: Any? = null
     var centerRequest: MapCenterRequest? = null
-    var onCenterRequest: (MapLibreMap, Coordinate) -> Unit = { _, _ -> }
+    var onCenterRequest: (MapLibreMap, MapCenterRequest) -> Unit = { _, _ -> }
+    var onUserMove: () -> Unit = {}
     var view: MapView? = null
     private var fittedKey: Any? = null
     private var fittedCovers: Any? = null
@@ -358,7 +359,7 @@ private class MapHost(carried: CameraStand) {
 
     // Posted rather than run in the update: a screen's sheet can grow in the layout the same change
     // sets off, and a fit taken before it would leave what it frames under the sheet.
-    val refit = Runnable { map?.let(::fit) }
+    val postedRefit = Runnable { map?.let(::refit) }
     val keep = Runnable { map?.let { keepInView?.invoke(it) } }
 
     fun open(map: MapLibreMap, carried: CameraPosition?) {
@@ -381,7 +382,15 @@ private class MapHost(carried: CameraStand) {
         }
     }
 
-    fun fit(map: MapLibreMap) {
+    /** Unlike the opening fit, this one is reported through [onUserMove]. */
+    fun refit(map: MapLibreMap) {
+        fit(map)
+        onUserMove()
+    }
+
+    /** A frame is drawn north up, whatever turn the camera was given since. */
+    private fun fit(map: MapLibreMap) {
+        if (map.cameraPosition.bearing != 0.0) map.cameraPosition = CameraPosition.Builder(map.cameraPosition).bearing(0.0).build()
         frame?.invoke(map)
         markFitted()
         coverage.stand.value = CameraStand.FRAMED
@@ -391,7 +400,7 @@ private class MapHost(carried: CameraStand) {
         val request = centerRequest
         if (request !== answered) {
             answered = request
-            if (request != null) map?.let { onCenterRequest(it, request.at) }
+            if (request != null) map?.let { onCenterRequest(it, request) }
         }
         if (keepInViewKey != keptKey) {
             keptKey = keepInViewKey
@@ -402,8 +411,8 @@ private class MapHost(carried: CameraStand) {
         val areaChanged = frameArea != fittedArea && coverage.stand.value != CameraStand.MOVED
         if (frameKey != fittedKey || areaChanged) {
             markFitted()
-            view?.removeCallbacks(refit)
-            view?.post(refit)
+            view?.removeCallbacks(postedRefit)
+            view?.post(postedRefit)
             return
         }
         val moved = frameCovers != fittedCovers
@@ -542,11 +551,19 @@ internal fun fitBounds(map: MapLibreMap, bounds: LatLngBounds, marginPx: Int, sh
     )
 }
 
-/** [at] at [zoom], in the middle of the part of the map left uncovered by the [shown] insets. */
-internal fun paddedCamera(map: MapLibreMap, at: LatLng, zoom: Double, shown: MapInsets = covered(map)): CameraPosition =
+/** [at] at [zoom], in the middle of the part of the map left uncovered by the [shown] insets, turned to [bearing] or
+ *  as the map is turned now. */
+internal fun paddedCamera(
+    map: MapLibreMap,
+    at: LatLng,
+    zoom: Double,
+    shown: MapInsets = covered(map),
+    bearing: Float? = null,
+): CameraPosition =
     CameraPosition.Builder()
         .target(at)
         .zoom(zoom)
+        .bearing(bearing?.toDouble() ?: map.cameraPosition.bearing)
         .padding(0.0, shown.top.toDouble(), 0.0, shown.bottom.toDouble())
         .build()
 
