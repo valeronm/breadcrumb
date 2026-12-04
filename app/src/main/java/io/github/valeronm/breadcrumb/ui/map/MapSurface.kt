@@ -730,10 +730,11 @@ internal class MapCover {
     /** Unset until the sheet is first laid out, when nothing is known to cover the map. */
     var sheetTop by mutableFloatStateOf(Float.NaN)
 
-    var loweredPx by mutableIntStateOf(0)
+    /** What the sheet covers at its lowest stop; null for a sheet that may open raised. */
+    var loweredPx by mutableStateOf<Int?>(null)
 
     fun insets(): MapInsets {
         val bottom = if (sheetTop.isNaN()) 0 else (mapBottom - sheetTop).roundToInt().coerceAtLeast(0)
-        return MapInsets(top = (headerBottom - mapTop).roundToInt().coerceAtLeast(0), bottom = bottom, lowered = loweredPx)
+        return MapInsets(top = (headerBottom - mapTop).roundToInt().coerceAtLeast(0), bottom = bottom, lowered = loweredPx ?: bottom)
     }
 }

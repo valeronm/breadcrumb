@@ -26,6 +26,25 @@ class MapInsetsTest {
         assertEquals(LOWERED + CREDIT, MapInsets(top = 0, bottom = LOWERED).aboveCredit(CREDIT))
     }
 
+    @Test
+    fun `a cover told no lowered height keeps the credit on the sheet's edge`() {
+        val cover = MapCover().apply {
+            mapBottom = 1000f
+            sheetTop = 1000f - HALF
+        }
+        assertEquals(HALF, cover.insets().lowered)
+    }
+
+    @Test
+    fun `a cover told its lowered height leaves the credit there under a risen sheet`() {
+        val cover = MapCover().apply {
+            mapBottom = 1000f
+            sheetTop = 1000f - HALF
+            loweredPx = LOWERED
+        }
+        assertEquals(LOWERED, cover.insets().lowered)
+    }
+
     private companion object {
         const val LOWERED = 200
         const val HALF = 900
