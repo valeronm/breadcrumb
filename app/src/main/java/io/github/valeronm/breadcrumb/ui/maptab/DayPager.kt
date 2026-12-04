@@ -52,8 +52,8 @@ internal fun DayPager(
     HorizontalPager(pager, modifier, verticalAlignment = Alignment.Top) { page(dayAt(it)) }
 }
 
-/** The first page, which the day selector's back arrow and picker stop at too. No fix predates it. */
-internal val FIRST_PAGED_DAY: LocalDate = LocalDate.EPOCH
+/** No fix predates the epoch day. */
+internal val FIRST_PAGED_DAY: LocalDate = LocalDate.ofEpochDay(0)
 
 private fun indexOf(day: LocalDate): Int = (day.toEpochDay() - FIRST_PAGED_DAY.toEpochDay()).toInt()
 
