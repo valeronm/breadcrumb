@@ -35,6 +35,7 @@ import io.github.valeronm.breadcrumb.ui.SheetSize
 import io.github.valeronm.breadcrumb.ui.TrackListViewModel
 import io.github.valeronm.breadcrumb.ui.UndoSnackbar
 import io.github.valeronm.breadcrumb.ui.map.CameraCarry
+import io.github.valeronm.breadcrumb.ui.map.LocalSmoothTracks
 import io.github.valeronm.breadcrumb.ui.map.MapLibreDayMap
 import io.github.valeronm.breadcrumb.ui.map.MyLocationControl
 import io.github.valeronm.breadcrumb.ui.map.OverviewPlace
@@ -116,6 +117,14 @@ internal fun MapTab(
     var restingPx by remember { mutableIntStateOf(0) }
     val ready = summaries != null && load.complete && live.complete && restingPx > 0
     val drawn = rememberDrawnDay(DayDrawing(load.lines, live.lines, places, frame), ready)
+    val smoothed = LocalSmoothTracks.current
+    // After the shown day, so loading ahead never holds it up.
+    LaunchedEffect(day, ready, smoothed) {
+        if (!ready) return@LaunchedEffect
+        for (near in listOf(day.minusDays(1), day.plusDays(1))) {
+            for (track in itemsByDay[near].orEmpty().trackParts()) viewModel.journeyPolylines.lineFor(track, smoothed)
+        }
+    }
     // Held until the day is complete: a refit would otherwise take a frame still filling in.
     SideEffect(ready, day, restingPx, state.homeRequest) {
         if (ready) {
