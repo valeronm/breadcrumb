@@ -156,6 +156,14 @@ class DaySpineTest {
     }
 
     @Test
+    fun `a trip leaves its origin to its page`() {
+        spine(listOf(TimelineItem.TrackItem(tripOf(noon, TrackOrigin.MANUAL))))
+
+        compose.onNodeWithContentDescription(context.getString(R.string.common_origin_entered_by_hand))
+            .assertDoesNotExist()
+    }
+
+    @Test
     fun `a trip offers its delete under a swipe`() {
         spine(listOf(trip(noon)))
 
@@ -221,7 +229,7 @@ class DaySpineTest {
         holdsEnd = holdsEnd,
     )
 
-    private fun tripOf(start: Long) = Trip(
+    private fun tripOf(start: Long, origin: TrackOrigin = TrackOrigin.RECORDED) = Trip(
         TrackSummary(
             id = TRIP_ID,
             activityType = ActivityType.DRIVING.name,
@@ -230,7 +238,7 @@ class DaySpineTest {
             distanceMeters = 5_000.0,
             pointCount = 100,
             ignoredCount = 0,
-            source = TrackOrigin.RECORDED.code,
+            source = origin.code,
             startPlaceId = null,
             endPlaceId = null,
             hidesStayBefore = false,

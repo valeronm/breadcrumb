@@ -211,12 +211,7 @@ private fun SpineTrip(item: TimelineItem.TrackItem, actions: TimelineRowActions,
                 onLongClick = actions.onReplay?.let { replay -> { replay(main) } },
             ),
         ) {
-            // A trip of several parts opens whole; its parts and their writers are on its page.
-            TitleLine(
-                title = trackRowTitle(name, trip.distanceMeters),
-                color = MaterialTheme.colorScheme.onSurface,
-                marks = { if (!trip.chained) main.mark?.let { OriginGlyph(it) } },
-            )
+            TitleLine(trackRowTitle(name, trip.distanceMeters), MaterialTheme.colorScheme.onSurface)
             SubtitleLine(AnnotatedString(durationText(trip.startedAt, trip.endedAt)))
         }
     }
