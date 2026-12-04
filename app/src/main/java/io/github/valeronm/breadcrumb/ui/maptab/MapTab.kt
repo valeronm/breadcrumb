@@ -159,7 +159,7 @@ internal fun MapTab(
             )
         },
     ) { shownDay, sheet ->
-        DayPager(shownDay, onSettle = { state.day = it }, Modifier.fillMaxSize()) { pageDay ->
+        DayPager(shownDay, onTurn = { state.day = it }, Modifier.fillMaxSize()) { pageDay ->
             val pageItems = itemsByDay[pageDay].orEmpty()
             Column {
                 // Only the shown day's date bar is measured as the peek: a neighbor's would move the

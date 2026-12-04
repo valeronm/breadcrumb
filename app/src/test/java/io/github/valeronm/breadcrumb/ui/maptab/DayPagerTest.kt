@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import io.github.valeronm.breadcrumb.ui.timeline.timelineZone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,7 +42,7 @@ class DayPagerTest {
     val compose = createComposeRule()
 
     private var day by mutableStateOf(LocalDate.MIN)
-    private var settled: LocalDate? = null
+    private var turned: LocalDate? = null
     private var tapped = false
 
     private val today: LocalDate get() = LocalDate.now(timelineZone())
@@ -52,8 +53,8 @@ class DayPagerTest {
             CompositionLocalProvider(LocalLayoutDirection provides direction) {
                 DayPager(
                     day,
-                    onSettle = {
-                        settled = it
+                    onTurn = {
+                        turned = it
                         day = it
                     },
                     modifier = Modifier.fillMaxSize().testTag(PAGER),
@@ -82,9 +83,22 @@ class DayPagerTest {
 
         swipe { swipeLeft() }
 
-        assertEquals(today.minusDays(2), settled)
+        assertEquals(today.minusDays(2), turned)
         compose.onNodeWithText("Day ${today.minusDays(2)}").assertIsDisplayed()
         assertEquals(false, tapped)
+    }
+
+    @Test
+    fun `a swipe turns the day as it is let go, not once the page settles`() {
+        pager(today.minusDays(3))
+        compose.mainClock.autoAdvance = false
+
+        compose.onNodeWithTag(PAGER).performTouchInput { swipeLeft(startX = centerX, endX = centerX - width / 4f, durationMillis = 50) }
+        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeByFrame()
+
+        assertEquals(today.minusDays(2), turned)
+        assertTrue(compose.onNodeWithText("Day ${today.minusDays(2)}").getBoundsInRoot().left > 0.dp)
     }
 
     @Test
@@ -93,7 +107,7 @@ class DayPagerTest {
 
         swipe { swipeRight() }
 
-        assertEquals(today.minusDays(4), settled)
+        assertEquals(today.minusDays(4), turned)
     }
 
     @Test
@@ -101,10 +115,10 @@ class DayPagerTest {
         pager(today)
 
         swipe { swipeLeft() }
-        assertNull(settled)
+        assertNull(turned)
 
         swipe { swipeRight() }
-        assertEquals(today.minusDays(1), settled)
+        assertEquals(today.minusDays(1), turned)
     }
 
     @Test
@@ -113,7 +127,7 @@ class DayPagerTest {
 
         swipe { swipeLeft(startX = centerX, endX = centerX - width / 10f, durationMillis = 1_000) }
 
-        assertNull(settled)
+        assertNull(turned)
         compose.onNodeWithText("Day ${today.minusDays(3)}").assertIsDisplayed()
     }
 
@@ -123,7 +137,7 @@ class DayPagerTest {
 
         swipe { swipeRight() }
 
-        assertEquals(today.minusDays(2), settled)
+        assertEquals(today.minusDays(2), turned)
     }
 
     @Test
