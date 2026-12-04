@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import io.github.valeronm.breadcrumb.R
 import io.github.valeronm.breadcrumb.data.AndroidDistance
 import io.github.valeronm.breadcrumb.data.db.TrackSummary
+import io.github.valeronm.breadcrumb.domain.places.PlaceCategory
 import io.github.valeronm.breadcrumb.domain.places.PlaceResolver
 import io.github.valeronm.breadcrumb.domain.timeline.HiddenStay
 import io.github.valeronm.breadcrumb.domain.timeline.StayDeriver
@@ -215,15 +217,7 @@ internal fun TrackRow(
     val chained = trip.chained
     var expanded by rememberSaveable(main.id) { mutableStateOf(false) }
     Box {
-        // A soft delete: undoable from the snackbar and, after that, from Recently deleted.
-        SwipeActionRow(
-            shape = shape,
-            containerColor = MaterialTheme.colorScheme.errorContainer,
-            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-            icon = Icons.Filled.Delete,
-            iconDescription = stringResource(R.string.common_delete),
-            onDismiss = onDelete,
-        ) {
+        TripDeleteSwipe(shape, onDelete) {
             TripCard(
                 trip = trip,
                 clocks = clocks,
@@ -250,23 +244,39 @@ internal fun TrackRow(
             )
         }
         // Outside the swipe, so the mark holds still while the card slides away under it.
-        onShowHiddenStay?.let { HiddenStayMark(it, Modifier.align(Alignment.TopEnd)) }
+        onShowHiddenStay?.let {
+            HiddenStayMark(
+                it,
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = -LIST_ROW_END_PADDING, y = -(ROW_SEAM + HIDDEN_STAY_MARK_SIZE) / 2),
+            )
+        }
     }
+}
+
+/** A soft delete: undoable from the snackbar and, after that, from Recently deleted. */
+@Composable
+internal fun TripDeleteSwipe(shape: RoundedCornerShape, onDelete: () -> Unit, content: @Composable () -> Unit) {
+    SwipeActionRow(
+        shape = shape,
+        containerColor = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        icon = Icons.Filled.Delete,
+        iconDescription = stringResource(R.string.common_delete),
+        onDismiss = onDelete,
+        content = content,
+    )
 }
 
 internal val ROW_SEAM = 2.dp
 
-private val HIDDEN_STAY_MARK_SIZE = 22.dp
+internal val HIDDEN_STAY_MARK_SIZE = 22.dp
 
-/**
- * The hidden stay this marks sat between this row and the one above. In the start column the mark
- * reads as one more activity disc.
- */
 @Composable
-private fun HiddenStayMark(onShow: () -> Unit, modifier: Modifier) {
+internal fun HiddenStayMark(onShow: () -> Unit, modifier: Modifier) {
     Box(
         modifier
-            .offset(x = -LIST_ROW_END_PADDING, y = -(ROW_SEAM + HIDDEN_STAY_MARK_SIZE) / 2)
             .size(HIDDEN_STAY_MARK_SIZE)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.secondaryContainer)
@@ -292,8 +302,18 @@ internal fun StayRow(
     onHide: (HiddenStay) -> Unit,
     onClick: () -> Unit,
 ) {
-    val card = @Composable { StayCard(item, shape, highlighted, zone, onClick) }
-    when (val swipe = item.swipe) {
+    StaySwipeable(item.swipe, shape, onMerge, onHide) { StayCard(item, shape, highlighted, zone, onClick) }
+}
+
+@Composable
+internal fun StaySwipeable(
+    swipe: StaySwipe?,
+    shape: RoundedCornerShape,
+    onMerge: (TrackMerge.Plan) -> Unit,
+    onHide: (HiddenStay) -> Unit,
+    card: @Composable () -> Unit,
+) {
+    when (swipe) {
         is StaySwipe.Merge -> MergeSwipeable(swipe.plan, shape, onMerge, card)
 
         is StaySwipe.Hide -> IntervalSwipeRow(
@@ -309,7 +329,7 @@ internal fun StayRow(
 }
 
 @Composable
-private fun MergeSwipeable(
+internal fun MergeSwipeable(
     plan: TrackMerge.Plan?,
     shape: RoundedCornerShape,
     onMerge: (TrackMerge.Plan) -> Unit,
@@ -356,7 +376,7 @@ internal fun StayCard(
     onClick: () -> Unit,
 ) {
     val stay = item.stay
-    val visits = item.place?.takeUnless { it.isNamed }?.visitCount?.takeIf { it >= PlaceResolver.NOTABLE_VISIT_MIN }
+    val visits = notableVisits(item.place)
     // Worded here: the annotated-string builder below is not a composable scope, and every one of
     // these brackets a clock time it draws rather than interpolates.
     val visitsText = visits?.let { visitCountLabel(it) }
@@ -430,7 +450,7 @@ internal fun StayRowCard(
         highlighted = highlighted,
         icon = category.discIcon,
         disc = disc,
-        iconDescription = category?.let { stringResource(it.labelRes) } ?: stringResource(R.string.place_stay),
+        iconDescription = stayDiscDescription(category),
         // A badge rather than the glyph: being mergeable is a fact about the stay, while the glyph
         // answers where the user was.
         badge = if (mergeable) Icons.Filled.Pause else null,
@@ -438,9 +458,7 @@ internal fun StayRowCard(
         marks = listOfNotNull(place?.place?.mark),
         // The atlas's city stands in where the user has said nothing, dimmed so it never reads as a
         // name they chose.
-        title = place?.name ?: stringResource(
-            if (mergeable) R.string.timeline_short_stop else R.string.timeline_stayed,
-        ),
+        title = stayTitle(place, mergeable),
         titleColor = statedTitleColor(place?.isNamed == true),
         subtitle = subtitle,
         trailing = trailing,
@@ -554,20 +572,27 @@ internal fun GapCard(
     }
 }
 
+/** Tertiary marks a mergeable interval, the accent the short-stop row wears. */
 @Composable
-private fun GapConnector(mergeable: Boolean) {
-    // Tertiary marks a mergeable interval throughout the timeline — the same accent the short-stop
-    // row wears, so the swipe is discoverable in both places.
-    val strokeColor = if (mergeable) {
-        MaterialTheme.colorScheme.tertiary
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-    }
-    // Built once, not per draw pass — the ripple invalidates the row on every press.
+internal fun gapConnectorColor(mergeable: Boolean): Color = if (mergeable) {
+    MaterialTheme.colorScheme.tertiary
+} else {
+    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+}
+
+/** Built once, not per draw pass — the ripple invalidates the row on every press. */
+@Composable
+internal fun rememberGapDash(): PathEffect {
     val density = LocalDensity.current
-    val dashEffect = remember(density) {
+    return remember(density) {
         with(density) { PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 6.dp.toPx())) }
     }
+}
+
+@Composable
+private fun GapConnector(mergeable: Boolean) {
+    val strokeColor = gapConnectorColor(mergeable)
+    val dashEffect = rememberGapDash()
     Canvas(modifier = Modifier.width(36.dp).height(24.dp)) {
         drawLine(
             color = strokeColor,
@@ -595,3 +620,16 @@ private fun GapPlaceLine(
 @Composable
 @ReadOnlyComposable
 internal fun visitCountLabel(n: Int): String = pluralStringResource(R.plurals.timeline_visits, n, n)
+
+internal fun notableVisits(place: PlaceResolver.ResolvedStay?): Int? =
+    place?.takeUnless { it.isNamed }?.visitCount?.takeIf { it >= PlaceResolver.NOTABLE_VISIT_MIN }
+
+@Composable
+@ReadOnlyComposable
+internal fun stayDiscDescription(category: PlaceCategory?): String =
+    category?.let { stringResource(it.labelRes) } ?: stringResource(R.string.place_stay)
+
+@Composable
+@ReadOnlyComposable
+internal fun stayTitle(place: PlaceResolver.ResolvedStay?, mergeable: Boolean): String =
+    place?.name ?: stringResource(if (mergeable) R.string.timeline_short_stop else R.string.timeline_stayed)

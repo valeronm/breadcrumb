@@ -66,6 +66,18 @@ class StayBoundsTest {
         assertEquals(cases.map { it.second }, cases.map { it.first.withDuration })
     }
 
+    @Test fun `the gutter holds a start only where the row holds one`() {
+        val cases = listOf<Pair<StayBounds, Long?>>(
+            StayBounds.AllDay to null,
+            StayBounds.Until(END) to null,
+            StayBounds.From(START) to START,
+            StayBounds.Since(START) to START,
+            StayBounds.At(START) to START,
+            StayBounds.Between(START, END) to START,
+        )
+        assertEquals(cases.map { it.second }, cases.map { it.first.gutterTime })
+    }
+
     /** A stay the day slicing left alone — both bounds its own. */
     private fun uncut(start: Long, end: Long?) =
         stayBounds(start, end, holdsStart = true, holdsEnd = true)

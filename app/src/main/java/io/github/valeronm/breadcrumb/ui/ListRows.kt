@@ -819,7 +819,7 @@ internal fun partSpan(part: TrackSummary, clocks: Clocks): AnnotatedString =
 
 /** A track row's title: what moved, and how far where that is known. */
 @Composable
-private fun trackRowTitle(activityName: String, lengthM: Double?): String =
+internal fun trackRowTitle(activityName: String, lengthM: Double?): String =
     if (lengthM == null) activityName else "$activityName · " + distanceText(lengthM)
 
 /**

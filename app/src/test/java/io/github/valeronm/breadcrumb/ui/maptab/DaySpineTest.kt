@@ -1,0 +1,272 @@
+package io.github.valeronm.breadcrumb.ui.maptab
+
+import android.content.Context
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import io.github.valeronm.breadcrumb.R
+import io.github.valeronm.breadcrumb.data.db.Place
+import io.github.valeronm.breadcrumb.data.db.TrackSummary
+import io.github.valeronm.breadcrumb.domain.ActivityType
+import io.github.valeronm.breadcrumb.domain.Coordinate
+import io.github.valeronm.breadcrumb.domain.places.PlaceResolver
+import io.github.valeronm.breadcrumb.domain.timeline.HiddenStay
+import io.github.valeronm.breadcrumb.domain.timeline.StayDeriver
+import io.github.valeronm.breadcrumb.domain.timeline.TimelineItem
+import io.github.valeronm.breadcrumb.domain.timeline.Trip
+import io.github.valeronm.breadcrumb.domain.tracks.TrackOrigin
+import io.github.valeronm.breadcrumb.ui.AppTestTheme
+import io.github.valeronm.breadcrumb.ui.format.ReaderClock
+import io.github.valeronm.breadcrumb.ui.format.durationSymbols
+import io.github.valeronm.breadcrumb.ui.format.formatDurationMs
+import io.github.valeronm.breadcrumb.ui.format.readerClockOf
+import io.github.valeronm.breadcrumb.ui.timeline.StayBounds
+import io.github.valeronm.breadcrumb.ui.timeline.TimelineRowActions
+import io.github.valeronm.breadcrumb.ui.timeline.stayBounds
+import io.github.valeronm.breadcrumb.ui.timeline.timelineZone
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.time.LocalDate
+import java.time.ZoneId
+
+@RunWith(RobolectricTestRunner::class)
+class DaySpineTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
+
+    private val zone: ZoneId get() = timelineZone()
+
+    private val clock: ReaderClock = readerClockOf(ApplicationProvider.getApplicationContext())
+
+    private var opened: Long? = null
+    private var openedGap: Long? = null
+    private var shownStay: HiddenStay? = null
+
+    private val actions = TimelineRowActions(
+        onOpen = { opened = it },
+        onOpenTrip = {},
+        onDelete = {},
+        onReplay = null,
+        onShowStay = { shownStay = it },
+        onOpenRecording = {},
+        onMerge = {},
+        onHide = {},
+        onOpenStay = {},
+        onOpenGap = { openedGap = it },
+    )
+
+    private fun spine(newestFirst: List<TimelineItem>, anchoredAtEnd: Boolean = false) {
+        compose.setContent {
+            AppTestTheme { DaySpine(newestFirst, anchoredAtEnd, actions, endPadding = 16.dp, background = Color.Black) }
+        }
+    }
+
+    @Test
+    fun `the day reads morning at the top, opened at its start`() {
+        spine(listOf(stay(noon + 2 * HOUR, noon + 3 * HOUR, "Later"), trip(noon + HOUR), stay(noon, noon + HOUR, "Earlier")))
+
+        assertMorningOnTop()
+    }
+
+    @Test
+    fun `the day reads morning at the top, opened at its end`() {
+        spine(
+            listOf(stay(noon + 2 * HOUR, noon + 3 * HOUR, "Later"), trip(noon + HOUR), stay(noon, noon + HOUR, "Earlier")),
+            anchoredAtEnd = true,
+        )
+
+        assertMorningOnTop()
+    }
+
+    private fun assertMorningOnTop() {
+        val earlier = compose.onNodeWithText("Earlier").getBoundsInRoot().top
+        val later = compose.onNodeWithText("Later").getBoundsInRoot().top
+        assertTrue("the earlier stay sits above the later one", earlier < later)
+    }
+
+    @Test
+    fun `a stay stamps its start beside it and states how long it lasted`() {
+        spine(listOf(stay(noon, noon + HOUR, "Café")))
+
+        compose.onNodeWithText(clock.time(noon, zone)).assertIsDisplayed()
+        compose.onNodeWithText(durationOf(HOUR), substring = true).assertIsDisplayed()
+        compose.onNodeWithText(clock.time(noon + HOUR, zone), substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a stay the day cut at its start states its end in words and stamps no start`() {
+        spine(listOf(stay(midnight, noon, "Home", holdsStart = false)))
+
+        compose.onNodeWithText(context.getString(R.string.timeline_stay_until, clock.time(noon, zone))).assertIsDisplayed()
+        compose.onNodeWithText(clock.time(midnight, zone)).assertDoesNotExist()
+    }
+
+    /**
+     * The gutter's time and the worded end are decided apart, so a case reaching neither would show no
+     * time at all. [statedTime] is exhaustive: a case added later does not compile here until it says
+     * which of the two it shows.
+     */
+    @Test
+    fun `every stay case states its time, in the gutter or in words`() {
+        val stays = listOf(
+            stay(midnight - DAY_MS, midnight, "All day", holdsStart = false, holdsEnd = false),
+            stay(midnight, midnight + HOUR, "Until", holdsStart = false),
+            stay(midnight + 3 * HOUR, midnight + 4 * HOUR, "Between"),
+            stay(midnight + 5 * HOUR, midnight + 5 * HOUR + 20_000, "At"),
+            stay(midnight + 7 * HOUR, midnight + DAY_MS, "From", holdsEnd = false),
+            stay(midnight + 9 * HOUR, null, "Since"),
+        )
+        spine(stays.asReversed())
+
+        for (item in stays) {
+            val bounds = stayBounds(item.stay.start, item.stay.end, item.holdsStart, item.holdsEnd)
+            compose.onNodeWithText(statedTime(bounds)).assertExists()
+        }
+    }
+
+    private fun statedTime(bounds: StayBounds): String = when (bounds) {
+        StayBounds.AllDay -> context.getString(R.string.timeline_all_day)
+        is StayBounds.Until -> context.getString(R.string.timeline_stay_until, clock.time(bounds.end, zone))
+        is StayBounds.From -> clock.time(bounds.start, zone)
+        is StayBounds.Since -> clock.time(bounds.start, zone)
+        is StayBounds.At -> clock.time(bounds.moment, zone)
+        is StayBounds.Between -> clock.time(bounds.start, zone)
+    }
+
+    @Test
+    fun `a trip leads with its activity, stamps no start and opens on a tap`() {
+        spine(listOf(trip(noon)))
+
+        compose.onNodeWithText(context.getString(R.string.activity_driving), substring = true).performClick()
+        compose.onNodeWithText(clock.time(noon, zone), substring = true).assertDoesNotExist()
+        assertEquals(TRIP_ID, opened)
+    }
+
+    @Test
+    fun `a trip offers its delete under a swipe`() {
+        spine(listOf(trip(noon)))
+
+        compose.onNodeWithContentDescription(context.getString(R.string.common_delete)).assertExists()
+    }
+
+    @Test
+    fun `a trip a hidden stay follows offers to show it`() {
+        val hidden = HiddenStay(beforeId = TRIP_ID, afterId = TRIP_ID + 1)
+        spine(listOf(TimelineItem.TrackItem(tripOf(noon), hiddenStayAfter = hidden)))
+
+        compose.onNodeWithContentDescription(context.getString(R.string.timeline_show_hidden_stay)).performClick()
+
+        assertEquals(hidden, shownStay)
+    }
+
+    @Test
+    fun `a hidden stay sits between its trip and the row after, opened at the start`() {
+        assertHiddenStayBetween(anchoredAtEnd = false)
+    }
+
+    @Test
+    fun `a hidden stay sits between its trip and the row after, opened at the end`() {
+        assertHiddenStayBetween(anchoredAtEnd = true)
+    }
+
+    private fun assertHiddenStayBetween(anchoredAtEnd: Boolean) {
+        val hidden = HiddenStay(beforeId = TRIP_ID, afterId = TRIP_ID + 1)
+        spine(
+            listOf(stay(noon + 2 * HOUR, null, "Later"), TimelineItem.TrackItem(tripOf(noon), hiddenStayAfter = hidden)),
+            anchoredAtEnd,
+        )
+
+        val trip = compose.onNodeWithText(durationOf(HOUR)).getBoundsInRoot()
+        val mark = compose.onNodeWithContentDescription(context.getString(R.string.timeline_show_hidden_stay))
+            .getBoundsInRoot()
+        val later = compose.onNodeWithText("Later").getBoundsInRoot()
+        assertTrue("the mark ${mark.top} clears the trip's text ${trip.bottom}", mark.top >= trip.bottom)
+        assertTrue("the mark ${mark.bottom} clears the next row's text ${later.top}", mark.bottom <= later.top)
+    }
+
+    @Test
+    fun `a gap names the places at both its ends, says how long it ran and opens as one`() {
+        spine(listOf(gap(noon, noon + HOUR).copy(fromPlace = resolved("Left"), toPlace = resolved("Right"))))
+
+        compose.onNodeWithText("Left").assertIsDisplayed()
+        compose.onNodeWithText("Right").assertIsDisplayed()
+        compose.onNodeWithText(durationOf(HOUR)).performClick()
+        assertEquals(GAP_AFTER, openedGap)
+    }
+
+    private fun stay(
+        start: Long,
+        end: Long?,
+        label: String,
+        holdsStart: Boolean = true,
+        holdsEnd: Boolean = true,
+    ) = TimelineItem.StayItem(
+        stay = StayDeriver.Stay(start = start, end = end, afterTrackId = start, clusterId = 0),
+        place = resolved(label),
+        zone = zone,
+        holdsStart = holdsStart,
+        holdsEnd = holdsEnd,
+    )
+
+    private fun tripOf(start: Long) = Trip(
+        TrackSummary(
+            id = TRIP_ID,
+            activityType = ActivityType.DRIVING.name,
+            startedAt = start,
+            endedAt = start + HOUR,
+            distanceMeters = 5_000.0,
+            pointCount = 100,
+            ignoredCount = 0,
+            source = TrackOrigin.RECORDED.code,
+            startPlaceId = null,
+            endPlaceId = null,
+            hidesStayBefore = false,
+            hidesStayAfter = false,
+        ),
+    )
+
+    private fun trip(start: Long) = TimelineItem.TrackItem(tripOf(start))
+
+    private fun gap(start: Long, end: Long) = TimelineItem.GapItem(
+        gap = StayDeriver.Gap(start = start, end = end, afterTrackId = GAP_AFTER),
+        departureZone = zone,
+        arrivalZone = zone,
+        holdsDeparture = true,
+        holdsArrival = true,
+    )
+
+    private fun resolved(label: String) = PlaceResolver.ResolvedStay(
+        place = Place(id = 1, label = label, lat = ORIGIN.lat, lon = ORIGIN.lon, createdAt = 0, radiusM = 60.0),
+        visitCount = 1,
+        centroid = ORIGIN,
+        radiusM = 150.0,
+    )
+
+    private val midnight: Long get() = DAY.atStartOfDay(zone).toInstant().toEpochMilli()
+
+    private val noon: Long get() = midnight + 12 * HOUR
+
+    private fun durationOf(ms: Long) = formatDurationMs(ms, durationSymbols(context))
+
+    private companion object {
+        val ORIGIN = Coordinate(lat = 1.0, lon = -2.0)
+        val DAY: LocalDate = LocalDate.of(2021, 3, 4)
+        const val HOUR = 3_600_000L
+        const val DAY_MS = 24 * HOUR
+        const val TRIP_ID = 7L
+        const val GAP_AFTER = 9L
+    }
+}

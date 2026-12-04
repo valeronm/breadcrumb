@@ -1,15 +1,13 @@
 package io.github.valeronm.breadcrumb.ui.maptab
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -33,7 +31,6 @@ import io.github.valeronm.breadcrumb.ui.MapSheetPage
 import io.github.valeronm.breadcrumb.ui.SheetSize
 import io.github.valeronm.breadcrumb.ui.TrackListViewModel
 import io.github.valeronm.breadcrumb.ui.UndoSnackbar
-import io.github.valeronm.breadcrumb.ui.groupedRowShape
 import io.github.valeronm.breadcrumb.ui.map.CameraCarry
 import io.github.valeronm.breadcrumb.ui.map.MapLibreDayMap
 import io.github.valeronm.breadcrumb.ui.map.MyLocationControl
@@ -43,14 +40,11 @@ import io.github.valeronm.breadcrumb.ui.map.rememberStayPlaces
 import io.github.valeronm.breadcrumb.ui.places.isListed
 import io.github.valeronm.breadcrumb.ui.timeline.DaySelector
 import io.github.valeronm.breadcrumb.ui.timeline.DayTotals
-import io.github.valeronm.breadcrumb.ui.timeline.ROW_SEAM
-import io.github.valeronm.breadcrumb.ui.timeline.TimelineItemRow
 import io.github.valeronm.breadcrumb.ui.timeline.TimelineRowActions
 import io.github.valeronm.breadcrumb.ui.timeline.TravelHeading
 import io.github.valeronm.breadcrumb.ui.timeline.rememberAwayDays
 import io.github.valeronm.breadcrumb.ui.timeline.rememberDayItems
 import io.github.valeronm.breadcrumb.ui.timeline.rememberDayLines
-import io.github.valeronm.breadcrumb.ui.timeline.rowKey
 import io.github.valeronm.breadcrumb.ui.timeline.shownTimeline
 import io.github.valeronm.breadcrumb.ui.timeline.timelineRowActions
 import io.github.valeronm.breadcrumb.ui.timeline.timelineZone
@@ -145,7 +139,10 @@ internal fun MapTab(
             }
             DayTotals(dayTracks, dayItems, Modifier.padding(start = 16.dp, top = 2.dp, end = 16.dp, bottom = 10.dp))
         },
-        raised = { _, endPadding -> DayRows(dayItems, actions, endPadding) },
+        raised = { shownDay, endPadding ->
+            // A list per day, so each opens at its own anchor rather than where the last one was left.
+            key(shownDay) { DayRows(dayItems, today = shownDay == LocalDate.now(timelineZone()), actions, endPadding) }
+        },
         map = { _, _, obscured ->
             MapLibreDayMap(
                 lines = load.lines,
@@ -167,18 +164,12 @@ internal fun MapTab(
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DayRows(items: List<TimelineItem>, actions: TimelineRowActions, endPadding: Dp) {
+private fun DayRows(items: List<TimelineItem>, today: Boolean, actions: TimelineRowActions, endPadding: Dp) {
     if (items.isEmpty()) {
         EmptyState(stringResource(R.string.timeline_map_empty_day), Modifier.fillMaxWidth().padding(24.dp))
         return
     }
-    LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = endPadding),
-        verticalArrangement = Arrangement.spacedBy(ROW_SEAM),
-    ) {
-        itemsIndexed(items, key = { _, item -> item.rowKey() }) { index, item ->
-            TimelineItemRow(item, groupedRowShape(index, items.size), highlighted = false, actions)
-        }
-    }
+    DaySpine(items, anchoredAtEnd = today, actions, endPadding, background = BottomSheetDefaults.ContainerColor)
 }

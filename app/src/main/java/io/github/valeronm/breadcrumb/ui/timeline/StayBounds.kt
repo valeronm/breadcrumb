@@ -44,6 +44,16 @@ internal sealed interface StayBounds {
             AllDay, is Until, is From -> false
             is Since, is At, is Between -> true
         }
+
+    /** The stay's start, where the day holds it. */
+    val gutterTime: Long?
+        get() = when (this) {
+            AllDay, is Until -> null
+            is Since -> start
+            is From -> start
+            is At -> moment
+            is Between -> start
+        }
 }
 
 /**
