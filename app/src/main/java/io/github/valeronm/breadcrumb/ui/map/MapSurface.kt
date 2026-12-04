@@ -28,6 +28,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -271,28 +272,35 @@ private fun MapOverlay(
     corner: @Composable () -> Unit,
 ) {
     val indent = Modifier.padding(start = MapInset)
+    // The bottom-left corner is the one no screen puts a control in. Narrower than the map by a corner
+    // control, so a long credit wraps rather than running under one.
+    val bottomStart = Modifier.padding(end = CornerControlReach + 8.dp)
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            bottomStart
+                .align(Alignment.BottomStart)
+                .offset { IntOffset(0, -coverage.obscured().lowered) }
+                .onSizeChanged { coverage.creditPx = it.height },
+        ) { CreditSurface(coverage) }
+        Column(
+            bottomStart
+                .align(Alignment.BottomStart)
+                .offset { IntOffset(0, -coverage.obscured().aboveCredit(coverage.creditPx)) },
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // Left out of the fits, so a map frames alike with Debug tools on or off.
+            if (DebugTools.enabled) ZoomReadout(zoom, indent)
+            // Composed even when empty, so a legend that goes away measures as nothing.
+            Column(Modifier.onSizeChanged { coverage.legendPx = it.height }) {
+                legend?.let { Column(indent.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = it) }
+            }
+        }
+    }
     Box(
         Modifier
             .fillMaxSize()
             .offset { IntOffset(0, -coverage.obscured().bottom) },
     ) {
-        // The bottom-left corner is the one no screen puts a control in.
-        Column(
-            // Narrower than the map by a corner control, so a long credit wraps rather than running under one.
-            Modifier
-                .align(Alignment.BottomStart)
-                .padding(end = CornerControlReach + 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (DebugTools.enabled) ZoomReadout(zoom, indent)
-            Column(
-                Modifier.onSizeChanged { coverage.cornerPx = it.height },
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                legend?.let { Column(indent, verticalArrangement = Arrangement.spacedBy(8.dp), content = it) }
-                CreditSurface(coverage)
-            }
-        }
         if (crosshair) AimCrosshair()
         MapCorner(coverage.away, onReset, corner)
     }
@@ -308,8 +316,8 @@ private fun CreditSurface(coverage: Coverage) {
     val color = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f)
     val sheetCorner = (BottomSheetDefaults.ExpandedShape as CornerBasedShape).topStart
     // A sheet over the map's bottom edge rounds away from it at its corner, uncovering the map beside
-    // the credit. Derived, so a drag redraws the credit only where a sheet reaches or leaves that edge.
-    val overSheet by remember(coverage) { derivedStateOf { coverage.obscured().bottom > 0 } }
+    // the credit. Derived, so a drag never redraws the credit.
+    val overSheet by remember(coverage) { derivedStateOf { coverage.obscured().lowered > 0 } }
     Box(
         Modifier.drawBehind {
             val under = if (overSheet) sheetCorner.toPx(size, this) else 0f
@@ -332,8 +340,8 @@ private fun ZoomReadout(zoom: FloatState, modifier: Modifier) {
 
 /**
  * Per-[MapView] mutable state held outside Compose's snapshot system: a remembered plain object, not a
- * snapshot state, so writing it never recomposes. [Coverage.stand] is the exception, being what draws
- * the reset button.
+ * snapshot state, so writing it never recomposes. [Coverage.stand], which draws the reset button, and
+ * [Coverage.creditPx], which places the legend, are the exceptions.
  */
 private class MapHost(carried: CameraStand) {
     var map: MapLibreMap? = null
@@ -590,8 +598,13 @@ internal fun showsWell(map: MapLibreMap, positions: List<LatLng>): Boolean {
     }
 }
 
-/** How far, in pixels, a screen's own controls cover a map from its top and bottom edges. */
-internal data class MapInsets(val top: Int, val bottom: Int) {
+/**
+ * How far, in pixels, a screen's own controls cover a map from its top and bottom edges. [lowered] is
+ * what a sheet covers at its lowest stop: the map's credit stays there, under a sheet that rises.
+ */
+internal data class MapInsets(val top: Int, val bottom: Int, val lowered: Int = bottom) {
+    fun aboveCredit(creditPx: Int): Int = maxOf(bottom, lowered + creditPx)
+
     companion object {
         val NONE = MapInsets(0, 0)
     }
@@ -606,7 +619,8 @@ internal enum class CameraStand { FRAMED, OFF_FRAME, MOVED }
  *  them — and whether its camera has left the frame fitted inside the rest. */
 private class Coverage(carried: CameraStand) {
     var obscured: () -> MapInsets = { MapInsets.NONE }
-    var cornerPx = 0
+    var creditPx by mutableIntStateOf(0)
+    var legendPx = 0
     val stand = mutableStateOf(carried)
     val away = derivedStateOf { stand.value != CameraStand.FRAMED }
 }
@@ -622,7 +636,7 @@ private val coverages = WeakHashMap<MapLibreMap, Coverage>()
 internal fun covered(map: MapLibreMap, controls: MapInsets? = null): MapInsets {
     val coverage = coverages[map] ?: return MapInsets.NONE
     val obscured = controls ?: Snapshot.withoutReadObservation(coverage.obscured)
-    return obscured.copy(bottom = obscured.bottom + coverage.cornerPx)
+    return obscured.copy(bottom = obscured.aboveCredit(coverage.creditPx) + coverage.legendPx)
 }
 
 /** Marks [map]'s camera as having left its fitted frame by a move no gesture made. */
@@ -688,8 +702,10 @@ internal class MapCover {
     /** Unset until the sheet is first laid out, when nothing is known to cover the map. */
     var sheetTop by mutableFloatStateOf(Float.NaN)
 
-    fun insets(): MapInsets = MapInsets(
-        top = (headerBottom - mapTop).roundToInt().coerceAtLeast(0),
-        bottom = if (sheetTop.isNaN()) 0 else (mapBottom - sheetTop).roundToInt().coerceAtLeast(0),
-    )
+    var loweredPx by mutableIntStateOf(0)
+
+    fun insets(): MapInsets {
+        val bottom = if (sheetTop.isNaN()) 0 else (mapBottom - sheetTop).roundToInt().coerceAtLeast(0)
+        return MapInsets(top = (headerBottom - mapTop).roundToInt().coerceAtLeast(0), bottom = bottom, lowered = loweredPx)
+    }
 }

@@ -51,6 +51,7 @@ import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -68,6 +69,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -325,6 +327,9 @@ internal fun AddTripScreen(
     val stayBeforeMs = stay(touchingBefore?.side, origin.side(departMs))
     val stayAfterMs = stay(destination.side(arriveMs), touchingAfter?.side)
     val cover = remember { MapCover() }
+    val peekHeight = BottomSheetDefaults.SheetPeekHeight + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val peekPx = with(LocalDensity.current) { peekHeight.roundToPx() }
+    SideEffect(peekPx) { cover.loweredPx = peekPx }
     fun pick(end: ManualPath.End) {
         state.picking = end
         if (sheetState.currentValue == SheetValue.Expanded) {
@@ -337,8 +342,7 @@ internal fun AddTripScreen(
             sheetState,
         ),
         containerColor = MaterialTheme.colorScheme.background,
-        sheetPeekHeight = BottomSheetDefaults.SheetPeekHeight +
-            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+        sheetPeekHeight = peekHeight,
         sheetDragHandle = {
             BottomSheetDefaults.DragHandle(
                 Modifier.onGloballyPositioned { cover.sheetTop = it.boundsInWindow().top },

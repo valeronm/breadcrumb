@@ -161,6 +161,24 @@ class MapSheetPageTest {
     }
 
     @Test
+    fun `the map keeps being told what the lowered sheet covers as the sheet rises`() {
+        var resting = 0
+        var obscured: () -> MapInsets = { MapInsets.NONE }
+        halfStopPage(
+            onRestingHeight = { resting = it },
+            raised = { manyRows() },
+            map = { _, _, insets -> obscured = insets },
+        )
+        compose.waitForIdle()
+        val lowered = resting
+
+        expand()
+
+        assertTrue("the half stop covers ${obscured().bottom}, past $lowered", obscured().bottom > lowered)
+        assertEquals(lowered, obscured().lowered)
+    }
+
+    @Test
     fun `a sheet expanded once comes to rest at its half stop`() {
         halfStopPage(
             raised = { Box(Modifier.height(4000.dp)) },

@@ -178,6 +178,7 @@ internal fun <T : Any> MapSheetPage(
                 null -> null
             }
             SideEffect(restingPx) { restingPx?.let(onRestingHeight) }
+            SideEffect(loweredPx) { cover.loweredPx = loweredPx }
             var settledPeekPx by remember { mutableIntStateOf(0) }
             LaunchedEffect(sheet) {
                 snapshotFlow { peekPx.takeIf { restingStop() == SheetStop.Lowered } }.collect { px -> if (px != null) settledPeekPx = px }
