@@ -209,7 +209,7 @@ internal fun MapTab(
         // The tabs' own bar takes the navigation bar's inset.
         bottomInset = WindowInsets(0, 0, 0, 0),
         topInset = WindowInsets.statusBars,
-        size = if (tripShown) SheetSize.Wraps else SheetSize.Stops(halfShare = 0.5f),
+        size = if (tripShown) SheetSize.WrapsInSteps else SheetSize.Stops(halfShare = 0.5f),
         onRestingHeight = {
             restingPx = it
             restedUnderTrip = tripShown
@@ -242,8 +242,10 @@ internal fun MapTab(
             trip = subject as? Shown.OpenTrip,
             day = { DayPages(day, state, itemsByDay, awayDays, actions, sheet, onOpenJourney) },
         ) { open ->
-            Column(sheet.peek) {
-                TripHeader(open.focus, open.sheet.trip.zones, onClose = { state.closeTrip() })
+            Column(sheet.middle) {
+                Column(sheet.peek.padding(bottom = LoweredBarGap)) {
+                    TripHeader(open.focus, open.sheet.trip.zones, onClose = { state.closeTrip() })
+                }
                 TripSheetPeek(open.sheet, open.focus)
             }
             TripSheetRaised(
@@ -318,8 +320,7 @@ private fun DayPages(
         Column {
             // Only the shown day's date bar is measured as the peek: a neighbor's would move the
             // sheet mid-swipe, and the bar is the one part every day draws at one height.
-            // Padded below as the handle is above, centering the bar between the sheet's top and the tab bar.
-            Column((if (pageDay == shownDay) sheet.peek else Modifier).padding(bottom = 8.dp)) {
+            Column((if (pageDay == shownDay) sheet.peek else Modifier).padding(bottom = LoweredBarGap)) {
                 DaySelector(pageDay, earliest = FIRST_PAGED_DAY) { state.day = it }
             }
             awayDays[pageDay]?.let {
@@ -334,6 +335,9 @@ private fun DayPages(
         }
     }
 }
+
+/** Below the bar a lowered sheet shows, as the handle is above it, centering the bar between the sheet's top and the tab bar. */
+private val LoweredBarGap = 8.dp
 
 private data class DayDrawing(
     val lines: List<JourneyLine>,

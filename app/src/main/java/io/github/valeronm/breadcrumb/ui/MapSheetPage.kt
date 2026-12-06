@@ -75,6 +75,12 @@ internal sealed interface SheetSize {
     data object Wraps : SheetSize
 
     /**
+     * As [Wraps], with a rest between its two: where what wears [SheetSlots.middle] ends. Its sheet
+     * opens there, and rests nowhere until that is measured.
+     */
+    data object WrapsInSteps : SheetSize
+
+    /**
      * Resting at the same heights whatever its rows hold: lowered, at [halfShare] of the page, and
      * raised just below the page's top inset. Its sheet is as tall as the stop it rests on, so its
      * rows scroll.
@@ -82,22 +88,26 @@ internal sealed interface SheetSize {
     data class Stops(val halfShare: Float) : SheetSize
 }
 
+/** Where a sheet of this size opens, and where a new lower key brings it. */
+private val SheetSize.home get() = if (this == SheetSize.WrapsInSteps) SheetStop.Half else SheetStop.Lowered
+
 /** Handed to the raised content, which places it inside its scroll where it has one. */
 private val SheetEndPadding = 16.dp
 
 /**
  * A page whose map fills the screen under a sheet about [subject]: lowered, the sheet shows [peek],
- * measured so the map frames its content above it; raised, [raised] follows. Until its peek's height
- * is known, the sheet stays below the screen. A change of [lowerKey] to anything but null after the first
- * composition lowers the sheet to its peek, and [map] is handed the peek's height as last measured with the
- * sheet settled at it and the count of lowerings that have settled, as keys for its frame. A host
- * whose own bottom bar takes the navigation bar's inset passes an empty [bottomInset], one whose
- * map runs under the status bar passes what covers it as [topInset], which the raised sheet stops
- * below. [size] sets where the sheet rests: turned from stops to wrapping, the sheet glides down to its
- * peek, and it glides back to the stop it left when its stops return. [raised] is handed the padding to
- * leave after its last row. [onRestingHeight] reports how much of the bottom the sheet covers each time
- * it comes to rest, and again once it rests under a new [size]; a raised sheet leaves too little map to
- * frame, so it reports the half stop's height, and one wrapping its content the lowered height.
+ * measured so the map frames its content above it; raised, [raised] follows. Until its peek's height is
+ * known, the sheet stays below the screen. A change of [lowerKey] to anything but null after the first
+ * composition brings the sheet to where its [size] opens, its peek unless it wraps in steps, and [map]
+ * is handed the peek's height as last measured with the sheet settled at it and the count of lowerings
+ * that have settled, as keys for its frame. A host whose own bottom bar takes the navigation bar's inset
+ * passes an empty [bottomInset], one whose map runs under the status bar passes what covers it as
+ * [topInset], which the raised sheet stops below. [size] sets where the sheet rests: turned from stops
+ * to wrapping, the sheet glides to where the new size opens, and it glides back to the stop it left when
+ * its stops return. [raised] is handed the padding to leave after its last row. [onRestingHeight]
+ * reports how much of the bottom the sheet covers each time it comes to rest, and again once it rests
+ * under a new [size]; a raised sheet leaves too little map to frame, so it reports its half or middle
+ * stop's height, and one wrapping with no middle its lowered height.
  */
 @Composable
 internal fun <T : Any> MapSheetPage(
@@ -118,9 +128,9 @@ internal fun <T : Any> MapSheetPage(
 
 /**
  * For content holding its peek and raised rows together, such as pages side by side: the sheet
- * measures whatever wears [peek].
+ * measures whatever wears [peek], and what wears [middle] around it for [SheetSize.WrapsInSteps].
  */
-internal class SheetSlots(val peek: Modifier, val endPadding: Dp)
+internal class SheetSlots(val peek: Modifier, val middle: Modifier, val endPadding: Dp)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -139,6 +149,7 @@ internal fun <T : Any> MapSheetPage(
     val cover = remember { MapCover() }
     var handlePx by remember { mutableIntStateOf(0) }
     var peekPx by remember { mutableIntStateOf(0) }
+    var middlePx by remember { mutableIntStateOf(0) }
     var sheetPx by remember { mutableIntStateOf(0) }
     val loweredPx = if (peekPx == 0) 0 else handlePx + peekPx + bottomInset.getBottom(density)
     val sheet = remember { AnchoredDraggableState(SheetStop.Lowered) }
@@ -149,12 +160,14 @@ internal fun <T : Any> MapSheetPage(
     var seenLowerKey by remember { mutableStateOf(lowerKey) }
     var sizedAs by remember { mutableStateOf(size) }
     var stopLeft by remember { mutableStateOf<SheetStop?>(null) }
-    var gliding by remember { mutableStateOf(false) }
+    // The stop the sheet is on its way to for its size, until that stop exists.
+    var wanted by remember { mutableStateOf(size.home.takeUnless { it == SheetStop.Lowered }) }
+    var glides by remember { mutableIntStateOf(0) }
     LaunchedEffect(lowerKey) {
         if (lowerKey != seenLowerKey) {
             seenLowerKey = lowerKey
             if (lowerKey != null) {
-                sheet.animateTo(SheetStop.Lowered)
+                sheet.animateTo(size.home.takeIf(sheet.anchors::hasPositionFor) ?: SheetStop.Lowered)
                 lowered++
             }
         }
@@ -167,32 +180,31 @@ internal fun <T : Any> MapSheetPage(
             val raisedPx = (pagePx - topInset.getTop(density)).coerceAtLeast(0)
             val (sizePx, halfPx) = when (size) {
                 SheetSize.Wraps -> sheetPx to null
+                SheetSize.WrapsInSteps -> sheetPx to (handlePx + middlePx + bottomInset.getBottom(density)).takeIf { middlePx > peekPx }
                 is SheetSize.Stops -> raisedPx to (pagePx * size.halfShare).toInt().coerceAtMost(raisedPx).takeIf { it > loweredPx }
             }
             val halfTop = halfPx?.let { (pagePx - it).toFloat() }
             val stops = remember(pagePx, loweredPx, sizePx, halfPx) { sheetStops(pagePx, loweredPx, sizePx, halfPx) }
             // Derived, so the rows are measured again only while the sheet is above its half stop.
-            val rowsPx by remember(halfPx, pagePx) {
-                derivedStateOf { halfPx?.let { half -> sheet.offset.takeUnless { it.isNaN() }?.let { (pagePx - it).roundToInt().coerceAtLeast(half) } } }
+            val rowsFromPx = halfPx.takeIf { size is SheetSize.Stops }
+            val rowsPx by remember(rowsFromPx, pagePx) {
+                derivedStateOf { rowsFromPx?.let { half -> sheet.offset.takeUnless { it.isNaN() }?.let { (pagePx - it).roundToInt().coerceAtLeast(half) } } }
             }
             SideEffect(stops, size) {
-                val switched = size != sizedAs
-                val target = when {
-                    !switched -> sheet.targetValue
-
-                    size is SheetSize.Stops -> stopLeft ?: SheetStop.Lowered
-
-                    else -> {
-                        stopLeft = sheet.targetValue
-                        SheetStop.Lowered
-                    }
-                }.takeIf(stops::hasPositionFor) ?: SheetStop.Lowered
-                sizedAs = size
+                if (size != sizedAs) {
+                    if (sizedAs is SheetSize.Stops) stopLeft = sheet.targetValue
+                    wanted = stopLeft.takeIf { size is SheetSize.Stops } ?: size.home
+                    sizedAs = size
+                }
+                val pending = wanted
+                val target = (pending ?: sheet.targetValue).takeIf(stops::hasPositionFor) ?: SheetStop.Lowered
+                if (pending == target) wanted = null
                 val from = sheet.offset
                 // Snaps a sheet nothing is moving.
                 sheet.updateAnchors(stops, target)
-                if (switched && !from.isNaN() && from != sheet.offset) {
-                    gliding = true
+                // A sheet still below the page, its peek unmeasured, is left where the snap put it.
+                if (pending != null && from < pagePx && from != stops.positionOf(target)) {
+                    glides++
                     // Undispatched, so the sheet is back where it was before a frame draws it at its new stop.
                     scope.launch(start = CoroutineStart.UNDISPATCHED) {
                         try {
@@ -206,18 +218,18 @@ internal fun <T : Any> MapSheetPage(
                                 }
                             }
                         } finally {
-                            gliding = false
+                            glides--
                         }
                     }
                 }
             }
 
             // Null while the sheet is moving, or about to for a new size.
-            fun restingStop() = sheet.settledValue.takeIf { it == sheet.targetValue && !gliding && size == sizedAs }
+            fun restingStop() = sheet.settledValue.takeIf { it == sheet.targetValue && glides == 0 && size == sizedAs && wanted == null }
             val restingPx = when (restingStop()) {
                 SheetStop.Lowered -> loweredPx
                 SheetStop.Half -> halfPx
-                SheetStop.Raised -> if (size is SheetSize.Stops) halfPx else loweredPx
+                SheetStop.Raised -> if (size is SheetSize.Stops) halfPx else halfPx ?: loweredPx
                 null -> null
             }
             // A sheet come to rest under a new size reports again, whether or not its height changed.
@@ -251,7 +263,7 @@ internal fun <T : Any> MapSheetPage(
                     .fillMaxWidth()
                     .layout { measurable, constraints ->
                         val placeable = when (size) {
-                            SheetSize.Wraps -> {
+                            SheetSize.Wraps, SheetSize.WrapsInSteps -> {
                                 measurable.measure(constraints.copy(minHeight = 0, maxHeight = raisedPx)).also { sheetPx = it.height }
                             }
 
@@ -293,7 +305,7 @@ internal fun <T : Any> MapSheetPage(
                             },
                     )
                     val shown = subject ?: return@Column
-                    val slots = remember { SheetSlots(Modifier.onSizeChanged { peekPx = it.height }, SheetEndPadding) }
+                    val slots = remember { SheetSlots(Modifier.onSizeChanged { peekPx = it.height }, Modifier.onSizeChanged { middlePx = it.height }, SheetEndPadding) }
                     Column(Modifier.windowInsetsPadding(bottomInset)) { content(shown, slots) }
                 }
             }
