@@ -32,6 +32,8 @@ class MapSheetStepsTest {
     @get:Rule
     val compose = createComposeRule()
 
+    private val tops = mutableListOf<Float>()
+
     @Test
     fun `a sheet wrapping in steps opens with its middle block showing and the rest below the page`() {
         steppedPage()
@@ -42,7 +44,7 @@ class MapSheetStepsTest {
 
     @Test
     fun `a sheet given the peek as its rest opens at its peek alone`() {
-        steppedPage(SheetRest().apply { stop = SheetStop.Lowered })
+        steppedPage(SheetRest().apply { this[SheetSize.WrapsInSteps] = SheetStop.Lowered })
         compose.waitForIdle()
 
         assertEquals(pageHeight(), peekBottom(), 1f)
@@ -50,10 +52,24 @@ class MapSheetStepsTest {
 
     @Test
     fun `a sheet given the top as its rest opens with all it holds`() {
-        steppedPage(SheetRest().apply { stop = SheetStop.Raised })
+        steppedPage(SheetRest().apply { this[SheetSize.WrapsInSteps] = SheetStop.Raised })
         compose.waitForIdle()
 
         assertTrue("the middle block ends at ${middleBottom()} of ${pageHeight()}", middleBottom() < pageHeight() - 1f)
+    }
+
+    @Test
+    fun `a sheet given the top as its rest before it has a subject opens there with no way up`() {
+        var subject by mutableStateOf<String?>(null)
+        steppedPage(SheetRest().apply { this[SheetSize.WrapsInSteps] = SheetStop.Raised }, subject = { subject })
+        compose.waitForIdle()
+
+        subject = "trip"
+        compose.waitForIdle()
+
+        val page = pageHeight()
+        val raised = tops.last()
+        assertTrue("the peek came by $tops on a page of $page", raised < page - MIDDLE_BLOCK && tops.all { it >= page || it <= raised + 1f })
     }
 
     @Test
@@ -61,11 +77,11 @@ class MapSheetStepsTest {
         val rest = SheetRest()
         steppedPage(rest)
         compose.waitForIdle()
-        assertEquals(SheetStop.Half, rest.stop)
+        assertEquals(SheetStop.Half, rest[SheetSize.WrapsInSteps])
 
         collapse()
 
-        assertEquals(SheetStop.Lowered, rest.stop)
+        assertEquals(SheetStop.Lowered, rest[SheetSize.WrapsInSteps])
     }
 
     @Test
@@ -209,12 +225,12 @@ class MapSheetStepsTest {
         assertTrue("reported for $reports", "second" in reports)
     }
 
-    private fun steppedPage(rest: SheetRest? = null, onRestingHeight: (Int) -> Unit = {}) {
+    private fun steppedPage(rest: SheetRest? = null, subject: () -> String? = { "trip" }, onRestingHeight: (Int) -> Unit = {}) {
         compose.setContent {
             AppTheme {
                 MapSheetPage(
                     topBar = {},
-                    subject = "trip",
+                    subject = subject(),
                     size = SheetSize.WrapsInSteps,
                     onRestingHeight = onRestingHeight,
                     rest = rest,
@@ -227,7 +243,7 @@ class MapSheetStepsTest {
     @Composable
     private fun ColumnScope.SteppedContent(shown: String, sheet: SheetSlots) {
         Column(sheet.middle) {
-            Column(sheet.peek) { Text("peek of $shown") }
+            Column(sheet.peek) { Text("peek of $shown", Modifier.onGloballyPositioned { tops += it.positionInRoot().y }) }
             Box(Modifier.fillMaxWidth().height(MIDDLE_BLOCK.dp).testTag("middle"))
         }
         Box(Modifier.height(400.dp))

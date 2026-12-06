@@ -523,9 +523,9 @@ class MapSheetPageTest {
     }
 
     @Test
-    fun `a sheet turned to wrap its content lowers, and returns to the stop it left when its stops return`() {
+    fun `a sheet turned to wrap its content lowers, and returns to the stop its rest holds when its stops return`() {
         var size by mutableStateOf<SheetSize>(SheetSize.Stops(halfShare = 0.5f))
-        sizedPage { size }
+        sizedPage(rest = SheetRest()) { size }
         expand()
         val half = peekTop()
 
@@ -693,7 +693,7 @@ class MapSheetPageTest {
 
     private fun collapse() = compose.collapseSheet()
 
-    private fun sizedPage(onRestingHeight: (Int) -> Unit = {}, size: () -> SheetSize) {
+    private fun sizedPage(onRestingHeight: (Int) -> Unit = {}, rest: SheetRest? = null, size: () -> SheetSize) {
         compose.setContent {
             AppTheme {
                 MapSheetPage(
@@ -701,6 +701,7 @@ class MapSheetPageTest {
                     subject = "day",
                     size = size(),
                     onRestingHeight = onRestingHeight,
+                    rest = rest,
                     peek = { Text("peek of $it") },
                     raised = { _, _ -> Box(Modifier.height(4000.dp)) },
                     map = { _, _, _ -> },

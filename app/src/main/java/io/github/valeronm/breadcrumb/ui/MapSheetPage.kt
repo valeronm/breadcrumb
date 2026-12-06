@@ -37,6 +37,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -69,13 +70,23 @@ import io.github.valeronm.breadcrumb.ui.map.MapInsets
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import kotlin.reflect.KClass
 
 /** Declared from the bottom up: [next] steps by declaration order. */
 internal enum class SheetStop { Lowered, Half, Raised }
 
-/** Where a sheet is headed or rests, kept by a host that brings its sheet back where it was left. */
+/**
+ * The stop a host's sheet is headed for or rests at under each kind of [SheetSize]. The host keeps it, for as
+ * long as its sheet should come back where it was left: the sheet remembers no stop of its own.
+ */
 internal class SheetRest {
-    var stop: SheetStop? by mutableStateOf(null)
+    private val stops = mutableStateMapOf<KClass<out SheetSize>, SheetStop>()
+
+    operator fun get(size: SheetSize): SheetStop? = stops[size::class]
+
+    operator fun set(size: SheetSize, stop: SheetStop) {
+        stops[size::class] = stop
+    }
 }
 
 internal sealed interface SheetSize {
@@ -111,13 +122,13 @@ private val SheetEndPadding = 16.dp
  * that have settled, as keys for its frame. A host whose own bottom bar takes the navigation bar's inset
  * passes an empty [bottomInset], one whose map runs under the status bar passes what covers it as
  * [topInset], which the raised sheet stops below. [size] sets where the sheet rests: turned from stops
- * to wrapping, the sheet glides to where the new size opens, and it glides back to the stop it left when
- * its stops return. [raised] is handed the padding to leave after its last row. [onRestingHeight]
- * reports how much of the bottom the sheet will cover at the stop it is headed for, from the moment it
- * is let go or sent there, so the map moves with the sheet, and again under a new [size] or [restKey];
- * a raised sheet leaves too little map to frame, so it reports its half or middle stop's height, and
- * one wrapping with no middle its lowered height. A sheet given a [rest] opens at the stop it holds and
- * keeps it up to date.
+ * to wrapping, the sheet glides to where the new size opens, and turned to its stops it glides to the stop
+ * its [rest] holds for them, lowered with none. [raised] is handed the padding to leave after its last
+ * row. [onRestingHeight] reports how much of the bottom the sheet will cover at the stop it is headed for,
+ * from the moment it is let go or sent there, so the map moves with the sheet, and again under a new
+ * [size] or [restKey]; a raised sheet leaves too little map to frame, so it reports its half or middle
+ * stop's height, and one wrapping with no middle its lowered height. A sheet given a [rest] opens at the
+ * stop it holds for its [size] and keeps it up to date.
  */
 @Composable
 internal fun <T : Any> MapSheetPage(
@@ -175,9 +186,8 @@ internal fun <T : Any> MapSheetPage(
     var lowered by remember { mutableIntStateOf(0) }
     var seenLowerKey by remember { mutableStateOf(lowerKey) }
     var sizedAs by remember { mutableStateOf(size) }
-    var stopLeft by remember { mutableStateOf<SheetStop?>(null) }
     // The stop the sheet is on its way to for its size, until that stop exists.
-    var wanted by remember { mutableStateOf((rest?.stop ?: size.home).takeUnless { it == SheetStop.Lowered }) }
+    var wanted by remember { mutableStateOf((rest?.get(size) ?: size.home).takeUnless { it == SheetStop.Lowered }) }
     var glides by remember { mutableIntStateOf(0) }
     var restedKey by remember { mutableStateOf(restKey) }
     // A frame on, what the sheet now holds has been measured, so the height reported for the key is its own.
@@ -202,9 +212,11 @@ internal fun <T : Any> MapSheetPage(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val pagePx = constraints.maxHeight
             val raisedPx = (pagePx - topInset.getTop(density)).coerceAtLeast(0)
+            // A sheet holding nothing yet is its handle alone, which is no stop to open at.
+            val wrappedPx = if (peekPx > 0) sheetPx else 0
             val (sizePx, halfPx) = when (size) {
-                SheetSize.Wraps -> sheetPx to null
-                SheetSize.WrapsInSteps -> sheetPx to (handlePx + middlePx + bottomInset.getBottom(density)).takeIf { middlePx > peekPx }
+                SheetSize.Wraps -> wrappedPx to null
+                SheetSize.WrapsInSteps -> wrappedPx to (handlePx + middlePx + bottomInset.getBottom(density)).takeIf { middlePx > peekPx }
                 is SheetSize.Stops -> raisedPx to (pagePx * size.halfShare).toInt().coerceAtMost(raisedPx).takeIf { it > loweredPx }
             }
             val halfTop = halfPx?.let { (pagePx - it).toFloat() }
@@ -221,8 +233,7 @@ internal fun <T : Any> MapSheetPage(
             }
             SideEffect(stops, size) {
                 if (size != sizedAs) {
-                    if (sizedAs is SheetSize.Stops) stopLeft = sheet.targetValue
-                    wanted = stopLeft.takeIf { size is SheetSize.Stops } ?: size.home
+                    wanted = rest?.get(size).takeIf { size is SheetSize.Stops } ?: size.home
                     sizedAs = size
                 }
                 val pending = wanted
@@ -260,7 +271,7 @@ internal fun <T : Any> MapSheetPage(
             fun restingStop() = sheet.settledValue.takeIf { it == sheet.targetValue && glides == 0 && size == sizedAs && wanted == null && restedKey == restKey }
 
             val headedStop = sheet.targetValue.takeIf { !dragged && !rowsDrag.held && size == sizedAs && wanted == null && restedKey == restKey }
-            SideEffect(headedStop) { if (headedStop != null) rest?.stop = headedStop }
+            SideEffect(headedStop) { if (headedStop != null) rest?.set(size, headedStop) }
             val restingPx = when (headedStop) {
                 SheetStop.Lowered -> loweredPx
                 SheetStop.Half -> halfPx

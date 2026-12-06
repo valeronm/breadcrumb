@@ -97,7 +97,7 @@ internal class MapTabState {
     var coveredPx by mutableIntStateOf(0)
     val camera = CameraCarry()
 
-    val tripRest = SheetRest()
+    val rest = SheetRest()
     var homeRequest by mutableIntStateOf(0)
         private set
 
@@ -247,7 +247,7 @@ internal fun MapTab(
             restedFor = restKey
         },
         restKey = restKey,
-        rest = state.tripRest.takeIf { tripShown },
+        rest = state.rest,
         map = { _, _, obscured ->
             MapLibreDayMap(
                 lines = drawn.value.lines,
