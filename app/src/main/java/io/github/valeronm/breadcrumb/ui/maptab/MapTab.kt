@@ -32,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -279,9 +280,10 @@ internal fun MapTab(
             TurnPager(open.turn.index, open.turn.pages.size, onTurn = { state.turnTo(open.turn.pages[it]) }, ahead = TripTurn.AHEAD) { at ->
                 val tripSheet = open.sheets[open.turn.pages[at].selection]
                 val focus = tripSheet?.trip?.focus ?: return@TurnPager
-                // Only the shown trip is measured as the sheet's rests: a neighbor's would move the sheet mid-swipe.
+                // Only the shown trip is measured, as the sheet's rests and as its height: a neighbor's would move the sheet
+                // mid-swipe, and a taller one held ahead would leave empty sheet under this one's rows.
                 val shown = at == open.turn.index
-                Column(Modifier.keepsSidewaysScroll()) {
+                Column(Modifier.keepsSidewaysScroll().then(if (shown) Modifier else NoHeight)) {
                     Column(if (shown) sheet.middle else Modifier) {
                         Column((if (shown) sheet.peek else Modifier).padding(bottom = LoweredBarGap)) {
                             TripHeader(
@@ -383,6 +385,11 @@ private fun DayPages(
             DayRows(pageItems, today = pageDay == LocalDate.now(timelineZone()), actions, sheet.endPadding)
         }
     }
+}
+
+private val NoHeight = Modifier.layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, 0) { placeable.place(0, 0) }
 }
 
 /** Below the bar a lowered sheet shows, as the handle is above it, centering the bar between the sheet's top and the tab bar. */
