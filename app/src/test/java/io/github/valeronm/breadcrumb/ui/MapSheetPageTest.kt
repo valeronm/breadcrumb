@@ -23,12 +23,15 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeDown
@@ -205,6 +208,48 @@ class MapSheetPageTest {
         val half = (pageHeight() / 2).toInt()
         assertTrue("lowered $lowered, then $resting of $half", resting > lowered)
         assertEquals(half.toFloat(), resting.toFloat(), 1f)
+    }
+
+    @Test
+    fun `a sheet sent to a stop reports that stop's height while it still moves`() {
+        var resting = 0
+        halfStopPage(onRestingHeight = { resting = it }, raised = { Box(Modifier.height(4000.dp)) })
+        compose.waitForIdle()
+        val lowered = resting
+        val loweredTop = peekTop()
+        val half = pageHeight() / 2
+        compose.mainClock.autoAdvance = false
+
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Expand)).performSemanticsAction(SemanticsActions.Expand)
+        repeat(3) { compose.mainClock.advanceTimeByFrame() }
+
+        assertTrue("lowered $lowered, then $resting of $half", resting > lowered)
+        assertEquals(half, resting.toFloat(), 1f)
+        assertTrue("the peek is at ${peekTop()} on its way from $loweredTop to $half", peekTop() > half + 1f)
+    }
+
+    @Test
+    fun `a sheet held between its stops reports nothing until it is let go, and then where it is headed`() {
+        var resting = 0
+        halfStopPage(onRestingHeight = { resting = it }, raised = { Box(Modifier.height(4000.dp)) })
+        compose.waitForIdle()
+        val lowered = resting
+        val half = pageHeight() / 2
+        compose.mainClock.autoAdvance = false
+        val peek = compose.onNodeWithText("peek of ", substring = true)
+
+        peek.performTouchInput {
+            down(center)
+            repeat(10) { moveBy(Offset(0f, -half * 0.06f)) }
+        }
+        repeat(3) { compose.mainClock.advanceTimeByFrame() }
+        assertEquals(lowered, resting)
+
+        peek.performTouchInput { up() }
+        repeat(2) { compose.mainClock.advanceTimeByFrame() }
+
+        assertEquals(half, resting.toFloat(), 1f)
+        assertTrue("the peek is at ${peekTop()}, short of $half", peekTop() > half + 1f)
     }
 
     @Test
