@@ -102,6 +102,7 @@ internal fun MapLibrePlacesMap(
     topStart: (@Composable ColumnScope.() -> Unit)? = null,
     corner: @Composable () -> Unit = {},
     outlines: String? = null,
+    kept: KeptMap? = null,
 ) {
     val visibleOutlines = outlines.takeIf { DebugTools.enabled }
     val opened = camera.opened
@@ -109,6 +110,7 @@ internal fun MapLibrePlacesMap(
     MapLibreStyledMap(
         modifier = modifier,
         camera = camera,
+        kept = kept,
         crosshair = crosshair,
         frame = { map -> if (opened != null) CameraUpdateFactory.newCameraPosition(opened) else allPlacesFrame(map, places, maxZoom) },
         frameKey = frameKey,

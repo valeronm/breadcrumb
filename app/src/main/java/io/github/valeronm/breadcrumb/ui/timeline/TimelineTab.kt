@@ -90,6 +90,7 @@ import io.github.valeronm.breadcrumb.ui.groupedRowShape
 import io.github.valeronm.breadcrumb.ui.headingScrollStops
 import io.github.valeronm.breadcrumb.ui.icon
 import io.github.valeronm.breadcrumb.ui.map.JourneyLineLoad
+import io.github.valeronm.breadcrumb.ui.map.KeptMap
 import io.github.valeronm.breadcrumb.ui.map.MapCard
 import io.github.valeronm.breadcrumb.ui.map.MapLibreJourneyMap
 import io.github.valeronm.breadcrumb.ui.map.OverviewPlace
@@ -205,6 +206,7 @@ internal fun TimelineTab(
     /** Open the Record tab — the recording row's tap, that being where the recording draws live. */
     onOpenRecording: () -> Unit,
     onOpenData: () -> Unit,
+    keptMap: KeptMap,
 ) {
     // No list, no day — the empty and restoring branches below return before a real reader is
     // installed, and a closure left over from a previous composition would read dead state.
@@ -340,6 +342,7 @@ internal fun TimelineTab(
                     onSelectDay = { mapDay = it },
                     onOpenPlace = onOpenPlace,
                     onOpenJourney = onOpenJourney,
+                    keptMap = keptMap,
                 )
             }
         }
@@ -598,6 +601,7 @@ private fun TimelineMapPage(
     onOpenPlace: (String) -> Unit,
     /** Open the journey detail — the band over a day inside one is the way in, as on the list. */
     onOpenJourney: (TravelNaming.Summary) -> Unit,
+    keptMap: KeptMap,
 ) {
     val dayItems = rememberItemsByDay(items)[day].orEmpty()
     val dayTracks = remember(dayItems) { dayItems.trackParts() }
@@ -640,6 +644,7 @@ private fun TimelineMapPage(
                     liveComplete = drawn.complete,
                     onOpenPlace = onOpenPlace,
                     modifier = Modifier.fillMaxSize(),
+                    kept = keptMap,
                 )
             }
         }

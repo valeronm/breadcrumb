@@ -67,6 +67,7 @@ import io.github.valeronm.breadcrumb.ui.format.relativeDay
 import io.github.valeronm.breadcrumb.ui.groupedRowShape
 import io.github.valeronm.breadcrumb.ui.icon
 import io.github.valeronm.breadcrumb.ui.map.CameraCarry
+import io.github.valeronm.breadcrumb.ui.map.KeptMap
 import io.github.valeronm.breadcrumb.ui.map.MapLibrePlacesMap
 import io.github.valeronm.breadcrumb.ui.map.MyLocationControl
 import io.github.valeronm.breadcrumb.ui.map.OverviewPlace
@@ -116,6 +117,7 @@ internal fun PlacesTab(
     onOpenPlace: (String) -> Unit,
     /** Holds the map view's camera while that view is showing. */
     mapCamera: CameraCarry,
+    keptMap: KeptMap,
     onOpenData: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -214,6 +216,7 @@ internal fun PlacesTab(
                     homeRequest = homeRequest,
                     onOpenPlace = onOpenPlace,
                     mapCamera = mapCamera,
+                    keptMap = keptMap,
                     say = viewModel::say,
                     showOutlines = showOutlines && DebugTools.enabled,
                     loadOutlines = viewModel::countryOutlines,
@@ -278,6 +281,7 @@ private fun PlacesMapPage(
     homeRequest: Int,
     onOpenPlace: (String) -> Unit,
     mapCamera: CameraCarry,
+    keptMap: KeptMap,
     say: (String) -> Unit,
     showOutlines: Boolean,
     loadOutlines: suspend () -> String,
@@ -311,6 +315,7 @@ private fun PlacesMapPage(
                     frameKey = homeRequest,
                     onOpen = onOpenPlace,
                     camera = mapCamera,
+                    kept = keptMap,
                     modifier = Modifier.fillMaxSize(),
                     goTo = myLocation.goTo,
                     mark = myLocation.mark,

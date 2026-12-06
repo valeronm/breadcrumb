@@ -1,6 +1,7 @@
 package io.github.valeronm.breadcrumb.ui.map
 
 import android.content.Context
+import android.view.ViewGroup
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,7 +32,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
@@ -103,6 +103,7 @@ internal fun MapCard(modifier: Modifier = Modifier, content: @Composable ColumnS
 internal fun MapLibreStyledMap(
     modifier: Modifier = Modifier,
     camera: CameraCarry? = null,
+    kept: KeptMap? = null,
     /** What the screen's own controls cover of the map right now, read on every frame of a drag. */
     obscured: () -> MapInsets = { MapInsets.NONE },
     /** Puts [AimCrosshair] at the middle of what [obscured] leaves showing. */
@@ -157,34 +158,32 @@ internal fun MapLibreStyledMap(
     val dark = isMapDark()
     // A map's style loads once per MapView.
     key(dark) {
-        val currentCamera by rememberUpdatedState(camera)
-        val click by rememberUpdatedState(onClick)
-        val longClick by rememberUpdatedState(onLongClick)
-        val cameraIdle by rememberUpdatedState(onCameraIdle)
-        val host = remember { MapHost(camera?.carriedStand ?: CameraStand.FRAMED) }
-        val mapView = rememberMapLibreMapView(dark) {
-            currentCamera?.detach(host.coverage.stand.value)
-            host.map?.let(coverages::remove)
-            host.view?.removeCallbacks(host.postedRefit)
-            host.view?.removeCallbacks(host.keep)
-        }
-        host.view = mapView
+        val mount = rememberMount(dark, camera, kept)
+        val host = mount.host
+        val mapView = mount.view
+        val readyMap = mount.readyMap
+        val styledMap = mount.styledMap
+        val zoom = mount.zoom
         // Read through the host at the tap, so a frame rebuilt with each composition never reaches the
         // overlay's inputs.
         val onReset: () -> Unit = remember(host) { { host.map?.let(host::reset) } }
-        val readyMap = remember { mutableStateOf<MapLibreMap?>(null) }
-        val styledMap = remember { mutableStateOf<StyledMap?>(null) }
         LaunchedEffect(readyMap.value) {
             val map = readyMap.value ?: return@LaunchedEffect
-            val defaultTop = map.uiSettings.compassMarginTop
+            // Read once per view: a kept view comes back with the margin this effect last set.
+            val defaultTop = host.compassTop ?: map.uiSettings.compassMarginTop.also { host.compassTop = it }
             snapshotFlow { host.coverage.obscured().top }.collect { top ->
                 with(map.uiSettings) {
                     setCompassMargins(compassMarginLeft, defaultTop + top, compassMarginRight, compassMarginBottom)
                 }
             }
         }
-        // The style loads asynchronously, so the load and the opening read these through the host: the
-        // *latest* composition's, not what the first composition captured.
+        // The style loads asynchronously and a kept map outlives the composition that built it, so the load,
+        // the opening and the map's listeners read these through the host: the *latest* composition's, not
+        // what the first composition captured.
+        host.camera = camera
+        host.onClick = onClick
+        host.onLongClick = onLongClick
+        host.onCameraIdle = onCameraIdle
         host.onStyleLoaded = onStyleLoaded
         host.frame = frame
         host.frameComplete = frameComplete
@@ -200,7 +199,6 @@ internal fun MapLibreStyledMap(
         host.coverage.obscured = obscured
         // The view's update reruns only when its captures change, which a new frame key alone does not.
         SideEffect { if (host.map?.style != null) host.follow() }
-        val zoom = remember { mutableFloatStateOf(0f) }
         DisposableEffect(readyMap.value) {
             val map = readyMap.value ?: return@DisposableEffect onDispose {}
             val readZoom = MapLibreMap.OnCameraMoveListener {
@@ -209,7 +207,7 @@ internal fun MapLibreStyledMap(
             // A moveCamera jump reports only to the idle listener.
             val settle = MapLibreMap.OnCameraIdleListener {
                 readZoom.onCameraMove()
-                map.cameraPosition.target?.let { cameraIdle(it.toCoordinate()) }
+                map.cameraPosition.target?.let { host.onCameraIdle(it.toCoordinate()) }
             }
             map.addOnCameraMoveListener(readZoom)
             map.addOnCameraIdleListener(settle)
@@ -223,7 +221,8 @@ internal fun MapLibreStyledMap(
         Box(modifier) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
-                factory = { mapView },
+                // A kept view comes back still held by the composition it left.
+                factory = { mapView.also { (it.parent as? ViewGroup)?.removeView(it) } },
                 update = { view ->
                     if (!host.inited) {
                         host.inited = true
@@ -237,18 +236,18 @@ internal fun MapLibreStyledMap(
                                 }
                             }
                             readyMap.value = map
-                            currentCamera?.attach(map)
-                            map.addOnMapClickListener { at -> click(map, at) }
+                            host.camera?.attach(map)
+                            map.addOnMapClickListener { at -> host.onClick(map, at) }
                             map.addOnMapLongClickListener { at ->
-                                val handler = longClick ?: return@addOnMapLongClickListener false
+                                val handler = host.onLongClick ?: return@addOnMapLongClickListener false
                                 handler(at.toCoordinate())
                                 true
                             }
                             map.setStyle(Style.Builder().fromJson(styleFlavor(view.context, dark).json)) { style ->
                                 host.onStyleLoaded(view.context, style, dark)
-                                host.open(map, currentCamera?.takeCarried())
+                                host.open(map, host.camera?.takeCarried())
                                 // The opening jump comes before the idle listener is attached.
-                                map.cameraPosition.target?.let { cameraIdle(it.toCoordinate()) }
+                                map.cameraPosition.target?.let { host.onCameraIdle(it.toCoordinate()) }
                                 styledMap.value = StyledMap(mapView, style, zoom, dark)
                             }
                         }
@@ -347,14 +346,18 @@ private fun ZoomReadout(zoom: FloatState, modifier: Modifier) {
 }
 
 /**
- * Per-[MapView] mutable state held outside Compose's snapshot system: a remembered plain object, not a
+ * Per-[MapView] mutable state held outside Compose's snapshot system: a plain object, not a
  * snapshot state, so writing it never recomposes. [Coverage.stand], which draws the reset button, and
  * [Coverage.creditPx], which places the legend, are the exceptions.
  */
-private class MapHost(carried: CameraStand) {
+private class MapHost(val view: MapView, carried: CameraStand) {
     var map: MapLibreMap? = null
     val coverage = Coverage(carried)
     var inited = false
+    var camera: CameraCarry? = null
+    var onClick: (MapLibreMap, LatLng) -> Boolean = { _, _ -> false }
+    var onLongClick: ((Coordinate) -> Unit)? = null
+    var onCameraIdle: (Coordinate) -> Unit = {}
     var onStyleLoaded: (Context, Style, Boolean) -> Unit = { _, _, _ -> }
     var frame: ((MapLibreMap) -> CameraUpdate?)? = null
     var frameComplete = true
@@ -367,7 +370,7 @@ private class MapHost(carried: CameraStand) {
     var centerRequest: MapCenterRequest? = null
     var onCenterRequest: (MapLibreMap, MapCenterRequest) -> Unit = { _, _ -> }
     var onUserMove: () -> Unit = {}
-    var view: MapView? = null
+    var compassTop: Int? = null
     private var fittedKey: Any? = null
     private var fittedCovers: Any? = null
     private var fittedArea: Any? = null
@@ -382,7 +385,7 @@ private class MapHost(carried: CameraStand) {
         val position = update.getCameraPosition(map) ?: return update
         val target = position.target ?: return update
         val padding = position.padding ?: return update
-        val dpPx = view?.resources?.displayMetrics?.density ?: return update
+        val dpPx = view.resources.displayMetrics.density
         val center = worldBoundCenter(
             target.latitude,
             worldPx = WORLD_DP * dpPx * 2.0.pow(position.zoom),
@@ -450,8 +453,8 @@ private class MapHost(carried: CameraStand) {
         }
         if (keepInViewKey != keptKey) {
             keptKey = keepInViewKey
-            view?.removeCallbacks(keep)
-            view?.post(keep)
+            view.removeCallbacks(keep)
+            view.post(keep)
         }
         if (frame == null) return
         val areaChanged = frameArea != fittedArea && coverage.stand.value != CameraStand.MOVED
@@ -459,8 +462,8 @@ private class MapHost(carried: CameraStand) {
         if (fit != FrameFit.NONE) {
             markFitted()
             postedGlide = fit == FrameFit.GLIDE
-            view?.removeCallbacks(postedRefit)
-            view?.post(postedRefit)
+            view.removeCallbacks(postedRefit)
+            view.post(postedRefit)
             return
         }
         val moved = frameCovers != fittedCovers
@@ -507,34 +510,70 @@ private fun raiseAmbientCacheCeiling(ctx: Context) {
         )
 }
 
-/** A MapLibre [MapView] whose lifecycle follows the composition's [LocalLifecycleOwner]. */
+/**
+ * Holds a screen's map view, stopped, with its style and drawn tiles while the screen is out of composition, since a
+ * new view draws its basemap tile by tile. The view is destroyed when [rememberKeptMap]'s caller leaves.
+ */
+internal sealed interface KeptMap
+
 @Composable
-private fun rememberMapLibreMapView(dark: Boolean, onDestroying: () -> Unit): MapView {
-    val ctx = LocalContext.current
-    val mapView = remember {
-        MapLibre.getInstance(ctx)
-        raiseAmbientCacheCeiling(ctx)
-        // Texture mode instead of the default SurfaceView: a SurfaceView composites in its own
-        // layer and ignores Compose clipping, so it would bleed over rounded card corners. The
-        // cards' side padding also keeps the map out of the back-gesture edge strips, so no
-        // edge-swipe handling is needed on the view itself.
-        val options = MapLibreMapOptions.createFromAttributes(ctx)
-            .textureMode(true)
-            // OSM's attribution guideline wants the credit readable without a tap, which MapLibre's
-            // attribution button is not; [MapCredit] carries it instead.
-            .attributionEnabled(false)
-            .logoEnabled(false)
-            // The default white shows until the first frame and flashes hard against a dark basemap.
-            // Taken from the style rather than spelled here, so a style refresh keeps it matching.
-            .foregroundLoadColor(styleFlavor(ctx, dark).backgroundColor)
-        MapView(ctx, options).apply {
-            onCreate(null)
-            onStart()
-            onResume()
-        }
+internal fun rememberKeptMap(): KeptMap {
+    val kept = remember { KeptMount() }
+    DisposableEffect(kept) { onDispose { kept.release() } }
+    return kept
+}
+
+private class KeptMount : KeptMap {
+    var mount: Mount? = null
+
+    fun release() {
+        mount?.destroy()
+        mount = null
     }
+}
+
+private class Mount(val view: MapView, val dark: Boolean, carried: CameraStand) {
+    val host = MapHost(view, carried)
+    val readyMap = mutableStateOf<MapLibreMap?>(null)
+    val styledMap = mutableStateOf<StyledMap?>(null)
+    val zoom = mutableFloatStateOf(0f)
+    private var destroyed = false
+
+    fun stop() {
+        if (destroyed) return
+        view.onPause()
+        view.onStop()
+    }
+
+    fun destroy() {
+        if (destroyed) return
+        destroyed = true
+        host.camera?.detach(host.coverage.stand.value)
+        host.map?.let(coverages::remove)
+        view.removeCallbacks(host.postedRefit)
+        view.removeCallbacks(host.keep)
+        view.onStop()
+        view.onDestroy()
+    }
+}
+
+/**
+ * A [Mount] whose view's lifecycle follows the composition's [LocalLifecycleOwner]. Leaving the composition destroys
+ * it, or stops it when [kept] holds it; a kept mount is reused only for the same [dark].
+ */
+@Composable
+private fun rememberMount(dark: Boolean, camera: CameraCarry?, kept: KeptMap?): Mount {
+    val ctx = LocalContext.current
+    val keeper = kept as KeptMount?
+    val mount = remember(keeper) {
+        keeper?.mount?.takeIf { it.dark == dark }?.let { return@remember it }
+        // Destroyed before the new one is built, which opens on the camera this one hands over.
+        keeper?.release()
+        Mount(newMapView(ctx, dark), dark, camera?.carriedStand ?: CameraStand.FRAMED).also { keeper?.mount = it }
+    }
+    val mapView = mount.view
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle, mapView) {
+    DisposableEffect(lifecycle, mount) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> mapView.onStart()
@@ -547,12 +586,34 @@ private fun rememberMapLibreMapView(dark: Boolean, onDestroying: () -> Unit): Ma
         lifecycle.addObserver(observer)
         onDispose {
             lifecycle.removeObserver(observer)
-            onDestroying()
-            mapView.onStop()
-            mapView.onDestroy()
+            // A kept mount of another shade is destroyed by the one that replaces it.
+            if (keeper == null) mount.destroy() else mount.stop()
         }
     }
-    return mapView
+    return mount
+}
+
+private fun newMapView(ctx: Context, dark: Boolean): MapView {
+    MapLibre.getInstance(ctx)
+    raiseAmbientCacheCeiling(ctx)
+    // Texture mode instead of the default SurfaceView: a SurfaceView composites in its own
+    // layer and ignores Compose clipping, so it would bleed over rounded card corners. The
+    // cards' side padding also keeps the map out of the back-gesture edge strips, so no
+    // edge-swipe handling is needed on the view itself.
+    val options = MapLibreMapOptions.createFromAttributes(ctx)
+        .textureMode(true)
+        // OSM's attribution guideline wants the credit readable without a tap, which MapLibre's
+        // attribution button is not; [MapCredit] carries it instead.
+        .attributionEnabled(false)
+        .logoEnabled(false)
+        // The default white shows until the first frame and flashes hard against a dark basemap.
+        // Taken from the style rather than spelled here, so a style refresh keeps it matching.
+        .foregroundLoadColor(styleFlavor(ctx, dark).backgroundColor)
+    return MapView(ctx, options).apply {
+        onCreate(null)
+        onStart()
+        onResume()
+    }
 }
 
 /** These bounds with their half-spans scaled by [factor] around the center. */

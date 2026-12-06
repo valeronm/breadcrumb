@@ -51,9 +51,11 @@ internal fun MapLibreJourneyMap(
     /** Drawn over [lines] from a source of their own, since they change on every fix and [lines] would rebuild with them. */
     liveLines: List<JourneyLine> = emptyList(),
     liveComplete: Boolean = true,
+    kept: KeptMap? = null,
 ) {
     MapLibreStyledMap(
         modifier = modifier,
+        kept = kept,
         frame = { frameUpdate(it, framePositions(lines + liveLines, places), singlePointZoom = 13.0) },
         frameComplete = linesComplete && liveComplete,
         frameKey = frameKey,

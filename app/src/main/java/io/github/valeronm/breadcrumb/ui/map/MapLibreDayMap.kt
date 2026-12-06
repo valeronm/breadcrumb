@@ -21,6 +21,7 @@ internal fun MapLibreDayMap(
     frameKey: Any?,
     frameComplete: Boolean,
     camera: CameraCarry,
+    kept: KeptMap,
     coveredPx: Int,
     obscured: () -> MapInsets,
     /** Where the camera goes for the phone's position — see [MapCenterRequest]. */
@@ -40,6 +41,7 @@ internal fun MapLibreDayMap(
     MapLibreStyledMap(
         modifier = modifier,
         camera = camera,
+        kept = kept,
         obscured = obscured,
         corner = corner,
         legend = subject?.let { { SubjectTrackLegend(it) } },

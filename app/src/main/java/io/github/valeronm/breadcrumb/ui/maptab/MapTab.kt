@@ -56,6 +56,7 @@ import io.github.valeronm.breadcrumb.ui.TrackListViewModel
 import io.github.valeronm.breadcrumb.ui.UndoSnackbar
 import io.github.valeronm.breadcrumb.ui.format.activityLabel
 import io.github.valeronm.breadcrumb.ui.map.CameraCarry
+import io.github.valeronm.breadcrumb.ui.map.KeptMap
 import io.github.valeronm.breadcrumb.ui.map.LocalSmoothTracks
 import io.github.valeronm.breadcrumb.ui.map.MapLibreDayMap
 import io.github.valeronm.breadcrumb.ui.map.MyLocationControl
@@ -92,7 +93,7 @@ import io.github.valeronm.breadcrumb.ui.tracks.rememberTripWrites
 import java.time.LocalDate
 
 /** What the tab keeps while another tab is shown. */
-internal class MapTabState {
+internal class MapTabState(val map: KeptMap) {
     var day: LocalDate by mutableStateOf(LocalDate.now(timelineZone()))
     var framing by mutableStateOf(MapFraming())
     var coveredPx by mutableIntStateOf(0)
@@ -262,6 +263,7 @@ internal fun MapTab(
                 frameKey = state.framing,
                 frameComplete = drawn.complete,
                 camera = state.camera,
+                kept = state.map,
                 coveredPx = state.coveredPx,
                 obscured = { creditLine.insets(obscured(), tripOpen = tripShown) },
                 goTo = myLocation.goTo,

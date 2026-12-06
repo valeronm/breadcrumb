@@ -93,6 +93,7 @@ import io.github.valeronm.breadcrumb.ui.map.CameraCarry
 import io.github.valeronm.breadcrumb.ui.map.LocalMapShade
 import io.github.valeronm.breadcrumb.ui.map.LocalSmoothTracks
 import io.github.valeronm.breadcrumb.ui.map.MapShade
+import io.github.valeronm.breadcrumb.ui.map.rememberKeptMap
 import io.github.valeronm.breadcrumb.ui.map.toLatLng
 import io.github.valeronm.breadcrumb.ui.maptab.MapTab
 import io.github.valeronm.breadcrumb.ui.maptab.MapTabState
@@ -296,7 +297,10 @@ private fun MainScreen(
 
     // Held here: a tab or the list/map toggle leaving composition drops the map page's own remember.
     val placesMapCamera = remember { CameraCarry() }
-    val mapTabState = remember { MapTabState() }
+    val mapTabMap = rememberKeptMap()
+    val mapTabState = remember { MapTabState(mapTabMap) }
+    val timelineMap = rememberKeptMap()
+    val placesMap = rememberKeptMap()
     // What another screen has asked the Timeline to land on — see [TimelineJump].
     var timelineJump by remember { mutableStateOf<TimelineJump?>(null) }
     // Tapping the open Places tab sends it home. A counter rather than a slot like the Timeline's,
@@ -499,6 +503,7 @@ private fun MainScreen(
                                 onReplay = replay,
                                 onOpenRecording = openRecording,
                                 onOpenData = openData,
+                                keptMap = timelineMap,
                             )
 
                             HomeTab.PLACES -> PlacesTab(
@@ -506,6 +511,7 @@ private fun MainScreen(
                                 homeRequest = placesHomeRequest,
                                 onOpenPlace = openPlace,
                                 mapCamera = placesMapCamera,
+                                keptMap = placesMap,
                                 onOpenData = openData,
                             )
 
