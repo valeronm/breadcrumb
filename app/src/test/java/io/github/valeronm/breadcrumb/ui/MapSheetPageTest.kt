@@ -602,13 +602,29 @@ class MapSheetPageTest {
         return reports.filter { it.first == SheetSize.Wraps }.map { it.second }
     }
 
-    private fun sizedPage(size: () -> SheetSize) {
+    @Test
+    fun `a sheet wrapping its content reports the height its lowered sheet covers once raised`() {
+        var resting = 0
+        sizedPage(onRestingHeight = { resting = it }) { SheetSize.Wraps }
+        compose.waitForIdle()
+        val lowered = resting
+        assertTrue("reported $lowered", lowered > 0)
+        val loweredTop = peekTop()
+
+        expand()
+
+        assertTrue("the peek rose from $loweredTop to ${peekTop()}", peekTop() < loweredTop)
+        assertEquals(lowered, resting)
+    }
+
+    private fun sizedPage(onRestingHeight: (Int) -> Unit = {}, size: () -> SheetSize) {
         compose.setContent {
             AppTheme {
                 MapSheetPage(
                     topBar = {},
                     subject = "day",
                     size = size(),
+                    onRestingHeight = onRestingHeight,
                     peek = { Text("peek of $it") },
                     raised = { _, _ -> Box(Modifier.height(4000.dp)) },
                     map = { _, _, _ -> },

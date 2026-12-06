@@ -96,8 +96,8 @@ private val SheetEndPadding = 16.dp
  * below. [size] sets where the sheet rests: turned from stops to wrapping, the sheet glides down to its
  * peek, and it glides back to the stop it left when its stops return. [raised] is handed the padding to
  * leave after its last row. [onRestingHeight] reports how much of the bottom the sheet covers each time
- * it comes to rest, and again once it rests under a new [size]; a sheet raised past its half stop leaves
- * too little map to frame, so it reports the half stop's height there.
+ * it comes to rest, and again once it rests under a new [size]; a raised sheet leaves too little map to
+ * frame, so it reports the half stop's height, and one wrapping its content the lowered height.
  */
 @Composable
 internal fun <T : Any> MapSheetPage(
@@ -217,7 +217,7 @@ internal fun <T : Any> MapSheetPage(
             val restingPx = when (restingStop()) {
                 SheetStop.Lowered -> loweredPx
                 SheetStop.Half -> halfPx
-                SheetStop.Raised -> if (size is SheetSize.Stops) halfPx else sizePx
+                SheetStop.Raised -> if (size is SheetSize.Stops) halfPx else loweredPx
                 null -> null
             }
             // A sheet come to rest under a new size reports again, whether or not its height changed.
