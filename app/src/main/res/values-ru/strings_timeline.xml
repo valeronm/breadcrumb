@@ -37,6 +37,8 @@
 
     <string name="timeline_map_prev_day">Предыдущий день</string>
     <string name="timeline_map_next_day">Следующий день</string>
+    <string name="timeline_map_prev_trip">Предыдущая поездка</string>
+    <string name="timeline_map_next_trip">Следующая поездка</string>
     <string name="timeline_map_empty_day">В этот день ничего не записано</string>
 
     <string name="timeline_share_day">Поделиться маршрутами за %1$s</string>

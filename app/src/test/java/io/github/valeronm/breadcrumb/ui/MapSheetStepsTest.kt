@@ -11,6 +11,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -36,6 +38,34 @@ class MapSheetStepsTest {
         compose.waitForIdle()
 
         assertEquals(pageHeight(), middleBottom(), 1f)
+    }
+
+    @Test
+    fun `a sheet given the peek as its rest opens at its peek alone`() {
+        steppedPage(SheetRest().apply { stop = SheetStop.Lowered })
+        compose.waitForIdle()
+
+        assertEquals(pageHeight(), peekBottom(), 1f)
+    }
+
+    @Test
+    fun `a sheet given the top as its rest opens with all it holds`() {
+        steppedPage(SheetRest().apply { stop = SheetStop.Raised })
+        compose.waitForIdle()
+
+        assertTrue("the middle block ends at ${middleBottom()} of ${pageHeight()}", middleBottom() < pageHeight() - 1f)
+    }
+
+    @Test
+    fun `a sheet keeps where it is headed in the rest it is given`() {
+        val rest = SheetRest()
+        steppedPage(rest)
+        compose.waitForIdle()
+        assertEquals(SheetStop.Half, rest.stop)
+
+        collapse()
+
+        assertEquals(SheetStop.Lowered, rest.stop)
     }
 
     @Test
@@ -96,7 +126,90 @@ class MapSheetStepsTest {
         assertTrue("reported $stepped", stepped.isNotEmpty() && stepped.all { it > MIDDLE_BLOCK })
     }
 
-    private fun steppedPage(onRestingHeight: (Int) -> Unit = {}) {
+    @Test
+    fun `a sheet resting at a middle block that grows glides to its new height`() {
+        var middle by mutableStateOf(MIDDLE_BLOCK)
+        val bottoms = mutableListOf<Float>()
+        compose.setContent {
+            AppTheme {
+                MapSheetPage(topBar = {}, subject = "trip", size = SheetSize.WrapsInSteps, map = { _, _, _ -> }) { shown, sheet ->
+                    Column(sheet.middle) {
+                        Column(sheet.peek) { Text("peek of $shown") }
+                        Box(Modifier.fillMaxWidth().height(middle.dp).onGloballyPositioned { bottoms += it.positionInRoot().y + it.size.height })
+                    }
+                    Box(Modifier.height(400.dp))
+                }
+            }
+        }
+        compose.waitForIdle()
+        val page = pageHeight()
+        bottoms.clear()
+
+        middle = MIDDLE_BLOCK + 100
+        compose.waitForIdle()
+
+        assertEquals(page, bottoms.last(), 1f)
+        assertTrue("the block's end went by $bottoms to $page", bottoms.any { it > page + 1f && it < page + 99f })
+    }
+
+    @Test
+    fun `a sheet reports its resting height again for a new rest key, as measured for it`() {
+        var key by mutableStateOf("first")
+        val reports = mutableListOf<Pair<String, Int>>()
+        compose.setContent {
+            AppTheme {
+                val keyed = key
+                MapSheetPage(
+                    topBar = {},
+                    subject = "trip",
+                    size = SheetSize.WrapsInSteps,
+                    onRestingHeight = { reports += keyed to it },
+                    restKey = keyed,
+                    map = { _, _, _ -> },
+                ) { shown, sheet ->
+                    Column(sheet.middle) {
+                        Column(sheet.peek) { Text("peek of $shown") }
+                        Box(Modifier.fillMaxWidth().height(if (keyed == "first") MIDDLE_BLOCK.dp else (MIDDLE_BLOCK + 100).dp))
+                    }
+                    Box(Modifier.height(400.dp))
+                }
+            }
+        }
+        compose.waitForIdle()
+        val first = reports.last().second
+
+        key = "second"
+        compose.waitForIdle()
+
+        assertEquals(listOf(first + 100), reports.filter { it.first == "second" }.map { it.second }.distinct())
+    }
+
+    @Test
+    fun `a sheet reports its resting height again for a new rest key at the same height`() {
+        var key by mutableStateOf("first")
+        val reports = mutableListOf<String>()
+        compose.setContent {
+            AppTheme {
+                val keyed = key
+                MapSheetPage(
+                    topBar = {},
+                    subject = "trip",
+                    size = SheetSize.WrapsInSteps,
+                    onRestingHeight = { reports += keyed },
+                    restKey = keyed,
+                    map = { _, _, _ -> },
+                ) { shown, sheet -> SteppedContent(shown, sheet) }
+            }
+        }
+        compose.waitForIdle()
+
+        key = "second"
+        compose.waitForIdle()
+
+        assertTrue("reported for $reports", "second" in reports)
+    }
+
+    private fun steppedPage(rest: SheetRest? = null, onRestingHeight: (Int) -> Unit = {}) {
         compose.setContent {
             AppTheme {
                 MapSheetPage(
@@ -104,6 +217,7 @@ class MapSheetStepsTest {
                     subject = "trip",
                     size = SheetSize.WrapsInSteps,
                     onRestingHeight = onRestingHeight,
+                    rest = rest,
                     map = { _, _, _ -> },
                 ) { shown, sheet -> SteppedContent(shown, sheet) }
             }

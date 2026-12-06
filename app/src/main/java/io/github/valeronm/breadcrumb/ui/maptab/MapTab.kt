@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,6 +48,7 @@ import io.github.valeronm.breadcrumb.domain.tracks.KeepRule
 import io.github.valeronm.breadcrumb.domain.travel.TravelNaming
 import io.github.valeronm.breadcrumb.ui.EmptyState
 import io.github.valeronm.breadcrumb.ui.MapSheetPage
+import io.github.valeronm.breadcrumb.ui.SheetRest
 import io.github.valeronm.breadcrumb.ui.SheetSize
 import io.github.valeronm.breadcrumb.ui.SheetSlots
 import io.github.valeronm.breadcrumb.ui.TrackListViewModel
@@ -93,6 +96,8 @@ internal class MapTabState {
     var framing by mutableStateOf(MapFraming())
     var coveredPx by mutableIntStateOf(0)
     val camera = CameraCarry()
+
+    val tripRest = SheetRest()
     var homeRequest by mutableIntStateOf(0)
         private set
 
@@ -103,6 +108,11 @@ internal class MapTabState {
         selection = null
         day = LocalDate.now(timelineZone())
         homeRequest++
+    }
+
+    fun turnTo(page: TripPage) {
+        selection = page.selection
+        day = page.day
     }
 
     /** Whether a trip was open to close. */
@@ -141,14 +151,31 @@ internal fun MapTab(
     val mergeableAnchors by viewModel.mergeableAnchors.collectAsStateWithLifecycle()
     val places = rememberStayPlaces(dayItems, summaries, mergeableAnchors)
     val selection = state.selection
-    val tripSheet = selection?.let { key(it) { rememberOpenTrip(it, viewModel) } }
+    val pages = remember(itemsByDay) { tripPages(itemsByDay) }
+    val turn = remember(pages, selection, day) { selection?.let { tripTurn(pages, it, day) } }
+    // Held for the pages either side too: a page slides in with its graph, and the one turned from is not read again.
+    // Track summaries rather than the resolved timeline, which also re-emits for derivation changes that leave track
+    // rows unchanged.
+    val tracks by viewModel.tracks.collectAsStateWithLifecycle()
+    val sheets = turn?.near.orEmpty().associate { page ->
+        page.selection to key(page.selection) { rememberTripSheet(tracks, page.selection.trackId, page.selection.whole, viewModel, canSplit = true) }
+    }
+    val tripSheet = sheets[selection]
     val vanished = rememberVanished(selection, tripSheet?.trip?.present == true)
     LaunchedEffect(vanished) { if (vanished) state.closeTrip() }
     BackHandler(enabled = selection != null) { state.closeTrip() }
-    // A part's peek holds its graph, which needs the fixes: the day stays until they are read.
-    val openTrip = tripSheet?.takeIf { it.trip.loads != null }
+    // A part's peek holds its graph, which needs the fixes: the day stays until they are read. A trip turned to from
+    // another shows without them, and so does the one the tab is returned to, whose sheet waits below the page for
+    // them: the day's would otherwise show first and glide into the trip's.
+    var tripWasShown by remember { mutableStateOf(state.selection != null) }
+    var returnedTo by remember { mutableStateOf(state.selection) }
+    val awaited = returnedTo != null && returnedTo == selection && tripSheet?.trip?.loads == null
+    SideEffect(awaited) { if (!awaited) returnedTo = null }
+    val openTrip = tripSheet?.takeIf { it.trip.loads != null || tripWasShown }
     val openFocus = openTrip?.trip?.focus
     val tripShown = openFocus != null
+    SideEffect(tripShown) { tripWasShown = tripShown }
+    val restKey = selection.takeIf { tripShown }
     val emphasis = remember(openFocus, dayItems) { openFocus?.let { tripEmphasis(it, dayItems) } }
     val subject = rememberSubjectTrack(openTrip)?.takeIf { it.points.size >= KeepRule.MIN_LINE_POINTS }
     val split = remember(load.lines, emphasis, subject != null) { dayLineSplit(load.lines, emphasis, drawnFromFixes = subject != null) }
@@ -166,7 +193,7 @@ internal fun MapTab(
     }
 
     var restingPx by remember { mutableIntStateOf(0) }
-    var restedUnderTrip by remember { mutableStateOf(false) }
+    var restedFor by remember { mutableStateOf<TripSelection?>(null) }
     val ready = summaries != null && load.complete && live.complete && restingPx > 0
     val drawn = rememberDrawnDay(DayDrawing(split.shown, shownLive, split.muted, mutedLive, subject, places, emphasis?.placeKeys, frame), ready)
     val smoothed = LocalSmoothTracks.current
@@ -179,8 +206,8 @@ internal fun MapTab(
     }
     // Held until the day is complete: a refit would otherwise take a frame still filling in. Held too until the sheet
     // rests at the height of what it now shows, which a frame fitted sooner would be fitted again for.
-    SideEffect(ready, day, restingPx, state.homeRequest, emphasis, restedUnderTrip) {
-        if (ready && restedUnderTrip == (emphasis != null)) {
+    SideEffect(ready, day, restingPx, state.homeRequest, emphasis, restedFor, restKey) {
+        if (ready && restedFor == restKey) {
             state.framing = state.framing.framed(day, state.homeRequest, emphasis?.trackIds.orEmpty())
             state.coveredPx = restingPx
         }
@@ -201,19 +228,26 @@ internal fun MapTab(
     )
     val writes = rememberTripWrites(viewModel, undo, state::closeTrip)
     val creditLine = remember { CreditLine() }
+    val lowerKeys = remember { LowerKeys() }
 
     MapSheetPage(
         topBar = {},
-        subject = if (openTrip != null && openFocus != null) Shown.OpenTrip(openTrip, openFocus) else Shown.Day(day),
-        lowerKey = openTrip?.trip?.lowerKey,
+        subject = when {
+            awaited -> null
+            turn != null && tripShown -> Shown.OpenTrip(turn, sheets)
+            else -> Shown.Day(day)
+        },
+        lowerKey = lowerKeys.keyFor(selection, openTrip?.trip?.lowerKey),
         // The tabs' own bar takes the navigation bar's inset.
         bottomInset = WindowInsets(0, 0, 0, 0),
         topInset = WindowInsets.statusBars,
         size = if (tripShown) SheetSize.WrapsInSteps else SheetSize.Stops(halfShare = 0.5f),
         onRestingHeight = {
             restingPx = it
-            restedUnderTrip = tripShown
+            restedFor = restKey
         },
+        restKey = restKey,
+        rest = state.tripRest.takeIf { tripShown },
         map = { _, _, obscured ->
             MapLibreDayMap(
                 lines = drawn.value.lines,
@@ -242,24 +276,38 @@ internal fun MapTab(
             trip = subject as? Shown.OpenTrip,
             day = { DayPages(day, state, itemsByDay, awayDays, actions, sheet, onOpenJourney) },
         ) { open ->
-            Column(sheet.middle) {
-                Column(sheet.peek.padding(bottom = LoweredBarGap)) {
-                    TripHeader(open.focus, open.sheet.trip.zones, onClose = { state.closeTrip() })
+            TurnPager(open.turn.index, open.turn.pages.size, onTurn = { state.turnTo(open.turn.pages[it]) }, ahead = TripTurn.AHEAD) { at ->
+                val tripSheet = open.sheets[open.turn.pages[at].selection]
+                val focus = tripSheet?.trip?.focus ?: return@TurnPager
+                // Only the shown trip is measured as the sheet's rests: a neighbor's would move the sheet mid-swipe.
+                val shown = at == open.turn.index
+                Column(Modifier.keepsSidewaysScroll()) {
+                    Column(if (shown) sheet.middle else Modifier) {
+                        Column((if (shown) sheet.peek else Modifier).padding(bottom = LoweredBarGap)) {
+                            TripHeader(
+                                focus,
+                                tripSheet.trip.zones,
+                                onPrevious = open.turn.pages.getOrNull(at - 1)?.let { { state.turnTo(it) } },
+                                onNext = open.turn.pages.getOrNull(at + 1)?.let { { state.turnTo(it) } },
+                                onClose = { state.closeTrip() },
+                            )
+                        }
+                        TripSheetPeek(tripSheet, focus)
+                    }
+                    TripSheetRaised(
+                        tripSheet,
+                        focus,
+                        sheet.endPadding,
+                        viewModel,
+                        onEditTrip = onEditTrip,
+                        onDelete = writes.onDelete,
+                        onShowOnTimeline = { trip ->
+                            state.closeTrip()
+                            onShowOnTimeline(TimelineJump.TripRow(trip))
+                        },
+                    )
                 }
-                TripSheetPeek(open.sheet, open.focus)
             }
-            TripSheetRaised(
-                open.sheet,
-                open.focus,
-                sheet.endPadding,
-                viewModel,
-                onEditTrip = onEditTrip,
-                onDelete = writes.onDelete,
-                onShowOnTimeline = { trip ->
-                    state.closeTrip()
-                    onShowOnTimeline(TimelineJump.TripRow(trip))
-                },
-            )
         }
     }
     if (tripSheet != null) TripSheetDialogs(tripSheet, viewModel, writes.onSplit, writes.onDelete)
@@ -281,25 +329,26 @@ internal fun <T : Any> DayOrTrip(trip: T?, day: @Composable () -> Unit, tripRows
 private sealed interface Shown {
     data class Day(val day: LocalDate) : Shown
 
-    class OpenTrip(val sheet: TripSheet, val focus: TripFocus) : Shown
+    class OpenTrip(val turn: TripTurn, val sheets: Map<TripSelection, TripSheet>) : Shown
 }
 
+/**
+ * What the trip page's top bar states, for a sheet on a page with none, between arrows to the trips either side;
+ * an arrow with no trip to turn to is given null.
+ */
 @Composable
-private fun rememberOpenTrip(selection: TripSelection, viewModel: TrackListViewModel): TripSheet {
-    // Uses track summaries rather than the resolved timeline, which also re-emits for derivation
-    // changes that leave track rows unchanged.
-    val tracks by viewModel.tracks.collectAsStateWithLifecycle()
-    return rememberTripSheet(tracks, selection.trackId, selection.whole, viewModel, canSplit = true)
-}
-
-/** What the trip page's top bar states, for a sheet on a page with none. */
-@Composable
-private fun TripHeader(focus: TripFocus, zones: Clocks, onClose: () -> Unit) {
+internal fun TripHeader(focus: TripFocus, zones: Clocks, onPrevious: (() -> Unit)?, onNext: (() -> Unit)?, onClose: () -> Unit) {
     val context = LocalContext.current
-    Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
+    Row(Modifier.padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = { onPrevious?.invoke() }, enabled = onPrevious != null) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.timeline_map_prev_trip))
+        }
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(activityLabel(context, focus.trip.main.activityType), style = MaterialTheme.typography.titleLarge)
             ProvideTextStyle(MaterialTheme.typography.bodyMedium) { TripSpanRow(focus.shownTrip, zones) }
+        }
+        IconButton(onClick = { onNext?.invoke() }, enabled = onNext != null) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.timeline_map_next_trip))
         }
         IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.common_close)) }
     }

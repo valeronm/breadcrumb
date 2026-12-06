@@ -11,6 +11,9 @@ import io.github.valeronm.breadcrumb.domain.timeline.Trip
 import io.github.valeronm.breadcrumb.domain.timeline.TripFocus
 import io.github.valeronm.breadcrumb.ui.map.MapInsets
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.LocalDate
 
@@ -105,6 +108,62 @@ class MapTabContentTest {
     @Test fun `a trip drawn from its fixes leaves its day line framed and not drawn`() {
         val split = dayLineSplit(LINES, TripEmphasis(setOf(2L), emptySet()), drawnFromFixes = true)
         assertEquals(listOf(emptyList(), listOf(LINES[0]), listOf(LINES[1])), listOf(split.shown, split.muted, split.framed))
+    }
+
+    @Test fun `the trips page from the oldest, each on the day its row is filed on`() {
+        val later = TimelineItem.TrackItem(Trip(track(7)))
+
+        val pages = tripPages(mapOf(DAY.plusDays(2) to listOf(later), DAY to DAY_ROWS))
+
+        assertEquals(listOf(1L to DAY, 2L to DAY, 7L to DAY.plusDays(2)), pages.map { it.selection.trackId to it.day })
+    }
+
+    @Test fun `a chained trip is one page, opened whole`() {
+        val pages = tripPages(mapOf(DAY to DAY_ROWS))
+
+        assertEquals(listOf(TripSelection(1, whole = false), TripSelection(2, whole = true)), pages.map { it.selection })
+    }
+
+    @Test fun `a trip's sheet has a lower key once its shown part is known`() {
+        val keys = LowerKeys()
+
+        assertNull(keys.keyFor(null, null))
+        assertNull(keys.keyFor(TripSelection(1, whole = false), null))
+        assertNotNull(keys.keyFor(TripSelection(1, whole = false), "part 1"))
+    }
+
+    @Test fun `another part of the open trip gives a new lower key`() {
+        val keys = LowerKeys()
+        val opened = keys.keyFor(TripSelection(2, whole = true), "whole")
+
+        assertNotEquals(opened, keys.keyFor(TripSelection(2, whole = true), "part 3"))
+    }
+
+    @Test fun `another trip keeps the lower key`() {
+        val keys = LowerKeys()
+        val opened = keys.keyFor(TripSelection(1, whole = false), "part 1")
+
+        assertEquals(opened, keys.keyFor(TripSelection(2, whole = true), "whole"))
+        assertEquals(opened, keys.keyFor(TripSelection(2, whole = true), "whole"))
+    }
+
+    @Test fun `an open trip turns among every trip's page, its neighbors near`() {
+        val pages = tripPages(mapOf(DAY to DAY_ROWS, DAY.plusDays(1) to listOf(TimelineItem.TrackItem(Trip(track(7))))))
+
+        val turn = tripTurn(pages, TripSelection(2, whole = true), DAY)
+
+        assertEquals(pages[1], turn.pages[turn.index])
+        assertEquals(pages, turn.near)
+        assertEquals(pages.take(2), tripTurn(pages, TripSelection(1, whole = false), DAY).near)
+    }
+
+    @Test fun `a trip no row opens is the one page of its sheet`() {
+        val pages = tripPages(mapOf(DAY to DAY_ROWS))
+
+        val turn = tripTurn(pages, TripSelection(3, whole = false), DAY)
+
+        assertEquals(listOf(TripPage(TripSelection(3, whole = false), DAY)), turn.pages)
+        assertEquals(turn.pages, turn.near)
     }
 
     private companion object {

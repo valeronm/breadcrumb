@@ -42,6 +42,8 @@
     <!-- The map page's day selector and its one empty state. -->
     <string name="timeline_map_prev_day">Previous day</string>
     <string name="timeline_map_next_day">Next day</string>
+    <string name="timeline_map_prev_trip">Previous trip</string>
+    <string name="timeline_map_next_trip">Next trip</string>
     <string name="timeline_map_empty_day">Nothing recorded on this day</string>
 
     <!-- Row actions, read aloud -->

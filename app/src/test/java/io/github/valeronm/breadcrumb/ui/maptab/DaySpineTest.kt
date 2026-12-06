@@ -61,12 +61,13 @@ class DaySpineTest {
     private val clock: ReaderClock = readerClockOf(ApplicationProvider.getApplicationContext())
 
     private var opened: Long? = null
+    private var openedWhole: Long? = null
     private var openedGap: Long? = null
     private var shownStay: HiddenStay? = null
 
     private val actions = TimelineRowActions(
         onOpen = { opened = it },
-        onOpenTrip = {},
+        onOpenTrip = { openedWhole = it },
         onDelete = {},
         onReplay = null,
         onShowStay = { shownStay = it },
@@ -183,6 +184,20 @@ class DaySpineTest {
         compose.onNodeWithText(context.getString(R.string.activity_driving), substring = true).performClick()
         compose.onNodeWithText(clock.time(noon, zone), substring = true).assertDoesNotExist()
         assertEquals(TRIP_ID, opened)
+    }
+
+    @Test
+    fun `each trip row opens the selection the trip pages hold for it`() {
+        val part = tripOf(noon + 2 * HOUR).main.copy(id = TRIP_ID + 1, activityType = ActivityType.WALKING.name)
+        val chain = Trip(listOf(part, part.copy(id = TRIP_ID + 2, startedAt = part.endedAt!!, endedAt = part.endedAt!! + HOUR)))
+        val rows = listOf(TimelineItem.TrackItem(chain), trip(noon))
+        val pages = tripPages(mapOf(DAY to rows)).map { it.selection }
+        spine(rows)
+
+        compose.onNodeWithText(context.getString(R.string.activity_driving), substring = true).performClick()
+        compose.onNodeWithText(context.getString(R.string.activity_walking), substring = true).performClick()
+
+        assertEquals(pages, listOf(TripSelection(opened!!, whole = false), TripSelection(openedWhole!!, whole = true)))
     }
 
     @Test

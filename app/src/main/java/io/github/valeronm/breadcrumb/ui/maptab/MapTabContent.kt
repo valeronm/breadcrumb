@@ -10,6 +10,48 @@ import java.time.LocalDate
 /** The trip opened over the day: the track tapped, and whether as the whole trip it is part of. */
 internal data class TripSelection(val trackId: Long, val whole: Boolean)
 
+/** A trip opened as the day's row for it opens it, on the [day] that row is filed on. */
+internal data class TripPage(val selection: TripSelection, val day: LocalDate)
+
+/** The pages an open trip's sheet turns through, and the one at [index] it shows. */
+internal class TripTurn(val pages: List<TripPage>, val index: Int) {
+    /** The pages a swipe can reach before the sheet turns again, the shown one among them. */
+    val near: List<TripPage> get() = pages.subList((index - AHEAD).coerceAtLeast(0), (index + AHEAD + 1).coerceAtMost(pages.size))
+
+    companion object {
+        const val AHEAD = 1
+    }
+}
+
+/** [selection] among [pages]. A trip no row opens, as one open on a part of its trip, is the one page of its own sheet. */
+internal fun tripTurn(pages: List<TripPage>, selection: TripSelection, day: LocalDate): TripTurn =
+    pages.indexOfFirst { it.selection == selection }.let { at -> if (at >= 0) TripTurn(pages, at) else TripTurn(listOf(TripPage(selection, day)), 0) }
+
+/** Oldest first. A day's items are newest first. */
+internal fun tripPages(itemsByDay: Map<LocalDate, List<TimelineItem>>): List<TripPage> =
+    itemsByDay.entries.sortedBy { it.key }.flatMap { (day, items) ->
+        items.asReversed().filterIsInstance<TimelineItem.TrackItem>().map { TripPage(TripSelection(it.trip.main.id, it.trip.chained), day) }
+    }
+
+/**
+ * The key that lowers the tab's sheet: a new one when the open trip shows another of its parts, and the one it had when
+ * the sheet turns to another trip, which keeps the sheet where it rests.
+ */
+internal class LowerKeys {
+    private var trip: TripSelection? = null
+    private var part: Any? = null
+    private var partChanges = 0
+
+    /** Null until the [trip]'s shown [part] is known. */
+    fun keyFor(trip: TripSelection?, part: Any?): Int? {
+        val shown = this.part.takeIf { trip == this.trip }
+        if (part != null && shown != null && part != shown) partChanges++
+        this.trip = trip
+        this.part = part
+        return partChanges.takeIf { part != null }
+    }
+}
+
 /** An empty result leaves the camera where it is. */
 internal fun mapTabFrame(
     lineCorners: List<Coordinate>,
