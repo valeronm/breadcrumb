@@ -1,6 +1,15 @@
 package io.github.valeronm.breadcrumb.ui.maptab
 
+import io.github.valeronm.breadcrumb.data.JourneyLine
+import io.github.valeronm.breadcrumb.data.db.Place
+import io.github.valeronm.breadcrumb.data.db.TrackSummary
 import io.github.valeronm.breadcrumb.domain.Coordinate
+import io.github.valeronm.breadcrumb.domain.places.PlaceResolver
+import io.github.valeronm.breadcrumb.domain.timeline.StayDeriver
+import io.github.valeronm.breadcrumb.domain.timeline.TimelineItem
+import io.github.valeronm.breadcrumb.domain.timeline.Trip
+import io.github.valeronm.breadcrumb.domain.timeline.TripFocus
+import io.github.valeronm.breadcrumb.ui.map.MapInsets
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.LocalDate
@@ -46,7 +55,100 @@ class MapTabContentTest {
         assertEquals(MapFraming(DAY, pastOpening = true), moved.framed(DAY, 0))
     }
 
+    @Test fun `a trip opened whole emphasizes every part and the places at both its ends`() {
+        val emphasis = tripEmphasis(TripFocus.Whole(CHAIN), DAY_ROWS)
+        assertEquals(TripEmphasis(setOf(2L, 3L), setOf(MIDDAY.key, EVENING.key)), emphasis)
+    }
+
+    @Test fun `a trip's first part keeps the place it left and not the one the trip reaches`() {
+        val emphasis = tripEmphasis(TripFocus.Part(CHAIN, CHAIN.parts.first()), DAY_ROWS)
+        assertEquals(TripEmphasis(setOf(2L), setOf(MIDDAY.key)), emphasis)
+    }
+
+    @Test fun `a trip's last part keeps the place the trip reaches`() {
+        val emphasis = tripEmphasis(TripFocus.Part(CHAIN, CHAIN.parts.last()), DAY_ROWS)
+        assertEquals(TripEmphasis(setOf(3L), setOf(EVENING.key)), emphasis)
+    }
+
+    @Test fun `a trip with a stay at one end alone emphasizes that place alone`() {
+        val lone = Trip(track(1))
+        val emphasis = tripEmphasis(TripFocus.Part(lone, lone.main), DAY_ROWS)
+        assertEquals(TripEmphasis(setOf(1L), setOf(MIDDAY.key)), emphasis)
+    }
+
+    @Test fun `opening a trip frames it, and closing it frames the day again`() {
+        val day = MapFraming().framed(DAY, 0)
+        val opened = day.framed(DAY, 0, emphasized = setOf(2L))
+        assertEquals(MapFraming(DAY, pastOpening = false, emphasized = setOf(2L)), opened)
+        assertEquals(day, opened.framed(DAY, 0))
+    }
+
+    @Test fun `the credit keeps the day sheet's lowered edge under a trip's taller peek`() {
+        val line = CreditLine()
+        val day = MapInsets(top = 48, bottom = 100, lowered = 100)
+        assertEquals(day, line.insets(day, tripOpen = false))
+
+        val trip = MapInsets(top = 48, bottom = 600, lowered = 600)
+        assertEquals(MapInsets(top = 48, bottom = 600, lowered = 100), line.insets(trip, tripOpen = true))
+    }
+
+    @Test fun `a day with nothing opened shows and frames every line`() {
+        val split = dayLineSplit(LINES, emphasis = null, drawnFromFixes = false)
+        assertEquals(listOf(LINES, emptyList(), LINES), listOf(split.shown, split.muted, split.framed))
+    }
+
+    @Test fun `a trip opened over the day mutes the other lines and frames its own`() {
+        val split = dayLineSplit(LINES, TripEmphasis(setOf(2L), emptySet()), drawnFromFixes = false)
+        assertEquals(listOf(listOf(LINES[1]), listOf(LINES[0]), listOf(LINES[1])), listOf(split.shown, split.muted, split.framed))
+    }
+
+    @Test fun `a trip drawn from its fixes leaves its day line framed and not drawn`() {
+        val split = dayLineSplit(LINES, TripEmphasis(setOf(2L), emptySet()), drawnFromFixes = true)
+        assertEquals(listOf(emptyList(), listOf(LINES[0]), listOf(LINES[1])), listOf(split.shown, split.muted, split.framed))
+    }
+
     private companion object {
+        fun line(trackId: Long) = JourneyLine(
+            trackId,
+            activityType = "walking",
+            greatCircle = false,
+            segments = listOf(doubleArrayOf(-2.0, 1.0, -2.0, 1.1)),
+            unmeasured = false,
+            startedAt = trackId,
+        )
+
+        val LINES = listOf(line(1), line(2))
+
+        fun track(id: Long) = TrackSummary(
+            id = id, activityType = "walking", startedAt = id * 600_000, endedAt = id * 600_000 + 60_000,
+            distanceMeters = 0.0, pointCount = 2, ignoredCount = 0, source = "recorded",
+            startPlaceId = null, endPlaceId = null, hidesStayBefore = false, hidesStayAfter = false,
+        )
+
+        fun resolved(id: Long) = PlaceResolver.ResolvedStay(
+            place = Place(id = id, label = "Place $id", lat = 1.0 + id, lon = -2.0, createdAt = 0L, radiusM = 150.0),
+            visitCount = 1,
+            centroid = Coordinate(1.0 + id, -2.0),
+            radiusM = 150.0,
+        )
+
+        fun stay(afterTrackId: Long, place: PlaceResolver.ResolvedStay) = TimelineItem.StayItem(
+            StayDeriver.Stay(start = afterTrackId * 600_000 + 60_000, end = (afterTrackId + 1) * 600_000, afterTrackId = afterTrackId, clusterId = 0),
+            place,
+        )
+
+        val MIDDAY = resolved(1)
+        val EVENING = resolved(2)
+        val CHAIN = Trip(listOf(track(2), track(3)))
+
+        /** Newest first: a stay, a two-part trip, a stay, a lone trip. */
+        val DAY_ROWS: List<TimelineItem> = listOf(
+            stay(afterTrackId = 3, EVENING),
+            TimelineItem.TrackItem(CHAIN),
+            stay(afterTrackId = 1, MIDDAY),
+            TimelineItem.TrackItem(Trip(track(1))),
+        )
+
         val DAY: LocalDate = LocalDate.of(2000, 1, 2)
         val A = Coordinate(1.0, -2.0)
         val B = Coordinate(1.1, -2.0)

@@ -8,7 +8,9 @@ import io.github.valeronm.breadcrumb.domain.Coordinate
 /**
  * A day's tracks over the places it stayed at, drawn as the journey map draws them. The camera fits [frame] above
  * [coveredPx] of the bottom edge whatever covers the map at the time, again when [frameKey] changes, and again
- * when [coveredPx] does unless the user has moved it.
+ * when [coveredPx] does unless the user has moved it. [mutedLines] and [mutedLiveLines] are drawn faded beneath, and
+ * with [unmutedPlaces] every other place is muted too. [subject] is one track drawn over the day's lines from its fixes,
+ * with its legend.
  */
 @Composable
 internal fun MapLibreDayMap(
@@ -29,6 +31,10 @@ internal fun MapLibreDayMap(
     onUserMove: () -> Unit,
     onOpenPlace: (String) -> Unit,
     modifier: Modifier = Modifier,
+    mutedLines: List<JourneyLine> = emptyList(),
+    mutedLiveLines: List<JourneyLine> = emptyList(),
+    unmutedPlaces: Set<String>? = null,
+    subject: SubjectTrack? = null,
     corner: @Composable () -> Unit = {},
 ) {
     MapLibreStyledMap(
@@ -36,6 +42,8 @@ internal fun MapLibreDayMap(
         camera = camera,
         obscured = obscured,
         corner = corner,
+        legend = subject?.let { { SubjectTrackLegend(it) } },
+        overMap = { map -> if (subject != null) SubjectTrackMarker(map, subject) },
         frame = { map -> frameUpdate(map, frame.map { it.toLatLng() }, singlePointZoom = 13.0, shown = covered(map, obscured().copy(bottom = coveredPx))) },
         frameComplete = frameComplete,
         frameKey = frameKey,
@@ -49,11 +57,13 @@ internal fun MapLibreDayMap(
         onUserMove = onUserMove,
         onClick = { map, at -> overviewPlaceKeyNear(map, at)?.also(onOpenPlace) != null },
         onStyleLoaded = { ctx, style, dark ->
-            addJourneyLayers(ctx, style, dark)
+            addJourneyLayers(ctx, style, dark, muting = true, overLines = ::addSubjectTrack)
             addUserLocationLayer(ctx, style)
         },
         styled = {
-            JourneyFeeds(lines, liveLines, places)
+            MutedJourneyFeeds(mutedLines, mutedLiveLines)
+            JourneyFeeds(lines, liveLines, places, unmutedPlaces)
+            SubjectTrackFeed(subject)
             UserLocationFeed(mark)
         },
     )

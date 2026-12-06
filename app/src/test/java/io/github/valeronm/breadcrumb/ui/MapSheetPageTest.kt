@@ -19,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
@@ -476,6 +478,143 @@ class MapSheetPageTest {
         val quarter = pageHeight() / 4
         assertTrue("the peek starts at ${peekTop()}, above $quarter", peekTop() < quarter)
         assertEquals(pageHeight() / 2, resting.toFloat(), 1f)
+    }
+
+    @Test
+    fun `a sheet turned to wrap its content lowers, and returns to the stop it left when its stops return`() {
+        var size by mutableStateOf<SheetSize>(SheetSize.Stops(halfShare = 0.5f))
+        sizedPage { size }
+        expand()
+        val half = peekTop()
+
+        size = SheetSize.Wraps
+        compose.waitForIdle()
+        assertTrue("the peek moved from $half to ${peekTop()}", peekTop() > half)
+
+        size = SheetSize.Stops(halfShare = 0.5f)
+        compose.waitForIdle()
+        assertEquals(half, peekTop(), 1f)
+    }
+
+    @Test
+    fun `a sheet at the top of the page lowers when turned to wrap its content`() {
+        var size by mutableStateOf<SheetSize>(SheetSize.Stops(halfShare = 0.5f))
+        sizedPage { size }
+        expand()
+        val half = peekTop()
+        expand()
+
+        size = SheetSize.Wraps
+        compose.waitForIdle()
+
+        assertTrue("the peek is at ${peekTop()}, below $half", peekTop() > half)
+    }
+
+    @Test
+    fun `a lower key turned null leaves the sheet where it is`() {
+        var key by mutableStateOf<Any?>("part")
+        compose.setContent {
+            AppTheme {
+                MapSheetPage(
+                    topBar = {},
+                    subject = "trip",
+                    lowerKey = key,
+                    peek = { Text("peek of $it") },
+                    raised = { _, _ -> Box(Modifier.height(4000.dp)) },
+                    map = { _, _, _ -> },
+                )
+            }
+        }
+        expand()
+        val raised = peekTop()
+
+        key = null
+        compose.waitForIdle()
+
+        assertEquals(raised, peekTop(), 1f)
+    }
+
+    @Test
+    fun `a sheet turned to wrap its content glides to its lowered stop`() {
+        var size by mutableStateOf<SheetSize>(SheetSize.Stops(halfShare = 0.5f))
+        val tops = mutableListOf<Float>()
+        compose.setContent {
+            AppTheme {
+                MapSheetPage(
+                    topBar = {},
+                    subject = "day",
+                    size = size,
+                    peek = { Text("peek of $it", Modifier.onGloballyPositioned { at -> tops += at.positionInRoot().y }) },
+                    raised = { _, _ -> Box(Modifier.height(4000.dp)) },
+                    map = { _, _, _ -> },
+                )
+            }
+        }
+        expand()
+        val half = peekTop()
+        tops.clear()
+
+        size = SheetSize.Wraps
+        compose.waitForIdle()
+
+        val lowered = peekTop()
+        assertTrue("the peek went from $half to $lowered by $tops", tops.any { it > half + 1f && it < lowered - 1f })
+    }
+
+    @Test
+    fun `a sheet that changed size reports the height it comes to rest at, and none before`() {
+        val reports = sizeReports(wrappedPeek = 200)
+
+        assertEquals(1, reports.distinct().size)
+        assertTrue("reported $reports", reports.first() > 200)
+    }
+
+    @Test
+    fun `a sheet that changed size reports its resting height again where the height is the same`() {
+        val reports = sizeReports(wrappedPeek = 20)
+
+        assertEquals(1, reports.size)
+    }
+
+    private fun sizeReports(wrappedPeek: Int): List<Int> {
+        var size by mutableStateOf<SheetSize>(SheetSize.Stops(halfShare = 0.5f))
+        val reports = mutableListOf<Pair<SheetSize, Int>>()
+        compose.setContent {
+            AppTheme {
+                val sizedAs = size
+                val peekPx = if (sizedAs == SheetSize.Wraps) wrappedPeek else 20
+                MapSheetPage(
+                    topBar = {},
+                    subject = "day",
+                    size = sizedAs,
+                    onRestingHeight = { reports += sizedAs to it },
+                    peek = { Box(Modifier.layout { m, c -> m.measure(c).run { layout(width, peekPx) { place(0, 0) } } }) },
+                    raised = { _, _ -> Box(Modifier.height(4000.dp)) },
+                    map = { _, _, _ -> },
+                )
+            }
+        }
+        compose.waitForIdle()
+
+        size = SheetSize.Wraps
+        compose.waitForIdle()
+
+        return reports.filter { it.first == SheetSize.Wraps }.map { it.second }
+    }
+
+    private fun sizedPage(size: () -> SheetSize) {
+        compose.setContent {
+            AppTheme {
+                MapSheetPage(
+                    topBar = {},
+                    subject = "day",
+                    size = size(),
+                    peek = { Text("peek of $it") },
+                    raised = { _, _ -> Box(Modifier.height(4000.dp)) },
+                    map = { _, _, _ -> },
+                )
+            }
+        }
     }
 
     /** A page with a half stop at half its height, as the Map tab has. */

@@ -521,8 +521,6 @@ private fun MainScreen(
                                 viewModel = viewModel,
                                 state = mapTabState,
                                 undo = undo,
-                                onOpen = openTrack,
-                                onOpenTrip = openWholeTrip,
                                 onOpenPlace = openPlace,
                                 onOpenJourney = openJourney,
                                 onOpenGap = openGap,
@@ -530,6 +528,8 @@ private fun MainScreen(
                                 onReplay = replay,
                                 onOpenRecording = openRecording,
                                 onOpenData = openData,
+                                onEditTrip = openTripForm,
+                                onShowOnTimeline = showOnTimeline,
                             )
                         }
                     }

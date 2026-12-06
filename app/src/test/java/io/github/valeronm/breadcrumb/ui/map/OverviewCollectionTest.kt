@@ -53,4 +53,16 @@ class OverviewCollectionTest {
         assertEquals(true, features.getValue("daily").getBooleanProperty("muted"))
         assertEquals(false, features.getValue("cafe").hasProperty("muted"))
     }
+
+    @Test
+    fun `places outside the unmuted ones are muted, and an unmuted one draws as it did`() {
+        val places = listOf(place("home", visits = 40), place("spot", visits = 1, label = null), place("cafe", visits = 2))
+        val features = overviewCollection(places, highlightKey = null, unmuted = setOf("home", "spot"))
+            .features()!!.associateBy { it.getStringProperty("key") }
+
+        assertEquals(true, features.getValue("cafe").getBooleanProperty("muted"))
+        assertEquals(false, features.getValue("home").hasProperty("muted"))
+        assertEquals(false, features.getValue("spot").hasProperty("muted"))
+        assertEquals(false, features.getValue("spot").hasProperty("pinZoom"))
+    }
 }

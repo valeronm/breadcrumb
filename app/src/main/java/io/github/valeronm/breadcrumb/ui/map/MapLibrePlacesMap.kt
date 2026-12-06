@@ -350,11 +350,16 @@ private fun byImage(scale: (pin: Boolean) -> Float): Expression = Expression.swi
 )
 
 @Composable
-internal fun StyledMap.OverviewPlacesFeed(places: List<OverviewPlace>, highlightKey: String? = null) {
-    BackgroundSourceFeed(OVERVIEW_SOURCE, places, highlightKey) { overviewCollection(places, highlightKey) }
+internal fun StyledMap.OverviewPlacesFeed(places: List<OverviewPlace>, highlightKey: String? = null, unmuted: Set<String>? = null) {
+    BackgroundSourceFeed(OVERVIEW_SOURCE, places, highlightKey, unmuted) { overviewCollection(places, highlightKey, unmuted) }
 }
 
-internal fun overviewCollection(places: List<OverviewPlace>, highlightKey: String?): FeatureCollection {
+/**
+ * [highlightKey]'s place is drawn as a pin whatever it is and takes its room first, the rest muted. With [unmuted],
+ * every place outside it is muted and those inside draw as they would with none. Either needs the muted images
+ * (`addOverviewLayers` with `highlights`).
+ */
+internal fun overviewCollection(places: List<OverviewPlace>, highlightKey: String?, unmuted: Set<String>? = null): FeatureCollection {
     val ranked = places.sortedWith(
         compareByDescending<OverviewPlace> { it.key == highlightKey }
             .thenByDescending { it.marker.label != null }
@@ -375,7 +380,7 @@ internal fun overviewCollection(places: List<OverviewPlace>, highlightKey: Strin
         ranked.zip(reveals).asReversed().map { (p, reveal) ->
             val highlighted = p.key == highlightKey
             val unnamed = if (highlighted) placePinImage(null, withGlyph = true) else p.dot.imageId
-            val muted = highlightKey != null && !highlighted
+            val muted = (highlightKey != null && !highlighted) || (unmuted != null && p.key !in unmuted)
             Feature.fromGeometry(
                 p.marker.location.toPoint(),
                 JsonObject().apply {

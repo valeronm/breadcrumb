@@ -1,7 +1,14 @@
 package io.github.valeronm.breadcrumb.ui.maptab
 
+import io.github.valeronm.breadcrumb.data.JourneyLine
 import io.github.valeronm.breadcrumb.domain.Coordinate
+import io.github.valeronm.breadcrumb.domain.timeline.TimelineItem
+import io.github.valeronm.breadcrumb.domain.timeline.TripFocus
+import io.github.valeronm.breadcrumb.ui.map.MapInsets
 import java.time.LocalDate
+
+/** The trip opened over the day: the track tapped, and whether as the whole trip it is part of. */
+internal data class TripSelection(val trackId: Long, val whole: Boolean)
 
 /** An empty result leaves the camera where it is. */
 internal fun mapTabFrame(
@@ -11,11 +18,68 @@ internal fun mapTabFrame(
     opening: Boolean,
 ): List<Coordinate> = (lineCorners + dayPlaces).ifEmpty { if (opening) allPlaces else emptyList() }
 
-/** [home] counts the open tab tapped again, each tap framing the day anew even where it is already shown. */
-internal data class MapFraming(val day: LocalDate? = null, val pastOpening: Boolean = false, val home: Int = 0) {
-    fun framed(next: LocalDate, home: Int): MapFraming = when {
-        next != day -> MapFraming(next, pastOpening = day != null, home = home)
-        home != this.home -> copy(home = home)
+/**
+ * [home] counts the open tab tapped again, each tap framing the day anew even where it is already shown. [emphasized]
+ * are the tracks of the trip opened over the day, framed in the day's place.
+ */
+internal data class MapFraming(
+    val day: LocalDate? = null,
+    val pastOpening: Boolean = false,
+    val home: Int = 0,
+    val emphasized: Set<Long> = emptySet(),
+) {
+    fun framed(next: LocalDate, home: Int, emphasized: Set<Long> = emptySet()): MapFraming = when {
+        next != day -> MapFraming(next, pastOpening = day != null, home = home, emphasized = emphasized)
+        home != this.home || emphasized != this.emphasized -> copy(home = home, emphasized = emphasized)
         else -> this
     }
 }
+
+/**
+ * A trip opened over its day: the tracks in [trackIds] and the places in [placeKeys] draw as they do with nothing
+ * opened, and the rest of the day is muted.
+ */
+internal data class TripEmphasis(val trackIds: Set<Long>, val placeKeys: Set<String>)
+
+/**
+ * What [focus] emphasizes among the day's rows: the tracks it shows, and the places of the stays beside the trip's row
+ * at the ends it shows. A part inside a trip has no stay at the end where the trip goes on.
+ */
+internal fun tripEmphasis(focus: TripFocus, newestFirst: List<TimelineItem>): TripEmphasis {
+    val shown = focus.shownTrip.parts
+    val row = newestFirst.indexOfFirst { it is TimelineItem.TrackItem && it.trip.parts.any { part -> part.id == focus.trip.main.id } }
+
+    fun placeBeside(offset: Int) = (newestFirst.getOrNull(row + offset) as? TimelineItem.StayItem)?.place?.key
+    val left = if (row >= 0 && shown.first().id == focus.trip.parts.first().id) placeBeside(1) else null
+    val reached = if (row >= 0 && shown.last().id == focus.trip.parts.last().id) placeBeside(-1) else null
+    return TripEmphasis(shown.mapTo(HashSet()) { it.id }, setOfNotNull(left, reached))
+}
+
+/**
+ * Where the map's credit sits on the tab: at the day sheet's lowered edge, which it keeps while a trip's taller peek
+ * stands in the day's place and covers it.
+ */
+internal class CreditLine {
+    private var dayLowered = 0
+
+    fun insets(actual: MapInsets, tripOpen: Boolean): MapInsets =
+        if (tripOpen) actual.copy(lowered = dayLowered) else actual.also { dayLowered = it.lowered }
+}
+
+/**
+ * A day's recorded lines as its map takes them: [shown] drawn in full, [muted] faded beneath, and [framed] the ones
+ * the camera fits.
+ */
+internal class DayLineSplit(val shown: List<JourneyLine>, val muted: List<JourneyLine>, val framed: List<JourneyLine>)
+
+/**
+ * With no [emphasis] the whole day is shown and framed. A trip opened over the day mutes the rest; where its track is
+ * [drawnFromFixes], the map draws it another way and the day's line for it is only framed.
+ */
+internal fun dayLineSplit(lines: List<JourneyLine>, emphasis: TripEmphasis?, drawnFromFixes: Boolean): DayLineSplit =
+    if (emphasis == null) {
+        DayLineSplit(lines, emptyList(), lines)
+    } else {
+        val (own, rest) = lines.partition { it.trackId in emphasis.trackIds }
+        DayLineSplit(if (drawnFromFixes) emptyList() else own, rest, own)
+    }

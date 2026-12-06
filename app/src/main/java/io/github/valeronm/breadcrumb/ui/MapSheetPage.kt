@@ -1,5 +1,6 @@
 package io.github.valeronm.breadcrumb.ui
 
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.AnchoredDraggableDefaults
 import androidx.compose.foundation.gestures.AnchoredDraggableState
@@ -62,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import io.github.valeronm.breadcrumb.R
 import io.github.valeronm.breadcrumb.ui.map.MapCover
 import io.github.valeronm.breadcrumb.ui.map.MapInsets
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -86,15 +88,16 @@ private val SheetEndPadding = 16.dp
 /**
  * A page whose map fills the screen under a sheet about [subject]: lowered, the sheet shows [peek],
  * measured so the map frames its content above it; raised, [raised] follows. Until its peek's height
- * is known, the sheet stays below the screen. A change of [lowerKey] after the first composition
- * lowers the sheet to its peek, and [map] is handed the peek's height as last measured with the
+ * is known, the sheet stays below the screen. A change of [lowerKey] to anything but null after the first
+ * composition lowers the sheet to its peek, and [map] is handed the peek's height as last measured with the
  * sheet settled at it and the count of lowerings that have settled, as keys for its frame. A host
  * whose own bottom bar takes the navigation bar's inset passes an empty [bottomInset], one whose
  * map runs under the status bar passes what covers it as [topInset], which the raised sheet stops
- * below. [size] sets where the sheet rests, and [raised] is handed the padding to leave after its
- * last row. [onRestingHeight] reports how much of the bottom the sheet covers each time it comes to
- * rest; a sheet raised past its half stop leaves too little map to frame, so it reports the half
- * stop's height there.
+ * below. [size] sets where the sheet rests: turned from stops to wrapping, the sheet glides down to its
+ * peek, and it glides back to the stop it left when its stops return. [raised] is handed the padding to
+ * leave after its last row. [onRestingHeight] reports how much of the bottom the sheet covers each time
+ * it comes to rest, and again once it rests under a new [size]; a sheet raised past its half stop leaves
+ * too little map to frame, so it reports the half stop's height there.
  */
 @Composable
 internal fun <T : Any> MapSheetPage(
@@ -144,11 +147,16 @@ internal fun <T : Any> MapSheetPage(
     val scope = rememberCoroutineScope()
     var lowered by remember { mutableIntStateOf(0) }
     var seenLowerKey by remember { mutableStateOf(lowerKey) }
+    var sizedAs by remember { mutableStateOf(size) }
+    var stopLeft by remember { mutableStateOf<SheetStop?>(null) }
+    var gliding by remember { mutableStateOf(false) }
     LaunchedEffect(lowerKey) {
         if (lowerKey != seenLowerKey) {
             seenLowerKey = lowerKey
-            sheet.animateTo(SheetStop.Lowered)
-            lowered++
+            if (lowerKey != null) {
+                sheet.animateTo(SheetStop.Lowered)
+                lowered++
+            }
         }
     }
 
@@ -167,17 +175,53 @@ internal fun <T : Any> MapSheetPage(
             val rowsPx by remember(halfPx, pagePx) {
                 derivedStateOf { halfPx?.let { half -> sheet.offset.takeUnless { it.isNaN() }?.let { (pagePx - it).roundToInt().coerceAtLeast(half) } } }
             }
-            SideEffect(stops) { sheet.updateAnchors(stops, sheet.targetValue.takeIf(stops::hasPositionFor) ?: SheetStop.Lowered) }
+            SideEffect(stops, size) {
+                val switched = size != sizedAs
+                val target = when {
+                    !switched -> sheet.targetValue
 
-            // Null while the sheet is moving.
-            fun restingStop() = sheet.settledValue.takeIf { it == sheet.targetValue }
+                    size is SheetSize.Stops -> stopLeft ?: SheetStop.Lowered
+
+                    else -> {
+                        stopLeft = sheet.targetValue
+                        SheetStop.Lowered
+                    }
+                }.takeIf(stops::hasPositionFor) ?: SheetStop.Lowered
+                sizedAs = size
+                val from = sheet.offset
+                // Snaps a sheet nothing is moving.
+                sheet.updateAnchors(stops, target)
+                if (switched && !from.isNaN() && from != sheet.offset) {
+                    gliding = true
+                    // Undispatched, so the sheet is back where it was before a frame draws it at its new stop.
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                        try {
+                            var start = from
+                            // Run again when the stops move under it, as they do once the new content is measured.
+                            sheet.anchoredDrag(target) { anchors, latest ->
+                                dragTo(start)
+                                animate(start, anchors.positionOf(latest), animationSpec = AnchoredDraggableDefaults.SnapAnimationSpec) { at, velocity ->
+                                    start = at
+                                    dragTo(at, velocity)
+                                }
+                            }
+                        } finally {
+                            gliding = false
+                        }
+                    }
+                }
+            }
+
+            // Null while the sheet is moving, or about to for a new size.
+            fun restingStop() = sheet.settledValue.takeIf { it == sheet.targetValue && !gliding && size == sizedAs }
             val restingPx = when (restingStop()) {
                 SheetStop.Lowered -> loweredPx
                 SheetStop.Half -> halfPx
                 SheetStop.Raised -> if (size is SheetSize.Stops) halfPx else sizePx
                 null -> null
             }
-            SideEffect(restingPx) { restingPx?.let(onRestingHeight) }
+            // A sheet come to rest under a new size reports again, whether or not its height changed.
+            SideEffect(restingPx, size) { restingPx?.let(onRestingHeight) }
             SideEffect(loweredPx) { cover.loweredPx = loweredPx }
             var settledPeekPx by remember { mutableIntStateOf(0) }
             LaunchedEffect(sheet) {

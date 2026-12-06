@@ -64,23 +64,46 @@ internal fun MapLibreJourneyMap(
     )
 }
 
-internal fun addJourneyLayers(ctx: Context, style: Style, dark: Boolean) {
+/**
+ * With [muting], the map can also draw lines and places muted ([MutedJourneyFeeds], and [JourneyFeeds] with `unmuted`).
+ * [overLines] adds a map's own layers over the lines and under the pins.
+ */
+internal fun addJourneyLayers(ctx: Context, style: Style, dark: Boolean, muting: Boolean = false, overLines: (Style) -> Unit = {}) {
     // Under the lines: a reach is the ground a place claims, and the route crosses it.
     addOverviewCircles(style, dark, OVERVIEW_CIRCLE_ZOOM)
+    if (muting) {
+        addContextLines(style, JOURNEY_MUTED_LINES, dark)
+        addContextLines(style, JOURNEY_MUTED_LIVE_LINES, dark)
+    }
     addCasedLines(style, JOURNEY_LINES)
     addCasedLines(style, JOURNEY_LIVE_LINES)
-    addOverviewLayers(ctx, style, dark)
+    overLines(style)
+    addOverviewLayers(ctx, style, dark, highlights = muting)
 }
 
+/** [lines] and [liveLines] faded under what [JourneyFeeds] draws, each from a source of its own as there. */
 @Composable
-internal fun StyledMap.JourneyFeeds(lines: List<JourneyLine>, liveLines: List<JourneyLine>, places: List<OverviewPlace>) {
+internal fun StyledMap.MutedJourneyFeeds(lines: List<JourneyLine>, liveLines: List<JourneyLine>) {
+    val colorOf = { activityType: String -> mapActivityArgb(ActivityType.ofName(activityType), dark) }
+    ContextLineBuild(JOURNEY_MUTED_LINES, lines) { lines.map { CasedLine(it, colorOf(it.activityType)) } }
+    ContextLineBuild(JOURNEY_MUTED_LIVE_LINES, liveLines) { liveLines.map { CasedLine(it, colorOf(it.activityType)) } }
+}
+
+/** With [unmuted], every place outside it is drawn muted. */
+@Composable
+internal fun StyledMap.JourneyFeeds(
+    lines: List<JourneyLine>,
+    liveLines: List<JourneyLine>,
+    places: List<OverviewPlace>,
+    unmuted: Set<String>? = null,
+) {
     // The lines stream in a few tracks at a time, and each build would otherwise prepare every track again.
     val prepared = remember { HashMap<JourneyLine, CasedLine>() }
     val colorOf = { activityType: String -> mapActivityArgb(ActivityType.ofName(activityType), dark) }
     CasedLineBuild(JOURNEY_LINES, lines) { casedJourneyLines(lines, colorOf, prepared) }
     CasedLineBuild(JOURNEY_LIVE_LINES, liveLines) { liveLines.map { CasedLine(it, colorOf(it.activityType)) } }
     OverviewCirclesFeed(places)
-    OverviewPlacesFeed(places)
+    OverviewPlacesFeed(places, unmuted = unmuted)
 }
 
 /**
@@ -163,3 +186,5 @@ internal fun casedJourneyLines(
 
 private const val JOURNEY_LINES = "journey-lines"
 private const val JOURNEY_LIVE_LINES = "journey-live-lines"
+private const val JOURNEY_MUTED_LINES = "journey-muted-lines"
+private const val JOURNEY_MUTED_LIVE_LINES = "journey-muted-live-lines"

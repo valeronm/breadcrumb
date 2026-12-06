@@ -30,6 +30,7 @@
     <!-- Commits an editor: the trip form and the place editor both hold everything until it is
          pressed, so the word says a row is written rather than that the reader has finished. -->
     <string name="common_save">Save</string>
+    <string name="common_close">Close</string>
     <string name="common_show_on_timeline">Show on timeline</string>
     <string name="common_drag_handle">Drag handle</string>
     <!-- A change that failed with nothing more specific to say about it. -->

@@ -42,6 +42,7 @@ import io.github.valeronm.breadcrumb.ui.timeline.TimelineJump
 import io.github.valeronm.breadcrumb.ui.tracks.DiscardedTracksScreen
 import io.github.valeronm.breadcrumb.ui.tracks.TrackDetailScreen
 import io.github.valeronm.breadcrumb.ui.tracks.TripDraft
+import io.github.valeronm.breadcrumb.ui.tracks.rememberTripWrites
 import io.github.valeronm.breadcrumb.util.UnitChoice
 import org.maplibre.android.camera.CameraPosition
 import java.time.LocalDate
@@ -120,10 +121,7 @@ internal fun TripDetailPage(
     onEditTrip: (TripDraft) -> Unit,
     onShowOnTimeline: (TimelineJump) -> Unit,
 ) {
-    // Resolved here rather than in the callback below, which is not a composable scope.
-    val splitUndoMessage = stringResource(R.string.undo_track_split)
-    val trimUndoMessage = stringResource(R.string.undo_track_trimmed)
-    val deletedUndoMessage = stringResource(R.string.timeline_undo_deleted)
+    val writes = rememberTripWrites(viewModel, undo, closes)
 
     // Uses track summaries rather than the resolved timeline, which also re-emits for derivation
     // changes that leave track rows unchanged.
@@ -134,16 +132,8 @@ internal fun TripDetailPage(
         openWhole = page.wholeTrip,
         viewModel = viewModel,
         onBack = { closes() },
-        onSplit = { trackId, atTs ->
-            if (closes()) {
-                viewModel.splitTrack(trackId, atTs) { split ->
-                    undo.show(if (split.trimmed) trimUndoMessage else splitUndoMessage) {
-                        viewModel.unsplitTracks(trackId, split)
-                    }
-                }
-            }
-        },
-        onDelete = { trackIds -> if (closes()) undo.deleteTracks(viewModel, trackIds, deletedUndoMessage) },
+        onSplit = writes.onSplit,
+        onDelete = writes.onDelete,
         // The form stacks on this screen, which stays open underneath.
         onEditTrip = onEditTrip,
         onShowOnTimeline = { trip -> onShowOnTimeline(TimelineJump.TripRow(trip)) },
