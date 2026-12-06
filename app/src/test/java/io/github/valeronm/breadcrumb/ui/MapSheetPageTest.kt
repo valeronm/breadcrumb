@@ -577,6 +577,38 @@ class MapSheetPageTest {
     }
 
     @Test
+    fun `a sheet turned at the top of the page to wrap less than the page reaches the page's bottom as it glides down`() {
+        var size by mutableStateOf<SheetSize>(SheetSize.Stops(halfShare = 0.5f))
+        compose.setContent {
+            AppTheme {
+                MapSheetPage(
+                    topBar = {},
+                    subject = "day",
+                    size = size,
+                    peek = { Text("peek of $it") },
+                    raised = { _, _ -> Box(Modifier.height(100.dp)) },
+                    map = { _, _, _ -> },
+                )
+            }
+        }
+        expand()
+        expand()
+        val raised = peekTop()
+        val page = pageHeight()
+        compose.mainClock.autoAdvance = false
+        val handle = compose.onNode(SemanticsMatcher("the sheet's handle") { it.config.isMergingSemanticsOfDescendants })
+
+        size = SheetSize.Wraps
+        val glide = (1..40).map {
+            compose.mainClock.advanceTimeByFrame()
+            peekTop() to handle.fetchSemanticsNode().layoutInfo.parentInfo!!.parentInfo!!.coordinates.boundsInRoot().bottom
+        }
+
+        assertTrue("the peek went from $raised by ${glide.map { it.first }}", glide.any { it.first > raised + 1f } && glide.last().first > raised + 100f)
+        assertTrue("the sheet ended at ${glide.map { it.second }} on a page of $page", glide.all { it.second >= page - 1f })
+    }
+
+    @Test
     fun `a sheet turned to wrap its content glides to its lowered stop`() {
         var size by mutableStateOf<SheetSize>(SheetSize.Stops(halfShare = 0.5f))
         val tops = mutableListOf<Float>()

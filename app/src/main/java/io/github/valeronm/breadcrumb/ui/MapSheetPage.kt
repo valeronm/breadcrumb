@@ -195,6 +195,11 @@ internal fun <T : Any> MapSheetPage(
             val rowsPx by remember(rowsFromPx, pagePx) {
                 derivedStateOf { rowsFromPx?.let { half -> sheet.offset.takeUnless { it.isNaN() }?.let { (pagePx - it).roundToInt().coerceAtLeast(half) } } }
             }
+            // A sheet above where what it wraps would end, as one turned from its stops at the top of the page is,
+            // reaches down to the page's bottom. Derived, so the sheet is measured again only while it is up there.
+            val reachPx by remember(pagePx) {
+                derivedStateOf { sheet.offset.takeUnless { it.isNaN() }?.let { (pagePx - it.roundToInt()).coerceAtLeast(sheetPx) } ?: 0 }
+            }
             SideEffect(stops, size) {
                 if (size != sizedAs) {
                     if (sizedAs is SheetSize.Stops) stopLeft = sheet.targetValue
@@ -271,7 +276,7 @@ internal fun <T : Any> MapSheetPage(
                     .layout { measurable, constraints ->
                         val placeable = when (size) {
                             SheetSize.Wraps, SheetSize.WrapsInSteps -> {
-                                measurable.measure(constraints.copy(minHeight = 0, maxHeight = raisedPx)).also { sheetPx = it.height }
+                                measurable.measure(constraints.copy(minHeight = reachPx.coerceAtMost(raisedPx), maxHeight = raisedPx))
                             }
 
                             is SheetSize.Stops -> measurable.measure(constraints.copy(minHeight = raisedPx, maxHeight = raisedPx))
@@ -290,7 +295,15 @@ internal fun <T : Any> MapSheetPage(
                         // From its half stop up, the sheet's rows end at the page's bottom so they scroll within
                         // what shows, and rows at their end reveal earlier ones as the sheet rises.
                         val heightPx = rowsPx?.coerceAtMost(constraints.maxHeight)
-                        val placeable = measurable.measure(heightPx?.let { constraints.copy(minHeight = it, maxHeight = it) } ?: constraints)
+                        val wraps = size !is SheetSize.Stops
+                        val placeable = measurable.measure(
+                            when {
+                                heightPx != null -> constraints.copy(minHeight = heightPx, maxHeight = heightPx)
+                                wraps -> constraints.copy(minHeight = 0)
+                                else -> constraints
+                            },
+                        )
+                        if (wraps) sheetPx = placeable.height
                         layout(placeable.width, maxOf(placeable.height, constraints.minHeight)) { placeable.place(0, 0) }
                     },
                 ) {
