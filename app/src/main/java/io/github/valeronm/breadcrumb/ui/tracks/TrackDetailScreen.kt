@@ -167,7 +167,7 @@ internal fun TrackDetailScreen(
     val summary = sheet.summary
     val loads = sheet.trip.loads
     val trackPoints = sheet.trackPoints
-    val points = sheet.points
+    val subject = rememberSubjectTrack(sheet)
     val otherParts = remember(trip, loads, summary?.id) {
         trip?.parts.orEmpty().filter { it.id != summary?.id }.mapNotNull { part ->
             loads?.get(part.id)?.let { TripPart(it.good, TrackOrigin.impliesMotion(part.source)) }
@@ -218,18 +218,14 @@ internal fun TrackDetailScreen(
                 )
 
                 else -> MapLibreTrackMap(
-                    points = points.orEmpty(),
-                    coloring = sheet.graph.lineColoring,
+                    subject = subject,
                     noisyPoints = shownMarkers,
                     activity = activity,
-                    showLegend = summary != null,
+                    showLegend = true,
                     noisyLegend = { if (shownMarkers.isNotEmpty()) NoisyLegend(shownMarkers) },
-                    selectedIndex = { sheet.graph.selectedIndex },
-                    debugStops = sheet.graph.debugStops,
                     overruns = shownOverruns,
                     endPlaces = route.places,
                     endLinks = route.links,
-                    dashed = TrackOrigin.impliesMotion(summary?.source),
                     smoothed = sheet.chips.smoothed,
                     otherParts = otherParts,
                     wholeTrip = focus is TripFocus.Whole,

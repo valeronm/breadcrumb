@@ -9,7 +9,7 @@ import io.github.valeronm.breadcrumb.domain.Coordinate
  * A day's tracks over the places it stayed at, drawn as the journey map draws them. The camera fits [frame] above
  * [coveredPx] of the bottom edge whatever covers the map at the time, again when [frameKey] changes, and again
  * when [coveredPx] does unless the user has moved it. [mutedLines] and [mutedLiveLines] are drawn faded beneath, and
- * with [unmutedPlaces] every other place is muted too. [subject] is one track drawn over the day's lines from its fixes,
+ * with [unmutedPlaces] every other place is muted too. [subject] is one track drawn among the day's lines from its fixes,
  * with its legend.
  */
 @Composable
@@ -57,13 +57,13 @@ internal fun MapLibreDayMap(
         onUserMove = onUserMove,
         onClick = { map, at -> overviewPlaceKeyNear(map, at)?.also(onOpenPlace) != null },
         onStyleLoaded = { ctx, style, dark ->
-            addJourneyLayers(ctx, style, dark, muting = true, overLines = ::addSubjectTrack)
+            addJourneyLayers(ctx, style, dark, muting = true, underLines = ::addSubjectStops)
             addUserLocationLayer(ctx, style)
         },
         styled = {
             MutedJourneyFeeds(mutedLines, mutedLiveLines)
-            JourneyFeeds(lines, liveLines, places, unmutedPlaces)
-            SubjectTrackFeed(subject)
+            JourneyFeeds(lines, liveLines, places, unmutedPlaces, subject)
+            SubjectStopsFeed(subject)
             UserLocationFeed(mark)
         },
     )

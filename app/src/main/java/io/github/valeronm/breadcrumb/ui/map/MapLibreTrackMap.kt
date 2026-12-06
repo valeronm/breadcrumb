@@ -55,16 +55,15 @@ import org.maplibre.geojson.Point
  * two ends are drawn as pins with their capture areas, labeled where named, and an end stated to a
  * place its circle does not reach is joined to the pin by a dashed connector; the camera fits the
  * track (a whole trip, its parts) and any connector's pin once on open — the places never move it
- * otherwise, a route being the subject and them the annotation. A new [coloring] rebuilds the
+ * otherwise, a route being the subject and them the annotation. A new coloring of [subject] rebuilds the
  * line's sources, camera untouched, and the sources refresh as the point list grows (the live
  * "current track" preview), re-framing only when the position nears the viewport edge — user
  * pan/zoom survives otherwise.
  */
 @Composable
 internal fun MapLibreTrackMap(
-    points: List<TrackPoint>,
-    // Any shade: it is re-shaded for the map ([TrackColoring.inShade]).
-    coloring: TrackColoring,
+    // The track on show, or null where a whole trip's parts are ([wholeTrip]).
+    subject: SubjectTrack?,
     modifier: Modifier = Modifier,
     noisyPoints: List<TrackPoint> = emptyList(),
     activity: ActivityType? = null,
@@ -72,10 +71,6 @@ internal fun MapLibreTrackMap(
     /** A key to [noisyPoints]' marks, stacked over the color legend. */
     noisyLegend: @Composable () -> Unit = {},
     topStart: (@Composable ColumnScope.() -> Unit)? = null,
-    // An index into [points], read only while drawing, so a new selection redraws the marker without
-    // recomposing the map.
-    selectedIndex: (() -> Int?)? = null,
-    debugStops: List<DebugStop> = emptyList(),
     // Stops the recording ran on through at either edge, as stored: one point run per edge,
     // drawn grayed off the end of the track line.
     overruns: List<TrackSettle.Overrun> = emptyList(),
@@ -85,7 +80,6 @@ internal fun MapLibreTrackMap(
     endPlaces: List<Place> = emptyList(),
     // A dashed connector from an end to the pin of a place it is stated to but lies outside of.
     endLinks: List<RoutePlaces.Link> = emptyList(),
-    dashed: Boolean = false,
     smoothed: Boolean,
     // Live preview: the last point is the current position — a droplet rotated to the movement
     // bearing instead of the finished-track end dot.
@@ -97,27 +91,24 @@ internal fun MapLibreTrackMap(
     obscured: () -> MapInsets = { MapInsets.NONE },
     frameKey: Any? = null,
 ) {
-    // Display geometry only: the coloring and markers stay on the stored fixes.
-    val path = remember(points, activity, dashed, smoothed) { TrackPath(points, activity, dashed, smoothed) }
+    val points = subject?.points.orEmpty()
     val mapDark = isMapDark()
-    val shaded = remember(coloring, mapDark) { coloring.inShade(mapDark) }
-    val colors = shaded.colors
     // The whole trip's parts are its subject: framed, cased and marked like a track. On a part's page
     // they are context, plain and dimmed beneath [points], so the part on show reads first.
     val subjectParts = if (wholeTrip) otherParts else emptyList()
     val contextParts = if (wholeTrip) emptyList() else otherParts
     val partArgb = mapActivityArgb(activity, mapDark)
     val frameWhole = { map: MapLibreMap ->
-        val track = framePositions(points, noisyPoints, path.greatCircleLegs, endLinks)
+        val track = framePositions(points, noisyPoints, subject?.path?.greatCircleLegs == true, endLinks)
         frameUpdate(map, partPositions(subjectParts, activity) + track, singlePointZoom = 15.0)
     }
 
     MapLibreStyledMap(
         modifier = modifier,
-        legend = if (showLegend) {
+        legend = if (showLegend && subject != null) {
             {
                 noisyLegend()
-                TrackLegend(shaded.legend)
+                SubjectTrackLegend(subject)
             }
         } else {
             null
@@ -134,7 +125,7 @@ internal fun MapLibreTrackMap(
         // re-fit only when the current position stops showing well.
         keepInView = { followLive(it, points) },
         keepInViewKey = points.lastOrNull()?.takeIf { directionalEnd },
-        overMap = { map -> if (selectedIndex != null) SelectionMarker(map, points, path.lonLat, selectedIndex) },
+        overMap = { map -> if (subject != null) SubjectTrackMarker(map, subject) },
         onStyleLoaded = { ctx, style, dark ->
             // The end places are one input drawn at two depths — their areas under the line, their
             // pins over it so it can't cover them.
@@ -142,7 +133,7 @@ internal fun MapLibreTrackMap(
             style.addSource(GeoJsonSource(END_LINK_SOURCE))
             addConnectorLayer(style, dark, END_LINK_LAYER, END_LINK_SOURCE)
             addContextLines(style, PART_LINES, dark)
-            addDebugStopCircles(style)
+            addSubjectStops(style)
             addCasedLines(style, TRACK_LINE)
             addEdgeStayLayer(style, dark) // over the line, off its ends
             addMarkers(ctx, style)
@@ -161,10 +152,10 @@ internal fun MapLibreTrackMap(
             ContextLineBuild(PART_LINES, contextParts, partArgb, activity, smoothed) {
                 partLines(contextParts, partArgb, activity, smoothed)
             }
-            SourceFeed(STOP_SOURCE, debugStops) { circleCollection(debugStops.map { it.circle }) }
-            CasedLineBuild(TRACK_LINE, points, colors, dashed, subjectParts, activity, partArgb, smoothed) {
-                partLines(subjectParts, partArgb, activity, smoothed) +
-                    CasedLine(points, path.lonLat.value, colors, dashed, path.greatCircleLegs)
+            SubjectStopsFeed(subject)
+            val colors = subjectTrackColors(subject)
+            CasedLineBuild(TRACK_LINE, subject?.points, colors, subject?.path, subjectParts, partArgb, activity, smoothed) {
+                partLines(subjectParts, partArgb, activity, smoothed) + listOfNotNull(subject?.casedLine(colors))
             }
             SourceFeed(EDGE_STAY_SOURCE, overruns) { edgeStayFeature(overruns) }
             SourceFeed(MARKER_SOURCE, if (wholeTrip) otherParts else points, noisyPoints, directionalEnd) {
@@ -247,7 +238,8 @@ private fun addEdgeStayLayer(style: Style, dark: Boolean) {
     )
 }
 
-private fun addDebugStopCircles(style: Style) {
+/** The layers of a [SubjectTrack]'s detected stops, empty until [SubjectStopsFeed] fills them. */
+internal fun addSubjectStops(style: Style) {
     style.addSource(GeoJsonSource(STOP_SOURCE))
     addDebugCircleLayers(style, STOP_SOURCE, STOP_FILL, STOP_LINE)
 }
@@ -380,8 +372,8 @@ private fun addMarkers(ctx: Context, style: Style) {
 }
 
 /**
- * One track as [MapLibreTrackMap] draws its subject, for a map that draws other things too: its fixes cased in
- * [coloring], the detected [stops] circled, and the fix [selectedIndex] picks marked.
+ * One track as a map draws its subject: its fixes cased in [coloring], the detected [stops] circled, and the fix
+ * [selectedIndex] picks marked.
  */
 internal class SubjectTrack(
     val points: List<TrackPoint>,
@@ -389,7 +381,9 @@ internal class SubjectTrack(
     val coloring: TrackColoring,
     val path: TrackPath,
     val stops: List<DebugStop>,
-    val selectedIndex: () -> Int?,
+    // An index into [points], read only while drawing, so a new selection redraws the marker without
+    // recomposing the map. Null where no fix is ever picked.
+    val selectedIndex: (() -> Int?)?,
 )
 
 /** Where the line of a track's [points] passes each of them, and how it is stroked. */
@@ -400,25 +394,19 @@ internal class TrackPath(points: List<TrackPoint>, activity: ActivityType?, val 
     val lonLat: Lazy<DoubleArray> = lazy { PathSmoother.lonLat(points, activity, dashed, smoothed) }
 }
 
-/** The sources and layers of a [SubjectTrack], empty until [SubjectTrackFeed] fills them. */
-internal fun addSubjectTrack(style: Style) {
-    addDebugStopCircles(style)
-    addCasedLines(style, TRACK_LINE)
-}
-
 @Composable
-internal fun StyledMap.SubjectTrackFeed(track: SubjectTrack?) {
+internal fun StyledMap.SubjectStopsFeed(track: SubjectTrack?) {
     val stops = track?.stops.orEmpty()
     SourceFeed(STOP_SOURCE, stops) { circleCollection(stops.map { it.circle }) }
-    val colors = remember(track?.coloring, dark) { track?.coloring?.inShade(dark)?.colors }
-    CasedLineBuild(TRACK_LINE, track?.points, colors, track?.path) {
-        if (track == null || colors == null) {
-            emptyList()
-        } else {
-            listOf(CasedLine(track.points, track.path.lonLat.value, colors, track.path.dashed, track.path.greatCircleLegs))
-        }
-    }
 }
+
+/** [track]'s colors in the map's shade. */
+@Composable
+internal fun StyledMap.subjectTrackColors(track: SubjectTrack?): IntArray? = remember(track?.coloring, dark) { track?.coloring?.inShade(dark)?.colors }
+
+/** Null without [colors]. Smooths the whole track, so it is called on a line build's thread. */
+internal fun SubjectTrack.casedLine(colors: IntArray?): CasedLine? =
+    colors?.let { CasedLine(points, path.lonLat.value, it, path.dashed, path.greatCircleLegs) }
 
 @Composable
 internal fun SubjectTrackLegend(track: SubjectTrack) {
@@ -427,7 +415,9 @@ internal fun SubjectTrackLegend(track: SubjectTrack) {
 }
 
 @Composable
-internal fun SubjectTrackMarker(map: MapLibreMap, track: SubjectTrack) = SelectionMarker(map, track.points, track.path.lonLat, track.selectedIndex)
+internal fun SubjectTrackMarker(map: MapLibreMap, track: SubjectTrack) {
+    if (track.selectedIndex != null) SelectionMarker(map, track.points, track.path.lonLat, track.selectedIndex)
+}
 
 // Not a map source: any change to one makes MapLibre redraw every layer, and the selection moves per
 // touch event.

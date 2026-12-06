@@ -73,7 +73,9 @@ import io.github.valeronm.breadcrumb.ui.map.ColorModeSelector
 import io.github.valeronm.breadcrumb.ui.map.DebugStop
 import io.github.valeronm.breadcrumb.ui.map.LocalSmoothTracks
 import io.github.valeronm.breadcrumb.ui.map.PlottedPoints
+import io.github.valeronm.breadcrumb.ui.map.SubjectTrack
 import io.github.valeronm.breadcrumb.ui.map.TrackColoring
+import io.github.valeronm.breadcrumb.ui.map.TrackPath
 import io.github.valeronm.breadcrumb.ui.map.availableColorModes
 import io.github.valeronm.breadcrumb.ui.map.isMapDark
 import io.github.valeronm.breadcrumb.ui.map.mapActivityArgb
@@ -631,4 +633,18 @@ private fun tripDraftOf(
 @Composable
 private fun PeekCard(content: @Composable ColumnScope.() -> Unit) {
     Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), shape = groupedRowShape(0, 1), content = content)
+}
+
+/** The part [sheet] shows, as a map draws it: null for a whole trip, and until the part's fixes load. */
+@Composable
+internal fun rememberSubjectTrack(sheet: TripSheet?): SubjectTrack? {
+    val points = sheet?.points ?: return null
+    val coloring = sheet.graph.lineColoring
+    val stops = sheet.graph.debugStops
+    val activity = sheet.activity
+    val dashed = TrackOrigin.impliesMotion(sheet.summary?.source)
+    val smoothed = sheet.chips.smoothed
+    val path = remember(points, activity, dashed, smoothed) { TrackPath(points, activity, dashed, smoothed) }
+    // The picked fix is state keyed on the fixes, as this is, so the sheet remembered here reads the live one.
+    return remember(points, coloring, stops, path) { SubjectTrack(points, coloring, path, stops) { sheet.graph.selectedIndex } }
 }

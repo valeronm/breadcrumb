@@ -43,7 +43,6 @@ import io.github.valeronm.breadcrumb.domain.timeline.Clocks
 import io.github.valeronm.breadcrumb.domain.timeline.TimelineItem
 import io.github.valeronm.breadcrumb.domain.timeline.TripFocus
 import io.github.valeronm.breadcrumb.domain.tracks.KeepRule
-import io.github.valeronm.breadcrumb.domain.tracks.TrackOrigin
 import io.github.valeronm.breadcrumb.domain.travel.TravelNaming
 import io.github.valeronm.breadcrumb.ui.EmptyState
 import io.github.valeronm.breadcrumb.ui.MapSheetPage
@@ -58,7 +57,6 @@ import io.github.valeronm.breadcrumb.ui.map.MapLibreDayMap
 import io.github.valeronm.breadcrumb.ui.map.MyLocationControl
 import io.github.valeronm.breadcrumb.ui.map.OverviewPlace
 import io.github.valeronm.breadcrumb.ui.map.SubjectTrack
-import io.github.valeronm.breadcrumb.ui.map.TrackPath
 import io.github.valeronm.breadcrumb.ui.map.liveFixOf
 import io.github.valeronm.breadcrumb.ui.map.rememberDrawnDay
 import io.github.valeronm.breadcrumb.ui.map.rememberMyLocation
@@ -84,6 +82,7 @@ import io.github.valeronm.breadcrumb.ui.tracks.TripSheetDialogs
 import io.github.valeronm.breadcrumb.ui.tracks.TripSheetPeek
 import io.github.valeronm.breadcrumb.ui.tracks.TripSheetRaised
 import io.github.valeronm.breadcrumb.ui.tracks.TripSpanRow
+import io.github.valeronm.breadcrumb.ui.tracks.rememberSubjectTrack
 import io.github.valeronm.breadcrumb.ui.tracks.rememberTripSheet
 import io.github.valeronm.breadcrumb.ui.tracks.rememberTripWrites
 import java.time.LocalDate
@@ -151,7 +150,7 @@ internal fun MapTab(
     val openFocus = openTrip?.trip?.focus
     val tripShown = openFocus != null
     val emphasis = remember(openFocus, dayItems) { openFocus?.let { tripEmphasis(it, dayItems) } }
-    val subject = rememberSubjectTrack(openTrip)
+    val subject = rememberSubjectTrack(openTrip)?.takeIf { it.points.size >= KeepRule.MIN_LINE_POINTS }
     val split = remember(load.lines, emphasis, subject != null) { dayLineSplit(load.lines, emphasis, drawnFromFixes = subject != null) }
     val shownLive = if (emphasis == null) live.lines else emptyList()
     val mutedLive = if (emphasis == null) emptyList() else live.lines
@@ -289,25 +288,6 @@ private fun rememberOpenTrip(selection: TripSelection, viewModel: TrackListViewM
     // changes that leave track rows unchanged.
     val tracks by viewModel.tracks.collectAsStateWithLifecycle()
     return rememberTripSheet(tracks, selection.trackId, selection.whole, viewModel, canSplit = true)
-}
-
-/**
- * The part [sheet] shows, as the map draws it from its fixes: in the graph's coloring, with its detected stops and
- * the graph's picked fix. Null with the whole trip shown, or a part too short to draw a line.
- */
-@Composable
-private fun rememberSubjectTrack(sheet: TripSheet?): SubjectTrack? {
-    val points = sheet?.points ?: return null
-    val coloring = sheet.graph.lineColoring
-    val stops = sheet.graph.debugStops
-    val activity = sheet.activity
-    val dashed = TrackOrigin.impliesMotion(sheet.summary?.source)
-    val smoothed = sheet.chips.smoothed
-    val path = remember(points, activity, dashed, smoothed) { TrackPath(points, activity, dashed, smoothed) }
-    // The picked fix is state keyed on the fixes, as this is, so the sheet remembered here reads the live one.
-    return remember(points, coloring, stops, path) {
-        if (points.size < KeepRule.MIN_LINE_POINTS) null else SubjectTrack(points, coloring, path, stops) { sheet.graph.selectedIndex }
-    }
 }
 
 /** What the trip page's top bar states, for a sheet on a page with none. */

@@ -66,6 +66,8 @@ import io.github.valeronm.breadcrumb.ui.icon
 import io.github.valeronm.breadcrumb.ui.map.ColorMode
 import io.github.valeronm.breadcrumb.ui.map.MapLibreTrackMap
 import io.github.valeronm.breadcrumb.ui.map.PlottedPoints
+import io.github.valeronm.breadcrumb.ui.map.SubjectTrack
+import io.github.valeronm.breadcrumb.ui.map.TrackPath
 import io.github.valeronm.breadcrumb.ui.map.isMapDark
 import io.github.valeronm.breadcrumb.ui.map.plottedSeries
 import io.github.valeronm.breadcrumb.ui.map.trackColoring
@@ -319,7 +321,10 @@ private fun CurrentTrackPreview(
                         val plotted = PlottedPoints(TrackQuality.seams(points), List(points.size) { null })
                         trackColoring(plottedSeries(plotted, ColorMode.SPEED, measures, unmeasured = false, smoothed = false), activity, mapDark)
                     }
-                    MapLibreTrackMap(points = points, coloring = coloring, activity = activity, smoothed = false, directionalEnd = true)
+                    val subject = remember(points, coloring, activity) {
+                        SubjectTrack(points, coloring, TrackPath(points, activity, dashed = false, smoothed = false), stops = emptyList(), selectedIndex = null)
+                    }
+                    MapLibreTrackMap(subject, activity = activity, smoothed = false, directionalEnd = true)
                 } else {
                     Text(
                         stringResource(R.string.record_waiting_for_fix),

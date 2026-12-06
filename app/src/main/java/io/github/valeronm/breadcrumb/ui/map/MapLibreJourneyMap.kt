@@ -66,18 +66,18 @@ internal fun MapLibreJourneyMap(
 
 /**
  * With [muting], the map can also draw lines and places muted ([MutedJourneyFeeds], and [JourneyFeeds] with `unmuted`).
- * [overLines] adds a map's own layers over the lines and under the pins.
+ * [underLines] adds a map's own layers under the lines drawn in full.
  */
-internal fun addJourneyLayers(ctx: Context, style: Style, dark: Boolean, muting: Boolean = false, overLines: (Style) -> Unit = {}) {
+internal fun addJourneyLayers(ctx: Context, style: Style, dark: Boolean, muting: Boolean = false, underLines: (Style) -> Unit = {}) {
     // Under the lines: a reach is the ground a place claims, and the route crosses it.
     addOverviewCircles(style, dark, OVERVIEW_CIRCLE_ZOOM)
     if (muting) {
         addContextLines(style, JOURNEY_MUTED_LINES, dark)
         addContextLines(style, JOURNEY_MUTED_LIVE_LINES, dark)
     }
+    underLines(style)
     addCasedLines(style, JOURNEY_LINES)
     addCasedLines(style, JOURNEY_LIVE_LINES)
-    overLines(style)
     addOverviewLayers(ctx, style, dark, highlights = muting)
 }
 
@@ -89,18 +89,26 @@ internal fun StyledMap.MutedJourneyFeeds(lines: List<JourneyLine>, liveLines: Li
     ContextLineBuild(JOURNEY_MUTED_LIVE_LINES, liveLines) { liveLines.map { CasedLine(it, colorOf(it.activityType)) } }
 }
 
-/** With [unmuted], every place outside it is drawn muted. */
+/**
+ * With [unmuted], every place outside it is drawn muted. [subject]'s line is drawn among [lines], from their source: a
+ * source swaps its own lines with no frame between, where a line handed from one source to another is gone until the
+ * second has it laid out.
+ */
 @Composable
 internal fun StyledMap.JourneyFeeds(
     lines: List<JourneyLine>,
     liveLines: List<JourneyLine>,
     places: List<OverviewPlace>,
     unmuted: Set<String>? = null,
+    subject: SubjectTrack? = null,
 ) {
     // The lines stream in a few tracks at a time, and each build would otherwise prepare every track again.
     val prepared = remember { HashMap<JourneyLine, CasedLine>() }
     val colorOf = { activityType: String -> mapActivityArgb(ActivityType.ofName(activityType), dark) }
-    CasedLineBuild(JOURNEY_LINES, lines) { casedJourneyLines(lines, colorOf, prepared) }
+    val subjectColors = subjectTrackColors(subject)
+    CasedLineBuild(JOURNEY_LINES, lines, subject?.points, subjectColors, subject?.path) {
+        casedJourneyLines(lines, colorOf, prepared) + listOfNotNull(subject?.casedLine(subjectColors))
+    }
     CasedLineBuild(JOURNEY_LIVE_LINES, liveLines) { liveLines.map { CasedLine(it, colorOf(it.activityType)) } }
     OverviewCirclesFeed(places)
     OverviewPlacesFeed(places, unmuted = unmuted)

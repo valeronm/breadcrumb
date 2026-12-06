@@ -74,7 +74,7 @@ internal class DayLineSplit(val shown: List<JourneyLine>, val muted: List<Journe
 
 /**
  * With no [emphasis] the whole day is shown and framed. A trip opened over the day mutes the rest; where its track is
- * [drawnFromFixes], the map draws it another way and the day's line for it is only framed.
+ * [drawnFromFixes], the map's subject line stands in for the day's line for it, which is only framed.
  */
 internal fun dayLineSplit(lines: List<JourneyLine>, emphasis: TripEmphasis?, drawnFromFixes: Boolean): DayLineSplit =
     if (emphasis == null) {
