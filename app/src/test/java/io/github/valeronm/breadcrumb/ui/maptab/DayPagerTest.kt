@@ -47,12 +47,16 @@ class DayPagerTest {
 
     private val today: LocalDate get() = LocalDate.now(timelineZone())
 
-    private fun pager(start: LocalDate, direction: LayoutDirection = LayoutDirection.Ltr, rows: Int = ROWS) {
+    private var history by mutableStateOf<ClosedRange<LocalDate>?>(null)
+
+    private fun pager(start: LocalDate, direction: LayoutDirection = LayoutDirection.Ltr, rows: Int = ROWS, from: LocalDate? = today.minusDays(HISTORY_DAYS), until: LocalDate = today) {
         day = start
+        history = from?.let { it..until }
         compose.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides direction) {
                 DayPager(
                     day,
+                    history,
                     onTurn = {
                         turned = it
                         day = it
@@ -162,8 +166,63 @@ class DayPagerTest {
         compose.onNodeWithText("Day ${today.minusDays(40)}").assertIsDisplayed()
     }
 
+    @Test
+    fun `the history's first day turns ahead but not back`() {
+        pager(today.minusDays(3), from = today.minusDays(3))
+
+        swipe { swipeRight() }
+        assertNull(turned)
+
+        swipe { swipeLeft() }
+        assertEquals(today.minusDays(2), turned)
+    }
+
+    @Test
+    fun `a day before the history's first still shows, and turns no further back`() {
+        pager(today.minusDays(5), from = today.minusDays(3))
+
+        compose.onNodeWithText("Day ${today.minusDays(5)}").assertIsDisplayed()
+        swipe { swipeRight() }
+        assertNull(turned)
+    }
+
+    @Test
+    fun `history reaching further back keeps the day shown`() {
+        pager(today.minusDays(3), from = today.minusDays(3))
+
+        history = today.minusDays(30)..today
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Day ${today.minusDays(3)}").assertIsDisplayed()
+        swipe { swipeRight() }
+        assertEquals(today.minusDays(4), turned)
+    }
+
+    @Test
+    fun `today turns ahead to a row filed after it, and no further`() {
+        pager(today, from = today.minusDays(3), until = today.plusDays(1))
+
+        swipe { swipeLeft() }
+        assertEquals(today.plusDays(1), turned)
+
+        turned = null
+        swipe { swipeLeft() }
+        assertNull(turned)
+    }
+
+    @Test
+    fun `with no history, today turns neither way`() {
+        pager(today, from = null)
+
+        swipe { swipeRight() }
+        swipe { swipeLeft() }
+
+        assertNull(turned)
+    }
+
     private companion object {
         const val PAGER = "pager"
+        const val HISTORY_DAYS = 60L
         const val ROWS = 30
     }
 }

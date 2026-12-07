@@ -60,6 +60,7 @@ import io.github.valeronm.breadcrumb.ui.timeline.DaySummary
 import io.github.valeronm.breadcrumb.ui.timeline.SharedDay
 import io.github.valeronm.breadcrumb.ui.timeline.TimelineJump
 import io.github.valeronm.breadcrumb.ui.timeline.TimelineRowActions
+import io.github.valeronm.breadcrumb.ui.timeline.historyDays
 import io.github.valeronm.breadcrumb.ui.timeline.rememberAwayDays
 import io.github.valeronm.breadcrumb.ui.timeline.rememberDayLines
 import io.github.valeronm.breadcrumb.ui.timeline.rememberItemsByDay
@@ -131,6 +132,7 @@ internal fun MapTab(
     val day = state.day
 
     val itemsByDay = rememberItemsByDay(shown)
+    val history = remember(itemsByDay) { historyDays(itemsByDay) }
     val dayItems = itemsByDay[day].orEmpty()
     val dayTracks = remember(dayItems) { dayItems.trackParts() }
     // Keyed on the day so a load never reads complete over the last day's lines.
@@ -267,7 +269,7 @@ internal fun MapTab(
     ) { subject, sheet ->
         DayOrTrip(
             trip = subject as? Shown.OpenTrip,
-            day = { DayPages(day, state, itemsByDay, awayDays, actions, sheet, onOpenJourney) },
+            day = { DayPages(day, history, state, itemsByDay, awayDays, actions, sheet, onOpenJourney) },
         ) { open ->
             TripSheetPages(
                 open.turn,
@@ -310,6 +312,7 @@ private sealed interface Shown {
 @Composable
 private fun DayPages(
     shownDay: LocalDate,
+    history: ClosedRange<LocalDate>?,
     state: MapTabState,
     itemsByDay: Map<LocalDate, List<TimelineItem>>,
     awayDays: Map<LocalDate, AwayDay>,
@@ -317,13 +320,13 @@ private fun DayPages(
     sheet: SheetSlots,
     onOpenJourney: (TravelNaming.Summary) -> Unit,
 ) {
-    DayPager(shownDay, onTurn = { state.day = it }, Modifier.fillMaxSize()) { pageDay ->
+    DayPager(shownDay, history, onTurn = { state.day = it }, Modifier.fillMaxSize()) { pageDay ->
         val pageItems = itemsByDay[pageDay].orEmpty()
         Column {
             // Only the shown day's date bar is measured as the peek: a neighbor's would move the
             // sheet mid-swipe, and the bar is the one part every day draws at one height.
             Column((if (pageDay == shownDay) sheet.peek else Modifier).padding(bottom = LoweredBarGap)) {
-                DaySelector(pageDay, earliest = FIRST_PAGED_DAY) { state.day = it }
+                DaySelector(pageDay, history) { state.day = it }
             }
             DaySummary(awayDays[pageDay], remember(pageItems) { pageItems.trackParts() }, pageItems, onOpenJourney)
             DayRows(pageItems, today = pageDay == LocalDate.now(timelineZone()), actions, sheet.endPadding)

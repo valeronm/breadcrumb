@@ -524,6 +524,17 @@ private fun TimelineListPage(
 internal fun List<TimelineItem>.trackParts(): List<TrackSummary> =
     filterIsInstance<TimelineItem.TrackItem>().flatMap { it.trip.parts }
 
+/** The days from the oldest row's to the newest's, of rows grouped by [rememberItemsByDay]; null where there are none. */
+internal fun historyDays(itemsByDay: Map<LocalDate, *>): ClosedRange<LocalDate>? =
+    itemsByDay.keys.minOrNull()?.let { it..itemsByDay.keys.max() }
+
+/**
+ * The days a day selector steps among and its picker offers: from the history's first to today, or to a later day a row
+ * is filed under, which a clock ahead of this one can have written. Today alone where there is no history.
+ */
+internal fun selectableDays(history: ClosedRange<LocalDate>?, today: LocalDate): ClosedRange<LocalDate> =
+    (history?.start ?: today)..maxOf(today, history?.endInclusive ?: today)
+
 /**
  * Indexed once per emission rather than filtered per day step: filing is time-zone arithmetic per
  * row, and an arrow tap re-asking it of the whole history would pay O(history) for a handful of
@@ -581,7 +592,8 @@ private fun TimelineMapPage(
     onOpenJourney: (TravelNaming.Summary) -> Unit,
     keptMap: KeptMap,
 ) {
-    val dayItems = rememberItemsByDay(items)[day].orEmpty()
+    val itemsByDay = rememberItemsByDay(items)
+    val dayItems = itemsByDay[day].orEmpty()
     val dayTracks = remember(dayItems) { dayItems.trackParts() }
     val lines = rememberDayLines(viewModel, dayItems, dayTracks)
     val load = lines.recorded
@@ -595,7 +607,7 @@ private fun TimelineMapPage(
     val drawn = rememberDrawnDay(MapDay(day, load.lines, live.lines, mapPlaces, empty), ready = load.complete && live.complete)
 
     Column(Modifier.fillMaxSize()) {
-        DaySelector(day, onSelect = onSelectDay)
+        DaySelector(day, remember(itemsByDay) { historyDays(itemsByDay) }, onSelect = onSelectDay)
         // Draws nothing on an empty day, whose message below says all there is to say.
         DaySummary(away, dayTracks, dayItems, onOpenJourney)
         // Read off the drawn day, so a day loading after an empty one opens its map whole rather than gliding in from nowhere.
@@ -633,18 +645,16 @@ private data class MapDay(
 
 /**
  * The map page's day: the arrows step it, the date itself opens a picker. The label is worded
- * exactly as the list's day headers are, so the two pages name a day the same way. The forward
- * arrow stops at today — the days ahead are empty by construction — while the picker is free to
- * jump anywhere, a hand-entered future trip being reachable that way. Neither goes before
- * [earliest], where one is given.
+ * exactly as the list's day headers are, so the two pages name a day the same way. Both keep to
+ * [selectableDays] of [history].
  */
 @Composable
-internal fun DaySelector(day: LocalDate, earliest: LocalDate? = null, onSelect: (LocalDate) -> Unit) {
-    val today = LocalDate.now(timelineZone())
+internal fun DaySelector(day: LocalDate, history: ClosedRange<LocalDate>?, onSelect: (LocalDate) -> Unit) {
+    val days = selectableDays(history, LocalDate.now(timelineZone()))
     val dayLabelOf = rememberDayLabel()
     var pickerOpen by remember { mutableStateOf(false) }
     DayBar {
-        IconButton(onClick = { onSelect(day.minusDays(1)) }, enabled = earliest == null || day > earliest) {
+        IconButton(onClick = { onSelect(day.minusDays(1)) }, enabled = day > days.start) {
             Icon(
                 Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                 contentDescription = stringResource(R.string.timeline_map_prev_day),
@@ -657,7 +667,7 @@ internal fun DaySelector(day: LocalDate, earliest: LocalDate? = null, onSelect: 
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = { onSelect(day.plusDays(1)) }, enabled = day < today) {
+        IconButton(onClick = { onSelect(day.plusDays(1)) }, enabled = day < days.endInclusive) {
             Icon(
                 Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = stringResource(R.string.timeline_map_next_day),
@@ -674,7 +684,7 @@ internal fun DaySelector(day: LocalDate, earliest: LocalDate? = null, onSelect: 
                 onSelect(it)
             },
             onDismiss = { pickerOpen = false },
-            days = earliest?.let { it..LocalDate.MAX },
+            days = days,
         )
     }
 }
