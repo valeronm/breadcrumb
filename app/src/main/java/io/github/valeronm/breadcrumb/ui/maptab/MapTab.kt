@@ -2,7 +2,6 @@ package io.github.valeronm.breadcrumb.ui.maptab
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -56,7 +55,6 @@ import io.github.valeronm.breadcrumb.ui.SheetSlots
 import io.github.valeronm.breadcrumb.ui.TrackListViewModel
 import io.github.valeronm.breadcrumb.ui.UndoSnackbar
 import io.github.valeronm.breadcrumb.ui.format.activityLabel
-import io.github.valeronm.breadcrumb.ui.gapBelowContent
 import io.github.valeronm.breadcrumb.ui.map.CameraCarry
 import io.github.valeronm.breadcrumb.ui.map.KeptMap
 import io.github.valeronm.breadcrumb.ui.map.LocalSmoothTracks
@@ -71,12 +69,10 @@ import io.github.valeronm.breadcrumb.ui.map.rememberStayPlaces
 import io.github.valeronm.breadcrumb.ui.places.isListed
 import io.github.valeronm.breadcrumb.ui.rememberVanished
 import io.github.valeronm.breadcrumb.ui.timeline.AwayDay
-import io.github.valeronm.breadcrumb.ui.timeline.DayPanel
 import io.github.valeronm.breadcrumb.ui.timeline.DaySelector
-import io.github.valeronm.breadcrumb.ui.timeline.DayTotals
+import io.github.valeronm.breadcrumb.ui.timeline.DaySummary
 import io.github.valeronm.breadcrumb.ui.timeline.TimelineJump
 import io.github.valeronm.breadcrumb.ui.timeline.TimelineRowActions
-import io.github.valeronm.breadcrumb.ui.timeline.TravelHeading
 import io.github.valeronm.breadcrumb.ui.timeline.rememberAwayDays
 import io.github.valeronm.breadcrumb.ui.timeline.rememberDayLines
 import io.github.valeronm.breadcrumb.ui.timeline.rememberItemsByDay
@@ -379,10 +375,7 @@ private fun DayPages(
             Column((if (pageDay == shownDay) sheet.peek else Modifier).padding(bottom = LoweredBarGap)) {
                 DaySelector(pageDay, earliest = FIRST_PAGED_DAY) { state.day = it }
             }
-            DayPanel(PaddingValues(horizontal = 12.dp, vertical = 8.dp), Modifier.gapBelowContent(10.dp)) {
-                awayDays[pageDay]?.let { away -> TravelHeading(away) { onOpenJourney(away.summary) } }
-                DayTotals(remember(pageItems) { pageItems.trackParts() }, pageItems)
-            }
+            DaySummary(awayDays[pageDay], remember(pageItems) { pageItems.trackParts() }, pageItems, onOpenJourney)
             DayRows(pageItems, today = pageDay == LocalDate.now(timelineZone()), actions, sheet.endPadding)
         }
     }

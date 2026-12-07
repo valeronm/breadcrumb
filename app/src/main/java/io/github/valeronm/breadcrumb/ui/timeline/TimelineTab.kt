@@ -12,13 +12,11 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -519,20 +517,17 @@ private fun TimelineListPage(
                     val dayItems = group.items
                     val dayTracks = dayItems.trackParts()
                     val away = awayDays[group.date]
-                    // Even above and below: the panel sits between two days' rows and belongs to neither edge.
-                    stickyHeading(key = group.headingKey, padding = PaddingValues(vertical = 8.dp)) {
-                        DayPanel(PaddingValues(start = 12.dp, top = 4.dp, end = 4.dp, bottom = 4.dp)) {
-                            val label = dayLabelOf(group.date)
-                            DayHeader(
-                                label = label,
-                                dayTracks = dayTracks,
-                                dayItems = dayItems,
-                                away = away,
-                                onOpenJourney = onOpenJourney,
-                            ) {
-                                viewModel.importExport.shareTracks(dayTracks.map { it.id }) { intent ->
-                                    if (intent != null) context.startActivity(intent)
-                                }
+                    stickyHeading(key = group.headingKey, padding = PaddingValues()) {
+                        val label = dayLabelOf(group.date)
+                        DayHeader(
+                            label = label,
+                            dayTracks = dayTracks,
+                            dayItems = dayItems,
+                            away = away,
+                            onOpenJourney = onOpenJourney,
+                        ) {
+                            viewModel.importExport.shareTracks(dayTracks.map { it.id }) { intent ->
+                                if (intent != null) context.startActivity(intent)
                             }
                         }
                     }
@@ -626,14 +621,8 @@ private fun TimelineMapPage(
 
     Column(Modifier.fillMaxSize()) {
         DaySelector(day, onSelect = onSelectDay)
-        away?.let { TravelHeading(it, Modifier.padding(horizontal = 16.dp)) { onOpenJourney(it.summary) } }
-        // The same figures the list's day header states, so the two views describe a day alike.
-        // Zero-height on an empty day, whose message below says all there is to say.
-        DayTotals(
-            dayTracks = dayTracks,
-            dayItems = dayItems,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-        )
+        // Draws nothing on an empty day, whose message below says all there is to say.
+        DaySummary(away, dayTracks, dayItems, onOpenJourney)
         // Read off the drawn day, so a day loading after an empty one opens its map whole rather than gliding in from nowhere.
         if (drawn.value.empty) {
             // The day, not the history, is empty — a bare basemap would read as a broken map.
@@ -679,10 +668,7 @@ internal fun DaySelector(day: LocalDate, earliest: LocalDate? = null, onSelect: 
     val today = LocalDate.now(timelineZone())
     val dayLabelOf = rememberDayLabel()
     var pickerOpen by remember { mutableStateOf(false) }
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    DayBar {
         IconButton(onClick = { onSelect(day.minusDays(1)) }, enabled = earliest == null || day > earliest) {
             Icon(
                 Icons.AutoMirrored.Filled.KeyboardArrowLeft,
@@ -733,13 +719,13 @@ internal fun DaySelector(day: LocalDate, earliest: LocalDate? = null, onSelect: 
  * can act on.
  */
 @Composable
-internal fun TravelHeading(away: AwayDay, modifier: Modifier = Modifier, onOpen: () -> Unit) {
+private fun TravelHeading(away: AwayDay, onOpen: () -> Unit) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
         // The band is the journey's presence on this screen, so tapping it opens the journey —
         // same destination as the Insights row, from the other end.
-        modifier = modifier.clickable(onClick = onOpen).padding(bottom = 2.dp),
+        modifier = Modifier.clickable(onClick = onOpen).padding(bottom = 2.dp),
     ) {
         // Shared with the Travel place category on purpose: a chip on a place and a heading over a
         // run of days are read in different places, and the same glyph means "a trip" in both.
@@ -772,74 +758,87 @@ internal fun ColumnScope.DayHeader(
     onOpenJourney: (TravelNaming.Summary) -> Unit,
     onShare: () -> Unit,
 ) {
-    Row(
-        // As tall with no share button as with one, so a date sits the same in every heading.
-        modifier = Modifier.fillMaxWidth().heightIn(min = SHARE_BUTTON_SIZE),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        DayHeading(label)
-        // Share exports the day's tracks as GPX — nothing to offer on a day with only stays.
-        if (dayTracks.isNotEmpty()) {
-            // Compact: a full 48dp/24dp action on every header outweighs the content rows.
-            IconButton(onClick = onShare, modifier = Modifier.size(SHARE_BUTTON_SIZE)) {
-                Icon(
-                    Icons.Filled.Share,
-                    contentDescription = stringResource(R.string.timeline_share_day, label),
-                    // Match the top bar's action-icon tint — plain onSurface reads too bright here.
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
+    // A slot as wide as the share button balances it, keeping the date centered on a day with no share.
+    DayBar {
+        Spacer(Modifier.size(SHARE_BUTTON_SIZE))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { DayHeading(label, maxLines = 1) }
+        Box(Modifier.size(SHARE_BUTTON_SIZE)) {
+            // Share exports the day's tracks as GPX — nothing to offer on a day with only stays.
+            if (dayTracks.isNotEmpty()) {
+                // A small glyph: a full 24 dp icon on every header outweighs the content rows.
+                IconButton(onClick = onShare) {
+                    Icon(
+                        Icons.Filled.Share,
+                        contentDescription = stringResource(R.string.timeline_share_day, label),
+                        // Match the top bar's action-icon tint — plain onSurface reads too bright here.
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
     }
-    Column(Modifier.gapBelowContent(6.dp)) {
-        away?.let { TravelHeading(it) { onOpenJourney(it.summary) } }
-        DayTotals(dayTracks = dayTracks, dayItems = dayItems)
-    }
+    DaySummary(away, dayTracks, dayItems, onOpenJourney)
 }
 
-private val SHARE_BUTTON_SIZE = 36.dp
+private val SHARE_BUTTON_SIZE = 48.dp
+
+/** A fixed height keeps the summary below it in place when the tab's view is switched. */
+@Composable
+private fun DayBar(content: @Composable RowScope.() -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
+}
 
 /**
  * Spans the width the rows give to the gutter and the rail, so it shares no edge with them.
  * Nothing is drawn for a day with nothing to state.
  */
 @Composable
-internal fun DayPanel(padding: PaddingValues, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun DaySummary(
+    away: AwayDay?,
+    dayTracks: List<TrackSummary>,
+    dayItems: List<TimelineItem>,
+    onOpenJourney: (TravelNaming.Summary) -> Unit,
+) {
     Layout(
-        content = { Column(content = content) },
-        modifier = modifier.padding(horizontal = 16.dp).background(rowCardColors(outlined = false).containerColor, groupedRowShape(0, 1)),
+        content = {
+            Column {
+                away?.let { TravelHeading(it) { onOpenJourney(it.summary) } }
+                DayTotals(dayTracks = dayTracks, dayItems = dayItems)
+            }
+        },
+        modifier = Modifier
+            .gapBelowContent(10.dp)
+            .padding(horizontal = 16.dp)
+            .background(rowCardColors(outlined = false).containerColor, groupedRowShape(0, 1)),
     ) { measurables, constraints ->
-        val start = padding.calculateStartPadding(layoutDirection).roundToPx()
-        val across = start + padding.calculateEndPadding(layoutDirection).roundToPx()
-        val top = padding.calculateTopPadding().roundToPx()
-        val along = top + padding.calculateBottomPadding().roundToPx()
-        val placeable = measurables.single().measure(constraints.offset(-across, -along).copy(minWidth = 0, minHeight = 0))
+        val across = 12.dp.roundToPx()
+        val along = 8.dp.roundToPx()
+        val placeable = measurables.single().measure(constraints.offset(-2 * across, -2 * along).copy(minWidth = 0, minHeight = 0))
         if (placeable.height == 0) {
             layout(0, 0) {}
         } else {
-            layout(constraints.maxWidth, placeable.height + along) { placeable.placeRelative(start, top) }
+            layout(constraints.maxWidth, placeable.height + 2 * along) { placeable.placeRelative(across, along) }
         }
     }
 }
 
-/**
- * A day's totals — per-activity movement, then per-category time — shared by the list's day
- * headers and the map view's day so the two views state a day in the same figures.
- */
+/** A day's totals: per-activity movement, then per-category time. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun DayTotals(
+private fun DayTotals(
     dayTracks: List<TrackSummary>,
     dayItems: List<TimelineItem>,
-    modifier: Modifier = Modifier,
 ) {
     val totals = remember(dayTracks) { activityTotals(dayTracks, System.currentTimeMillis()) }
     val categoryTotals = remember(dayItems) {
         dayCategoryTotals(dayItems, System.currentTimeMillis())
     }
-    Column(modifier) {
+    Column {
         // Day totals per recorded activity, in the row style: tinted glyph + distance · duration.
         // Wrapping, whole figures at a time: a travel day holds a flight, a train, a walk and a
         // drive at once, and a row would crush whatever doesn't fit into a one-character column.
