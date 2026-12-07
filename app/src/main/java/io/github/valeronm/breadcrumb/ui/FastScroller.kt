@@ -4,7 +4,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.offset
@@ -219,8 +218,7 @@ internal fun <T> BoxScope.FastScroller(
                         fun trackY(localY: Float) = localY + trackPx * dragFraction - touchPadPx
                         val grabDelta = (trackPx * dragFraction + thumbPx / 2) - trackY(down.position.y)
                         try {
-                            drag(down.id) { change ->
-                                change.consume()
+                            holdDrag(down.id) { change ->
                                 val center = trackY(change.position.y) + grabDelta
                                 applyFraction((center - thumbPx / 2) / trackPx)
                             }

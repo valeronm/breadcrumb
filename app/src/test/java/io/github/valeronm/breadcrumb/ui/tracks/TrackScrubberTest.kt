@@ -1,6 +1,10 @@
 package io.github.valeronm.breadcrumb.ui.tracks
 
 import android.content.Context
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +34,7 @@ import io.github.valeronm.breadcrumb.ui.timeline.timelineZone
 import io.github.valeronm.breadcrumb.util.Measures
 import io.github.valeronm.breadcrumb.util.UnitSystem
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Rule
@@ -71,22 +76,36 @@ class TrackScrubberTest {
         return metricGraphData(seams, trackColoring(plottedSeries(PlottedPoints(seams, seams.points.map { it.altitude }), ColorMode.SPEED, measures, unmeasured = false, smoothed = true), ActivityType.DRIVING, dark = false))!!
     }
 
-    private fun scrubber(data: ScrubberData, scrubbable: Boolean = true) {
+    private var parentDragged = false
+
+    private fun scrubber(data: ScrubberData, scrubbable: Boolean = true, parent: Orientation? = null) {
         compose.setContent {
             AppTestTheme {
-                TrackScrubber(
-                    data = data,
-                    selectedIndex = selected,
-                    onSelect = { index: Int? -> selected = index }.takeIf { scrubbable },
-                    cut = null,
-                    onCutOffered = null,
-                    onCut = {},
-                    zone = timelineZone(),
-                    stops = emptyList(),
-                    modifier = Modifier.width(300.dp),
-                )
+                val drag = rememberDraggableState { }
+                Box(if (parent == null) Modifier else Modifier.draggable(drag, parent, onDragStarted = { parentDragged = true })) {
+                    TrackScrubber(
+                        data = data,
+                        selectedIndex = selected,
+                        onSelect = { index: Int? -> selected = index }.takeIf { scrubbable },
+                        cut = null,
+                        onCutOffered = null,
+                        onCut = {},
+                        zone = timelineZone(),
+                        stops = emptyList(),
+                        modifier = Modifier.width(300.dp),
+                    )
+                }
             }
         }
+    }
+
+    private fun scrubWithRest(rest: Float, resting: Offset) = compose.onRoot().performTouchInput {
+        down(Offset(width * 0.02f, height * 0.3f))
+        val steps = 10
+        repeat(steps) { moveBy(Offset((width * rest - width * 0.02f) / steps, 0f)) }
+        repeat(3) { moveBy(resting) }
+        repeat(steps) { moveBy(Offset((width * 0.97f - width * rest) / steps, 0f)) }
+        up()
     }
 
     private fun tapAt(fraction: Float) = compose.onRoot().performTouchInput { click(Offset(width * fraction, height * 0.3f)) }
@@ -122,6 +141,24 @@ class TrackScrubberTest {
         tapAt(0.005f)
         assertEquals(0, selected)
         tapAt(0.995f)
+        assertEquals(3, selected)
+    }
+
+    @Test fun `a finger resting mid-scrub keeps the scrub from the page's sideways swipe`() {
+        scrubber(FixTimes(points, lineArgb), parent = Orientation.Horizontal)
+
+        scrubWithRest(0.5f, resting = Offset.Zero)
+
+        assertFalse(parentDragged)
+        assertEquals(3, selected)
+    }
+
+    @Test fun `a finger drifting only up or down mid-scrub keeps the scrub from the sheet's drag`() {
+        scrubber(FixTimes(points, lineArgb), parent = Orientation.Vertical)
+
+        scrubWithRest(0.5f, resting = Offset(0f, 20f))
+
+        assertFalse(parentDragged)
         assertEquals(3, selected)
     }
 

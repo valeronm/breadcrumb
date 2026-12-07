@@ -67,7 +67,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChangedIgnoreConsumed
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -512,6 +517,26 @@ internal class ThrottledTick(private val view: View, private val tickOnFirst: Bo
  * gesture the moment the finger moves.
  */
 internal fun Modifier.swallowTaps(): Modifier = pointerInput(Unit) { detectTapGestures {} }
+
+/**
+ * Compose's own drag leaves an event that did not move along its axis unconsumed, and a pager or sheet above
+ * takes the gesture over at the first such event; this consumes every event of the followed finger until the
+ * last finger lifts and hands [onMove] each one that moved. Returns whether the finger lifted, rather than
+ * another handler taking the gesture first.
+ */
+internal suspend fun AwaitPointerEventScope.holdDrag(pointerId: PointerId, onMove: (PointerInputChange) -> Unit): Boolean {
+    var pointer = pointerId
+    while (true) {
+        val change = awaitPointerEvent().changes.firstOrNull { it.id == pointer }
+        if (change == null || change.isConsumed) return false
+        change.consume()
+        if (change.changedToUpIgnoreConsumed()) {
+            pointer = currentEvent.changes.firstOrNull { it.pressed }?.id ?: return true
+        } else if (change.positionChangedIgnoreConsumed()) {
+            onMove(change)
+        }
+    }
+}
 
 /** Content with no height gets no [gap]. */
 internal fun Modifier.gapBelowContent(gap: Dp) = layout { measurable, constraints ->

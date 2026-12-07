@@ -2,7 +2,9 @@ package io.github.valeronm.breadcrumb.ui.tracks
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,6 +60,7 @@ import io.github.valeronm.breadcrumb.domain.tracks.TrackOrigin
 import io.github.valeronm.breadcrumb.ui.ThrottledTick
 import io.github.valeronm.breadcrumb.ui.format.LocalReaderClock
 import io.github.valeronm.breadcrumb.ui.format.timeText
+import io.github.valeronm.breadcrumb.ui.holdDrag
 import io.github.valeronm.breadcrumb.ui.map.CircleInk
 import io.github.valeronm.breadcrumb.ui.map.DebugStop
 import io.github.valeronm.breadcrumb.ui.map.Legend
@@ -307,6 +310,16 @@ private fun StopBands(data: ScrubberData, stops: List<DebugStop>, modifier: Modi
     )
 }
 
+private suspend fun PointerInputScope.detectScrub(onScrubStart: () -> Unit, onScrubEnd: (lifted: Boolean) -> Unit, onScrub: (x: Float) -> Unit) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val slop = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
+        onScrubStart()
+        onScrub(slop.position.x)
+        onScrubEnd(holdDrag(slop.id) { onScrub(it.position.x) })
+    }
+}
+
 @Composable
 internal fun TrackScrubber(
     data: ScrubberData,
@@ -405,14 +418,10 @@ internal fun TrackScrubber(
                                 }
                             }
                             .pointerInput(data) {
-                                detectHorizontalDragGestures(
-                                    onDragStart = { offerCut = false },
-                                    onDragEnd = { offerCut = true },
-                                    onDragCancel = { offerCut = false },
-                                ) { change, _ ->
-                                    change.consume()
-                                    select(indexAt(change.position.x), onSelect)
-                                }
+                                detectScrub(
+                                    onScrubStart = { offerCut = false },
+                                    onScrubEnd = { offerCut = it },
+                                ) { x -> select(indexAt(x), onSelect) }
                             }
                     },
                 )
