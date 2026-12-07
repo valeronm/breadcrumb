@@ -1,6 +1,7 @@
 package io.github.valeronm.breadcrumb.ui.timeline
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
@@ -12,9 +13,12 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,11 +53,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.valeronm.breadcrumb.R
 import io.github.valeronm.breadcrumb.data.JourneyLine
@@ -86,6 +92,8 @@ import io.github.valeronm.breadcrumb.ui.format.durationText
 import io.github.valeronm.breadcrumb.ui.format.labelRes
 import io.github.valeronm.breadcrumb.ui.format.rememberDayLabel
 import io.github.valeronm.breadcrumb.ui.format.toLocalDate
+import io.github.valeronm.breadcrumb.ui.gapBelowContent
+import io.github.valeronm.breadcrumb.ui.groupedRowShape
 import io.github.valeronm.breadcrumb.ui.headingScrollStops
 import io.github.valeronm.breadcrumb.ui.icon
 import io.github.valeronm.breadcrumb.ui.map.JourneyLineLoad
@@ -97,6 +105,7 @@ import io.github.valeronm.breadcrumb.ui.map.rememberDrawnDay
 import io.github.valeronm.breadcrumb.ui.map.rememberJourneyLines
 import io.github.valeronm.breadcrumb.ui.map.rememberRecordingLine
 import io.github.valeronm.breadcrumb.ui.map.rememberStayPlaces
+import io.github.valeronm.breadcrumb.ui.rowCardColors
 import io.github.valeronm.breadcrumb.ui.stickyHeading
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -510,9 +519,9 @@ private fun TimelineListPage(
                     val dayItems = group.items
                     val dayTracks = dayItems.trackParts()
                     val away = awayDays[group.date]
-                    stickyHeading(key = group.headingKey) {
-                        // A spine row runs edge to edge, so the heading keeps the page's side margin itself.
-                        Column(Modifier.padding(horizontal = 16.dp)) {
+                    // Even above and below: the panel sits between two days' rows and belongs to neither edge.
+                    stickyHeading(key = group.headingKey, padding = PaddingValues(vertical = 8.dp)) {
+                        DayPanel(PaddingValues(start = 12.dp, top = 4.dp, end = 4.dp, bottom = 4.dp)) {
                             val label = dayLabelOf(group.date)
                             DayHeader(
                                 label = label,
@@ -764,7 +773,8 @@ internal fun ColumnScope.DayHeader(
     onShare: () -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        // As tall with no share button as with one, so a date sits the same in every heading.
+        modifier = Modifier.fillMaxWidth().heightIn(min = SHARE_BUTTON_SIZE),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -772,7 +782,7 @@ internal fun ColumnScope.DayHeader(
         // Share exports the day's tracks as GPX — nothing to offer on a day with only stays.
         if (dayTracks.isNotEmpty()) {
             // Compact: a full 48dp/24dp action on every header outweighs the content rows.
-            IconButton(onClick = onShare, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onShare, modifier = Modifier.size(SHARE_BUTTON_SIZE)) {
                 Icon(
                     Icons.Filled.Share,
                     contentDescription = stringResource(R.string.timeline_share_day, label),
@@ -783,8 +793,35 @@ internal fun ColumnScope.DayHeader(
             }
         }
     }
-    away?.let { TravelHeading(it) { onOpenJourney(it.summary) } }
-    DayTotals(dayTracks = dayTracks, dayItems = dayItems)
+    Column(Modifier.gapBelowContent(6.dp)) {
+        away?.let { TravelHeading(it) { onOpenJourney(it.summary) } }
+        DayTotals(dayTracks = dayTracks, dayItems = dayItems)
+    }
+}
+
+private val SHARE_BUTTON_SIZE = 36.dp
+
+/**
+ * Spans the width the rows give to the gutter and the rail, so it shares no edge with them.
+ * Nothing is drawn for a day with nothing to state.
+ */
+@Composable
+internal fun DayPanel(padding: PaddingValues, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Layout(
+        content = { Column(content = content) },
+        modifier = modifier.padding(horizontal = 16.dp).background(rowCardColors(outlined = false).containerColor, groupedRowShape(0, 1)),
+    ) { measurables, constraints ->
+        val start = padding.calculateStartPadding(layoutDirection).roundToPx()
+        val across = start + padding.calculateEndPadding(layoutDirection).roundToPx()
+        val top = padding.calculateTopPadding().roundToPx()
+        val along = top + padding.calculateBottomPadding().roundToPx()
+        val placeable = measurables.single().measure(constraints.offset(-across, -along).copy(minWidth = 0, minHeight = 0))
+        if (placeable.height == 0) {
+            layout(0, 0) {}
+        } else {
+            layout(constraints.maxWidth, placeable.height + along) { placeable.placeRelative(start, top) }
+        }
+    }
 }
 
 /**

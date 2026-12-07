@@ -68,6 +68,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -510,6 +511,13 @@ internal class ThrottledTick(private val view: View, private val tickOnFirst: Bo
  * gesture the moment the finger moves.
  */
 internal fun Modifier.swallowTaps(): Modifier = pointerInput(Unit) { detectTapGestures {} }
+
+/** Content with no height gets no [gap]. */
+internal fun Modifier.gapBelowContent(gap: Dp) = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val height = if (placeable.height > 0) placeable.height + gap.roundToPx() else 0
+    layout(placeable.width, height) { placeable.place(0, 0) }
+}
 
 @Composable
 internal fun DayHeading(label: String) {

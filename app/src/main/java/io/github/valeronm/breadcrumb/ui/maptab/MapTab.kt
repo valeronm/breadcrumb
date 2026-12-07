@@ -2,6 +2,7 @@ package io.github.valeronm.breadcrumb.ui.maptab
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,6 +56,7 @@ import io.github.valeronm.breadcrumb.ui.SheetSlots
 import io.github.valeronm.breadcrumb.ui.TrackListViewModel
 import io.github.valeronm.breadcrumb.ui.UndoSnackbar
 import io.github.valeronm.breadcrumb.ui.format.activityLabel
+import io.github.valeronm.breadcrumb.ui.gapBelowContent
 import io.github.valeronm.breadcrumb.ui.map.CameraCarry
 import io.github.valeronm.breadcrumb.ui.map.KeptMap
 import io.github.valeronm.breadcrumb.ui.map.LocalSmoothTracks
@@ -69,6 +71,7 @@ import io.github.valeronm.breadcrumb.ui.map.rememberStayPlaces
 import io.github.valeronm.breadcrumb.ui.places.isListed
 import io.github.valeronm.breadcrumb.ui.rememberVanished
 import io.github.valeronm.breadcrumb.ui.timeline.AwayDay
+import io.github.valeronm.breadcrumb.ui.timeline.DayPanel
 import io.github.valeronm.breadcrumb.ui.timeline.DaySelector
 import io.github.valeronm.breadcrumb.ui.timeline.DayTotals
 import io.github.valeronm.breadcrumb.ui.timeline.TimelineJump
@@ -376,14 +379,10 @@ private fun DayPages(
             Column((if (pageDay == shownDay) sheet.peek else Modifier).padding(bottom = LoweredBarGap)) {
                 DaySelector(pageDay, earliest = FIRST_PAGED_DAY) { state.day = it }
             }
-            awayDays[pageDay]?.let {
-                TravelHeading(it, Modifier.padding(horizontal = 16.dp)) { onOpenJourney(it.summary) }
+            DayPanel(PaddingValues(horizontal = 12.dp, vertical = 8.dp), Modifier.gapBelowContent(10.dp)) {
+                awayDays[pageDay]?.let { away -> TravelHeading(away) { onOpenJourney(away.summary) } }
+                DayTotals(remember(pageItems) { pageItems.trackParts() }, pageItems)
             }
-            DayTotals(
-                remember(pageItems) { pageItems.trackParts() },
-                pageItems,
-                Modifier.padding(start = 16.dp, top = 2.dp, end = 16.dp, bottom = 10.dp),
-            )
             DayRows(pageItems, today = pageDay == LocalDate.now(timelineZone()), actions, sheet.endPadding)
         }
     }
