@@ -71,6 +71,7 @@ import io.github.valeronm.breadcrumb.ui.rememberVanished
 import io.github.valeronm.breadcrumb.ui.timeline.AwayDay
 import io.github.valeronm.breadcrumb.ui.timeline.DaySelector
 import io.github.valeronm.breadcrumb.ui.timeline.DaySummary
+import io.github.valeronm.breadcrumb.ui.timeline.SharedDay
 import io.github.valeronm.breadcrumb.ui.timeline.TimelineJump
 import io.github.valeronm.breadcrumb.ui.timeline.TimelineRowActions
 import io.github.valeronm.breadcrumb.ui.timeline.rememberAwayDays
@@ -92,8 +93,9 @@ import io.github.valeronm.breadcrumb.ui.tracks.rememberTripWrites
 import java.time.LocalDate
 
 /** What the tab keeps while another tab is shown. */
-internal class MapTabState(val map: KeptMap) {
-    var day: LocalDate by mutableStateOf(LocalDate.now(timelineZone()))
+internal class MapTabState(val map: KeptMap, private val shared: SharedDay) {
+    var day: LocalDate by shared::day
+
     var framing by mutableStateOf(MapFraming())
     var coveredPx by mutableIntStateOf(0)
     val camera = CameraCarry()
@@ -118,6 +120,13 @@ internal class MapTabState(val map: KeptMap) {
 
     /** Whether a trip was open to close. */
     fun closeTrip(): Boolean = (selection != null).also { selection = null }
+
+    fun leave() = shared.leaveMapTab()
+
+    /** A trip open on the day the tab was left would contradict a day picked since. */
+    fun enter() {
+        if (shared.returnToMapTab()) selection = null
+    }
 }
 
 @Composable

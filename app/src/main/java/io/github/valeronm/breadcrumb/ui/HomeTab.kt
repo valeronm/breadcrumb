@@ -7,8 +7,13 @@ import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Route
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import io.github.valeronm.breadcrumb.R
+import io.github.valeronm.breadcrumb.ui.maptab.MapTabState
+import io.github.valeronm.breadcrumb.ui.timeline.SharedDay
 
 internal enum class HomeTab(
     @StringRes val labelRes: Int,
@@ -31,3 +36,24 @@ internal fun homeTabs(debugTools: Boolean): List<HomeTab> = HomeTab.entries.filt
 
 internal fun shownTab(chosen: HomeTab, debugTools: Boolean): HomeTab =
     if (chosen in homeTabs(debugTools)) chosen else HomeTab.TIMELINE
+
+/** The tab the user chose, changed only through [select] so no route between tabs skips the day's hand-off. */
+internal class HomeTabChoice(private val sharedDay: SharedDay, private val mapTab: MapTabState) {
+    private var chosen by mutableStateOf(HomeTab.RECORD)
+
+    val shown: HomeTab get() = shownTab(chosen, DebugTools.enabled)
+
+    /** Hands the day over before the new tab composes anything. */
+    fun select(tab: HomeTab) {
+        val from = shown
+        if (from != tab) {
+            when (from) {
+                HomeTab.TIMELINE -> sharedDay.leaveList()
+                HomeTab.MAP -> mapTab.leave()
+                else -> Unit
+            }
+            if (tab == HomeTab.MAP) mapTab.enter()
+        }
+        chosen = tab
+    }
+}

@@ -43,7 +43,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -201,6 +200,7 @@ internal fun TimelineTab(
     jump: TimelineJump?,
     onJumpShown: () -> Unit,
     viewedDay: TimelineViewedDay,
+    sharedDay: SharedDay,
     onOpen: (trackId: Long) -> Unit,
     onOpenTrip: (mainId: Long) -> Unit,
     onOpenPlace: (String) -> Unit,
@@ -221,33 +221,20 @@ internal fun TimelineTab(
     // Gated above the switch rather than per view: both views would show the same blank.
     val shown = shownTimeline(items, viewModel, onOpenData) ?: return
 
-    // The two views are one timeline looked at two ways, so they share their day: a switch to the
-    // map opens it on the day being read, and a return to the list lands on the day the map was
-    // moved to. Saveable so the shared day survives process death; today until the list says
-    // otherwise, the map answering "where was I" and today being the day that is usually about.
-    var mapDay by rememberSaveable { mutableStateOf(LocalDate.now(timelineZone())) }
     // Which view is showing — a standing preference about how you read your timeline, persisted
     // as the Places tab's is: the two tabs wear the same switch, and the same choice should
     // survive the same way. A remembered map is never a map of some past day: the shared day
-    // above resets to today on a fresh open. Only the switch itself writes the preference — a
+    // resets to today on a fresh open. Only the switch itself writes the preference — a
     // date tapped into the map and a jump target landing on the list are errands, and a
     // recreation mid-errand returns to the preferred view.
     val context = LocalContext.current
     var page by remember {
         mutableStateOf(if (AppSettings.timelineViewMap(context)) TimelinePage.MAP else TimelinePage.LIST)
     }
-    // The day the map was entered on. A return to the list scrolls only if the map moved off it —
-    // a glance at the day being read and back must not cost the reading position. Every route to
-    // the map rewrites it, so the initial value is never compared; it only has to be some day.
-    var mapOpenedOn by rememberSaveable { mutableStateOf(mapDay) }
-    // The map's parting request to the list, consumed by the same jump a journey tap sends.
-    var mapDayTarget by remember { mutableStateOf<LocalDate?>(null) }
-
-    // The list view's own reader; the holder handed in answers for whichever view is showing, so a
-    // trip added while looking at a day's map starts on that day just as it does from the list.
-    val listViewedDay = remember { TimelineViewedDay() }
+    // The holder handed in answers for whichever view is showing, so a trip added while looking at
+    // a day's map starts on that day just as it does from the list.
     viewedDay.read = {
-        if (page == TimelinePage.MAP) mapDay else listViewedDay.read()
+        if (page == TimelinePage.MAP) sharedDay.day else sharedDay.list.read()
     }
     // The holder outlives this tab (it belongs to the top bar's scope): a closure left behind
     // would pin the composition it captured after the tab is gone.
@@ -256,22 +243,8 @@ internal fun TimelineTab(
     }
 
     val switchTo = { selected: TimelinePage ->
-        when (selected) {
-            // Read before the switch composes anything: the reader answers for the list only
-            // while it is on screen. Falls back to the map's last day when the list cannot
-            // say (it is what the map held, which is as synced as the tab can be).
-            TimelinePage.MAP -> {
-                val day = listViewedDay.read() ?: mapDay
-                mapDay = day
-                mapOpenedOn = day
-                page = TimelinePage.MAP
-            }
-
-            TimelinePage.LIST -> {
-                if (mapDay != mapOpenedOn) mapDayTarget = mapDay
-                page = TimelinePage.LIST
-            }
-        }
+        if (selected == TimelinePage.MAP) sharedDay.leaveList()
+        page = selected
         AppSettings.setTimelineViewMap(context, selected == TimelinePage.MAP)
     }
 
@@ -282,15 +255,15 @@ internal fun TimelineTab(
     // [switchTo], since the request carries its own destination and the map's parting day would
     // race it. Home is the open tab tapped again, and the list answers it by running itself to its
     // top, leaving only the map's home — today — to be answered here, where the showing view is
-    // known. [mapOpenedOn] deliberately stays put: home means today on both views, so a later
-    // return to the list should land there too.
+    // known. Home means today on every view, and moving the shared day there is what lands a later
+    // return to the list on today too.
     SideEffect(jump) {
         when (jump) {
             is TimelineJump.Row, is TimelineJump.Day -> page = TimelinePage.LIST
 
             TimelineJump.Home ->
                 if (page == TimelinePage.MAP) {
-                    mapDay = LocalDate.now(timelineZone())
+                    sharedDay.day = LocalDate.now(timelineZone())
                     onJumpShown()
                 }
 
@@ -303,8 +276,7 @@ internal fun TimelineTab(
     // index per switch (the reasoning PlacesTab keeps for its map dots).
     val awayDays = rememberAwayDays(viewModel)
 
-    // Each view keeps its state across switches — above all the list's scroll position, which is
-    // what makes "only if the map moved" above worth deciding.
+    // Each view keeps its state across switches, above all the list's scroll position.
     val viewStateHolder = rememberSaveableStateHolder()
     Column(Modifier.fillMaxSize()) {
         ViewSwitchRow(
@@ -315,6 +287,8 @@ internal fun TimelineTab(
         )
         when (page) {
             TimelinePage.LIST -> viewStateHolder.SaveableStateProvider(TimelinePage.LIST) {
+                // The day a map moved to while the list was away.
+                var mapDayTarget by remember { mutableStateOf(sharedDay.returnToList()) }
                 TimelineListPage(
                     items = shown,
                     viewModel = viewModel,
@@ -327,7 +301,7 @@ internal fun TimelineTab(
                         mapDayTarget = null
                         onJumpShown()
                     },
-                    viewedDay = listViewedDay,
+                    viewedDay = sharedDay.list,
                     onOpen = onOpen,
                     onOpenTrip = onOpenTrip,
                     onOpenJourney = onOpenJourney,
@@ -343,9 +317,9 @@ internal fun TimelineTab(
                 TimelineMapPage(
                     items = shown,
                     viewModel = viewModel,
-                    day = mapDay,
-                    away = awayDays[mapDay],
-                    onSelectDay = { mapDay = it },
+                    day = sharedDay.day,
+                    away = awayDays[sharedDay.day],
+                    onSelectDay = { sharedDay.day = it },
                     onOpenPlace = onOpenPlace,
                     onOpenJourney = onOpenJourney,
                     keptMap = keptMap,

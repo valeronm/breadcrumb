@@ -51,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -113,17 +114,20 @@ import io.github.valeronm.breadcrumb.ui.settings.SettingsScreen
 import io.github.valeronm.breadcrumb.ui.settings.watchKeyguard
 import io.github.valeronm.breadcrumb.ui.theme.AppTheme
 import io.github.valeronm.breadcrumb.ui.timeline.GapDetailScreen
+import io.github.valeronm.breadcrumb.ui.timeline.SharedDay
 import io.github.valeronm.breadcrumb.ui.timeline.StayClaim
 import io.github.valeronm.breadcrumb.ui.timeline.StayDetailScreen
 import io.github.valeronm.breadcrumb.ui.timeline.TimelineJump
 import io.github.valeronm.breadcrumb.ui.timeline.TimelineTab
 import io.github.valeronm.breadcrumb.ui.timeline.TimelineViewedDay
+import io.github.valeronm.breadcrumb.ui.timeline.timelineZone
 import io.github.valeronm.breadcrumb.ui.tracks.AddTripScreen
 import io.github.valeronm.breadcrumb.ui.tracks.TrackReplayer
 import io.github.valeronm.breadcrumb.ui.tracks.TripDraft
 import io.github.valeronm.breadcrumb.util.BuildIdentity
 import io.github.valeronm.breadcrumb.util.UnitChoice
 import org.maplibre.android.camera.CameraPosition
+import java.time.LocalDate
 import io.github.valeronm.breadcrumb.data.Settings as AppSettings
 
 private fun Window.setFlag(flag: Int, on: Boolean) {
@@ -280,14 +284,17 @@ private fun MainScreen(
     val openGap: (Long) -> Unit = { backStack.open(Destination.GapPage(it)) }
     val openTripForm: (TripDraft) -> Unit = { backStack.open(Destination.TripForm(it)) }
     val openData: () -> Unit = { backStack.open(Destination.SettingsSection(SettingsPage.Data)) }
-    var chosenTab by remember { mutableStateOf(HomeTab.RECORD) }
-    val selectedTab = shownTab(chosenTab, DebugTools.enabled)
+    val sharedDay = rememberSaveable(saver = SharedDay.Saver) { SharedDay(LocalDate.now(timelineZone())) }
+    val mapTabMap = rememberKeptMap()
+    val mapTabState = remember { MapTabState(mapTabMap, sharedDay) }
+    val tabs = remember { HomeTabChoice(sharedDay, mapTabState) }
+    val selectedTab = tabs.shown
     val openWholeTrip: (Long) -> Unit = { backStack.open(Destination.TripPage(it, wholeTrip = true)) }
     val openStay: (Long) -> Unit = { backStack.open(Destination.StayPage(it)) }
-    val openRecording: () -> Unit = { chosenTab = HomeTab.RECORD }
+    val openRecording: () -> Unit = { tabs.select(HomeTab.RECORD) }
     val replay: (TrackSummary) -> Unit = { track ->
         TrackReplayer.start(context, track.id)
-        chosenTab = HomeTab.RECORD
+        tabs.select(HomeTab.RECORD)
     }
     val tabStateHolder = rememberSaveableStateHolder()
     // A tab switch replaces the tab's whole composition, but disposing a focused search field is
@@ -297,8 +304,6 @@ private fun MainScreen(
 
     // Held here: a tab or the list/map toggle leaving composition drops the map page's own remember.
     val placesMapCamera = remember { CameraCarry() }
-    val mapTabMap = rememberKeptMap()
-    val mapTabState = remember { MapTabState(mapTabMap) }
     val timelineMap = rememberKeptMap()
     val placesMap = rememberKeptMap()
     // What another screen has asked the Timeline to land on — see [TimelineJump].
@@ -315,7 +320,7 @@ private fun MainScreen(
     val showOnTimeline: (TimelineJump) -> Unit = { jump ->
         timelineJump = jump
         backStack.clear()
-        chosenTab = HomeTab.TIMELINE
+        tabs.select(HomeTab.TIMELINE)
     }
 
     // Owned here, not in a tab: a tab switch disposes the tab's composition and its coroutine scope,
@@ -451,7 +456,7 @@ private fun MainScreen(
                                     // nothing.
                                     val reselected = selectedTab == tab
                                     // Written on a re-tap too: the shown tab can stand in for a hidden choice.
-                                    chosenTab = tab
+                                    tabs.select(tab)
                                     if (reselected) {
                                         when (tab) {
                                             HomeTab.TIMELINE -> timelineJump = TimelineJump.Home
@@ -494,6 +499,7 @@ private fun MainScreen(
                                 jump = timelineJump,
                                 onJumpShown = { timelineJump = null },
                                 viewedDay = timelineViewedDay,
+                                sharedDay = sharedDay,
                                 onOpen = openTrack,
                                 onOpenTrip = openWholeTrip,
                                 onOpenPlace = openPlace,
