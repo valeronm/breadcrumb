@@ -120,7 +120,6 @@ internal fun MapTab(
     onOpenGap: (afterTrackId: Long) -> Unit,
     onOpenStay: (afterTrackId: Long) -> Unit,
     onReplay: (TrackSummary) -> Unit,
-    onOpenRecording: () -> Unit,
     onOpenData: () -> Unit,
     onEditTrip: (TripDraft) -> Unit,
     onShowOnTimeline: (TimelineJump) -> Unit,
@@ -164,12 +163,14 @@ internal fun MapTab(
     val emphasis = remember(openFocus, dayItems) { openFocus?.let { tripEmphasis(it, dayItems) } }
     val subject = rememberSubjectTrack(openTrip)?.takeIf { it.points.size >= KeepRule.MIN_LINE_POINTS }
     val split = remember(load.lines, emphasis, subject != null) { dayLineSplit(load.lines, emphasis, drawnFromFixes = subject != null) }
-    val shownLive = if (emphasis == null) live.lines else emptyList()
-    val mutedLive = if (emphasis == null) emptyList() else live.lines
+    // The recording opened over the day is drawn as the subject, from the fixes its sheet reads.
+    val liveSplit = remember(live.lines, emphasis, subject != null) { dayLineSplit(live.lines, emphasis, drawnFromFixes = subject != null) }
+    val shownLive = liveSplit.shown
+    val mutedLive = liveSplit.muted
     val opening = !state.framing.pastOpening
-    val frame = remember(split, shownLive, places, emphasis, summaries, opening) {
+    val frame = remember(split, liveSplit, places, emphasis, summaries, opening) {
         mapTabFrame(
-            lineCorners = (split.framed + shownLive).flatMap { it.corners?.toList().orEmpty() },
+            lineCorners = (split.framed + liveSplit.framed).flatMap { it.corners?.toList().orEmpty() },
             dayPlaces = places.filter { emphasis == null || it.key in emphasis.placeKeys }.map { it.marker.location },
             // Drawn or not: a page opening on an empty day starts over the ground the history covers.
             allPlaces = summaries.orEmpty().filter { it.isListed }.map { it.anchor },
@@ -207,7 +208,6 @@ internal fun MapTab(
         onOpen = { state.selection = TripSelection(it, whole = false) },
         onOpenTrip = { state.selection = TripSelection(it, whole = true) },
         onReplay,
-        onOpenRecording,
         onOpenStay,
         onOpenGap,
     )

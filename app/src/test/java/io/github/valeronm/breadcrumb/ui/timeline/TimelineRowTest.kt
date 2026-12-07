@@ -34,6 +34,7 @@ import io.github.valeronm.breadcrumb.domain.tracks.TrackMerge
 import io.github.valeronm.breadcrumb.domain.tracks.TrackOrigin
 import io.github.valeronm.breadcrumb.domain.travel.TravelDeriver
 import io.github.valeronm.breadcrumb.domain.travel.TravelNaming
+import io.github.valeronm.breadcrumb.location.TrackingStatus
 import io.github.valeronm.breadcrumb.ui.AppTestTheme
 import io.github.valeronm.breadcrumb.ui.format.ReaderClock
 import io.github.valeronm.breadcrumb.ui.format.durationSymbols
@@ -42,6 +43,8 @@ import io.github.valeronm.breadcrumb.ui.format.readerClockOf
 import io.github.valeronm.breadcrumb.ui.format.unitSymbols
 import io.github.valeronm.breadcrumb.util.Measures
 import io.github.valeronm.breadcrumb.util.UnitSystem
+import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -251,7 +254,6 @@ class TimelineRowTest {
         onDelete = {},
         onReplay = null,
         onShowStay = { onShowStay() },
-        onOpenRecording = {},
         onMerge = {},
         onHide = {},
         onOpenStay = {},
@@ -293,19 +295,42 @@ class TimelineRowTest {
         compose.onNodeWithText(distance, substring = true).assertIsDisplayed()
     }
 
+    private fun recordingRow(opened: MutableList<Long> = mutableListOf()) = row {
+        SpineEntry(
+            TimelineItem.RecordingItem(trackId = 1, label = ActivityType.WALKING, startedAt = noon),
+            LOOK,
+            rowActions().copy(onOpen = { opened += it }),
+        )
+    }
+
+    @After
+    fun stopRecording() = TrackingStatus.reset()
+
     @Test
     fun `the recording row names its activity and says it is recording`() {
-        row {
-            SpineEntry(
-                TimelineItem.RecordingItem(trackId = 1, label = ActivityType.WALKING, startedAt = noon),
-                LOOK,
-                rowActions(),
-            )
-        }
+        recordingRow()
 
         val walking = context.getString(R.string.activity_walking)
-        compose.onNodeWithText(walking).assertIsDisplayed()
+        compose.onNodeWithText(walking, substring = true).assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.duration_recording), substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `the recording row states the distance recorded so far, as a trip row does`() {
+        TrackingStatus.update { it.copy(openTrack = TrackingStatus.OpenTrack(1, ActivityType.WALKING, noon), distanceMeters = 1_200.0) }
+        recordingRow()
+
+        compose.onNodeWithText(measures().distance(1_200.0), substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `the recording row opens its track as a trip row opens its own`() {
+        val opened = mutableListOf<Long>()
+        recordingRow(opened)
+
+        compose.onNodeWithText(context.getString(R.string.activity_walking), substring = true).performClick()
+
+        assertEquals(listOf(1L), opened)
     }
 
     // --- Gap rows ------------------------------------------------------------

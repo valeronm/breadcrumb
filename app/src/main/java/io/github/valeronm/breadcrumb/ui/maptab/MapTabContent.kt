@@ -3,6 +3,7 @@ package io.github.valeronm.breadcrumb.ui.maptab
 import androidx.compose.runtime.saveable.listSaver
 import io.github.valeronm.breadcrumb.data.JourneyLine
 import io.github.valeronm.breadcrumb.domain.Coordinate
+import io.github.valeronm.breadcrumb.domain.places.PlaceResolver
 import io.github.valeronm.breadcrumb.domain.timeline.TimelineItem
 import io.github.valeronm.breadcrumb.domain.timeline.TripFocus
 import io.github.valeronm.breadcrumb.ui.map.MapInsets
@@ -35,7 +36,13 @@ internal fun tripTurn(pages: List<TripPage>, selection: TripSelection, day: Loca
 /** Oldest first. A day's items are newest first. */
 internal fun tripPages(itemsByDay: Map<LocalDate, List<TimelineItem>>): List<TripPage> =
     itemsByDay.entries.sortedBy { it.key }.flatMap { (day, items) ->
-        items.asReversed().filterIsInstance<TimelineItem.TrackItem>().map { TripPage(TripSelection(it.trip.main.id, it.trip.chained), day) }
+        items.asReversed().mapNotNull { item ->
+            when (item) {
+                is TimelineItem.TrackItem -> TripSelection(item.trip.main.id, item.trip.chained)
+                is TimelineItem.RecordingItem -> TripSelection(item.trackId, whole = false)
+                is TimelineItem.StayItem, is TimelineItem.GapItem -> null
+            }?.let { TripPage(it, day) }
+        }
     }
 
 /**
@@ -94,12 +101,21 @@ internal data class TripEmphasis(val trackIds: Set<Long>, val placeKeys: Set<Str
  */
 internal fun tripEmphasis(focus: TripFocus, newestFirst: List<TimelineItem>): TripEmphasis {
     val shown = focus.shownTrip.parts
-    val row = newestFirst.indexOfFirst { it is TimelineItem.TrackItem && it.trip.parts.any { part -> part.id == focus.trip.main.id } }
+    val row = rowOf(focus.trip.main.id, newestFirst)
 
     fun placeBeside(offset: Int) = (newestFirst.getOrNull(row + offset) as? TimelineItem.StayItem)?.place?.key
     val left = if (row >= 0 && shown.first().id == focus.trip.parts.first().id) placeBeside(1) else null
     val reached = if (row >= 0 && shown.last().id == focus.trip.parts.last().id) placeBeside(-1) else null
     return TripEmphasis(shown.mapTo(HashSet()) { it.id }, setOfNotNull(left, reached))
+}
+
+/** The place the trip [trackId] is part of left, from the stay beside its row among [newestFirst]. */
+internal fun placeLeftBy(trackId: Long, newestFirst: List<TimelineItem>): PlaceResolver.ResolvedStay? =
+    rowOf(trackId, newestFirst).takeIf { it >= 0 }?.let { (newestFirst.getOrNull(it + 1) as? TimelineItem.StayItem)?.place }
+
+private fun rowOf(trackId: Long, newestFirst: List<TimelineItem>): Int = newestFirst.indexOfFirst {
+    (it is TimelineItem.TrackItem && it.trip.parts.any { part -> part.id == trackId }) ||
+        (it is TimelineItem.RecordingItem && it.trackId == trackId)
 }
 
 /**

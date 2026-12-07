@@ -3,6 +3,7 @@ package io.github.valeronm.breadcrumb.ui.maptab
 import io.github.valeronm.breadcrumb.data.JourneyLine
 import io.github.valeronm.breadcrumb.data.db.Place
 import io.github.valeronm.breadcrumb.data.db.TrackSummary
+import io.github.valeronm.breadcrumb.domain.ActivityType
 import io.github.valeronm.breadcrumb.domain.Coordinate
 import io.github.valeronm.breadcrumb.domain.places.PlaceResolver
 import io.github.valeronm.breadcrumb.domain.timeline.StayDeriver
@@ -157,6 +158,28 @@ class MapTabContentTest {
         assertEquals(pages.take(2), tripTurn(pages, TripSelection(1, whole = false), DAY).near)
     }
 
+    @Test fun `the trip being recorded is the newest page of its day`() {
+        val pages = tripPages(mapOf(DAY to listOf(RECORDING) + DAY_ROWS))
+
+        assertEquals(TripPage(TripSelection(9, whole = false), DAY), pages.last())
+    }
+
+    @Test fun `the trip being recorded emphasizes itself and the place it left`() {
+        val live = track(9).copy(endedAt = null)
+
+        val emphasis = tripEmphasis(TripFocus.Part(Trip(live), live), listOf(RECORDING, stay(afterTrackId = 3, EVENING)) + DAY_ROWS.drop(1))
+
+        assertEquals(TripEmphasis(setOf(9L), setOf(EVENING.key)), emphasis)
+    }
+
+    @Test fun `the trip being recorded left the place of the stay its row follows`() {
+        assertEquals(EVENING, placeLeftBy(9, listOf(RECORDING, stay(afterTrackId = 3, EVENING)) + DAY_ROWS.drop(1)))
+    }
+
+    @Test fun `a trip with no stay before its row left no known place`() {
+        assertNull(placeLeftBy(1, DAY_ROWS))
+    }
+
     @Test fun `a trip no row opens is the one page of its sheet`() {
         val pages = tripPages(mapOf(DAY to DAY_ROWS))
 
@@ -207,6 +230,8 @@ class MapTabContentTest {
             stay(afterTrackId = 1, MIDDAY),
             TimelineItem.TrackItem(Trip(track(1))),
         )
+
+        val RECORDING = TimelineItem.RecordingItem(trackId = 9, label = ActivityType.WALKING, startedAt = 9 * 600_000)
 
         val DAY: LocalDate = LocalDate.of(2000, 1, 2)
         val A = Coordinate(1.0, -2.0)

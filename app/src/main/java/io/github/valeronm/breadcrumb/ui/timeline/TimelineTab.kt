@@ -209,8 +209,6 @@ internal fun TimelineTab(
     onOpenGap: (afterTrackId: Long) -> Unit,
     onOpenStay: (afterTrackId: Long) -> Unit,
     onReplay: (TrackSummary) -> Unit,
-    /** Open the Record tab — the recording row's tap, that being where the recording draws live. */
-    onOpenRecording: () -> Unit,
     onOpenData: () -> Unit,
     keptMap: KeptMap,
 ) {
@@ -310,7 +308,6 @@ internal fun TimelineTab(
                     onOpenGap = onOpenGap,
                     onOpenStay = onOpenStay,
                     onReplay = onReplay,
-                    onOpenRecording = onOpenRecording,
                     awayDays = awayDays,
                 )
             }
@@ -356,11 +353,14 @@ internal fun shownTimeline(
         // A recording alone is not an empty history: the list shows its row.
         items.isEmpty() && recording == null -> EmptyTracksState(viewModel, onOpenData, stateModifier)
 
-        // The trailing stay closes at the recording's start.
-        else -> return remember(items, recording) { recording?.let { listOf(it) + items } ?: items }
+        else -> return remember(items, recording) { withRecording(items, recording) }
     }
     return null
 }
+
+/** The trailing stay in [items] closes at the [recording]'s start. */
+internal fun withRecording(items: List<TimelineItem>, recording: TimelineItem.RecordingItem?): List<TimelineItem> =
+    recording?.let { listOf(it) + items } ?: items
 
 @Composable
 private fun TimelineListPage(
@@ -376,7 +376,6 @@ private fun TimelineListPage(
     onOpenGap: (afterTrackId: Long) -> Unit,
     onOpenStay: (afterTrackId: Long) -> Unit,
     onReplay: (TrackSummary) -> Unit,
-    onOpenRecording: () -> Unit,
     awayDays: Map<LocalDate, AwayDay>,
 ) {
     val context = LocalContext.current
@@ -471,7 +470,7 @@ private fun TimelineListPage(
         onJumpShown()
     }
     val actions = timelineRowActions(
-        viewModel, undo, onOpen, onOpenTrip, onReplay, onOpenRecording, onOpenStay, onOpenGap,
+        viewModel, undo, onOpen, onOpenTrip, onReplay, onOpenStay, onOpenGap,
     )
     val look = SpineLook(MaterialTheme.colorScheme.background, newestOnTop = true, swipes = true)
     Box(Modifier.fillMaxSize()) {

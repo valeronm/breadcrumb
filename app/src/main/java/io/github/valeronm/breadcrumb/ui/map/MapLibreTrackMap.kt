@@ -53,7 +53,8 @@ import org.maplibre.geojson.Point
  * two ends are drawn as pins with their capture areas, labeled where named, and an end stated to a
  * place its circle does not reach is joined to the pin by a dashed connector; the camera fits the
  * track (a whole trip, its parts) and any connector's pin once on open — the places never move it
- * otherwise, a route being the subject and them the annotation. A new coloring of [subject] rebuilds the
+ * otherwise, a route being the subject and them the annotation, unless there is no fix yet to fit, as
+ * on a recording waiting for its first. A new coloring of [subject] rebuilds the
  * line's sources, camera untouched, and the sources refresh as the point list grows (the live
  * "current track" preview), re-framing only when the position nears the viewport edge — user
  * pan/zoom survives otherwise.
@@ -102,7 +103,8 @@ internal fun MapLibreTrackMap(
     val frameWhole = { map: MapLibreMap ->
         val track = framePositions(points, noisyPoints, subject?.path?.greatCircleLegs == true, endLinks)
         val shown = covered(map, coveredPx?.let { obscured().copy(bottom = it) })
-        frameUpdate(map, partPositions(subjectParts, activity) + track, singlePointZoom = 15.0, shown = shown)
+        val positions = partPositions(subjectParts, activity) + track
+        frameUpdate(map, positions.ifEmpty { endPlaces.map { LatLng(it.lat, it.lon) } }, singlePointZoom = 15.0, shown = shown)
     }
 
     MapLibreStyledMap(

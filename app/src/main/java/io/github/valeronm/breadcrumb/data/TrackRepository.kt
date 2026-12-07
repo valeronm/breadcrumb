@@ -933,6 +933,9 @@ class TrackRepository(
             .flatMap { dao.pointsForTracks(it) }
             .groupBy { it.trackId }
 
+    /** [points]' altitudes as a reader is shown them, for a recording's fixes. */
+    internal fun shownAltitudes(points: List<TrackPoint>): List<Double?> = SeaLevel.altitudes(points, TrackOrigin.RECORDED, geoid)
+
     /** A recording's fixes as stored so far, [held] read on from its last row. */
     internal suspend fun recordingFixes(trackId: Long, held: RecordingFixes?): RecordingFixes {
         val lastId = held?.lastId ?: return RecordingFixes.of(dao.allPointsFor(trackId))

@@ -291,7 +291,6 @@ private fun MainScreen(
     val selectedTab = tabs.shown
     val openWholeTrip: (Long) -> Unit = { backStack.open(Destination.TripPage(it, wholeTrip = true)) }
     val openStay: (Long) -> Unit = { backStack.open(Destination.StayPage(it)) }
-    val openRecording: () -> Unit = { tabs.select(HomeTab.RECORD) }
     val replay: (TrackSummary) -> Unit = { track ->
         TrackReplayer.start(context, track.id)
         tabs.select(HomeTab.RECORD)
@@ -507,7 +506,6 @@ private fun MainScreen(
                                 onOpenGap = openGap,
                                 onOpenStay = openStay,
                                 onReplay = replay,
-                                onOpenRecording = openRecording,
                                 onOpenData = openData,
                                 keptMap = timelineMap,
                             )
@@ -538,7 +536,6 @@ private fun MainScreen(
                                 onOpenGap = openGap,
                                 onOpenStay = openStay,
                                 onReplay = replay,
-                                onOpenRecording = openRecording,
                                 onOpenData = openData,
                                 onEditTrip = openTripForm,
                                 onShowOnTimeline = showOnTimeline,

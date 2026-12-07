@@ -49,13 +49,14 @@ class TrackActionTest {
         assertEquals(listOf(CHANGE_TYPE, SHARE), actions(canDelete = false))
     }
 
-    @Test fun `a track still recording offers no delete`() {
-        assertEquals(listOf(CHANGE_TYPE, SHARE), actions(endedAt = null))
-    }
-
     private val part = trackSummary(1, ActivityType.WALKING.name, 0, 10 * MIN)
     private val rest = trackSummary(2, ActivityType.WALKING.name, 10 * MIN, 20 * MIN, source = TrackOrigin.MANUAL.code)
     private val trip = Trip(listOf(part, rest))
+
+    @Test fun `a track still recording offers nothing`() {
+        val recording = part.copy(endedAt = null)
+        assertEquals(emptyList<TrackAction>(), pageActions(TripFocus.Part(Trip(recording), recording), canOpenForm = true, canDelete = true))
+    }
 
     @Test fun `a whole trip offers its delete once it has ended`() {
         assertEquals(listOf(DELETE), pageActions(TripFocus.Whole(trip), canOpenForm = true, canDelete = true))

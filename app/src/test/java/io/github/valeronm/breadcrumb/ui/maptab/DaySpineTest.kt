@@ -71,7 +71,6 @@ class DaySpineTest {
         onDelete = {},
         onReplay = null,
         onShowStay = { shownStay = it },
-        onOpenRecording = {},
         onMerge = {},
         onHide = {},
         onOpenStay = {},

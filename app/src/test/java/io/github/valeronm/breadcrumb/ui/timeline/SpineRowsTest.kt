@@ -58,7 +58,6 @@ class SpineRowsTest {
         onDelete = {},
         onReplay = null,
         onShowStay = {},
-        onOpenRecording = {},
         onMerge = {},
         onHide = {},
         onOpenStay = {},

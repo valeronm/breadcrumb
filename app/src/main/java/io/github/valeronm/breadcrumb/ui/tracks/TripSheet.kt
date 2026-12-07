@@ -18,6 +18,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -198,27 +199,37 @@ internal fun rememberTripSheet(
     canSplit: Boolean,
 ): TripSheet {
     val shown = rememberSaveable(openedId, openWhole, stateSaver = ShownPart.Saver) { mutableStateOf(ShownPart(openedId, openWhole)) }
-    val resolved = remember(tracks, shown.value) { TripChains.focus(tracks, shown.value.trackId, shown.value.whole) }
+    val liveTracks = viewModel.liveTrack.collectAsStateWithLifecycle()
+    // Derived, so a sheet on a finished trip is not composed again on every tick of the recorder.
+    val live by remember(liveTracks) { derivedStateOf { liveTracks.value?.takeIf { it.summary.id == shown.value.trackId } } }
+    val resolved = live?.let { TripFocus.Part(Trip(it.summary), it.summary) }
+        ?: remember(tracks, shown.value) { TripChains.focus(tracks, shown.value.trackId, shown.value.whole) }
+    val stopped = remember { StoppedRecording() }
+    val present = stopped.present(resolved != null, live != null, tracks)
     // A part deleted from the sheet still draws while its host closes.
     var lastFocus by remember(openedId, openWhole) { mutableStateOf<TripFocus?>(null) }
     SideEffect { if (resolved != null) lastFocus = resolved }
     val focus = resolved ?: lastFocus
     val trip = focus?.trip
     val summary = (focus as? TripFocus.Part)?.part
+    // A recording's fixes and clocks are the recorder's, not stored ones.
+    val stored = trip.takeIf { live == null }
     // Nothing observes `track_points` (such a query would re-run on every GPS fix), so the parts'
     // rows are the key that tells this sheet a retype re-derived a part's points
     // (`TrackRepository.setActivityType`).
-    val loads by produceState<Map<Long, TrackPoints>?>(null, trip?.parts) {
-        val parts = trip?.parts ?: return@produceState
+    val storedLoads by produceState<Map<Long, TrackPoints>?>(null, stored?.parts) {
+        val parts = stored?.parts ?: return@produceState
         value = withContext(Dispatchers.IO) {
             parts.map { part -> async { part.id to viewModel.getTrackPoints(part.id) } }.awaitAll().toMap()
         }
     }
+    val loads = live?.let { mapOf(it.summary.id to it.points) } ?: storedLoads
     val trackPoints = summary?.let { loads?.get(it.id) }
     val altitudes = trackPoints?.shownAltitudes.orEmpty()
-    // Clocks kept from an earlier, shorter trip would miss the new parts.
-    val chain by produceState<Pair<Trip, TripClocks>?>(null, trip) {
-        value = trip?.let { it to viewModel.clocksOfTrip(it) }
+    // Clocks kept from an earlier, shorter trip would miss the new parts. A recording runs on the device's clock, and asking
+    // the derivation on every tick of it would be a query per fix.
+    val chain by produceState<Pair<Trip, TripClocks>?>(null, stored) {
+        value = stored?.let { it to viewModel.clocksOfTrip(it) }
     }
     // The clocks the shown ends ran on, so opening a row does not change the times it showed.
     // Seeded with the reader's until the derivation answers — a track that never left home is
@@ -289,7 +300,7 @@ internal fun rememberTripSheet(
     val scrubbed = remember(graph, points, source, lineArgb) { scrubberDataOf(graph, points.orEmpty(), source, lineArgb) }
     val lineColoring = remember(metric, points, lineArgb) { metric ?: solidColoring(points.orEmpty().size, lineArgb) }
     return TripSheet(
-        trip = SheetTrip(focus, present = resolved != null, loads, chain, zones, shown),
+        trip = SheetTrip(focus, present, loads, chain, zones, shown),
         graph = SheetGraph(colorModes, lineColoring, scrubbed, debugStops, modeChoice, selection),
         cut = SheetCut(cutState, splittable, cutOffer, splitDialog),
         overruns = overruns,
@@ -360,7 +371,7 @@ private fun tripMapChips(visit: Long?, excludedByDefault: Boolean, hasExcluded: 
 
 @Composable
 internal fun TripSheetPeek(sheet: TripSheet, shown: TripFocus) {
-    PeekCard { TrackStatsHeader(shown.shownTrip) }
+    PeekCard { TrackStatsHeader(shown.shownTrip, statsEnd(shown.shownTrip, sheet.trip.loads)) }
     if (shown is TripFocus.Part) {
         val graph = sheet.graph
         if (graph.colorModes.size > 1) ColorModeSelector(graph.colorMode, graph.colorModes) { graph.selectedMode = it }
@@ -412,7 +423,8 @@ internal fun TripSheetRaised(
         actions = actions,
         onShowWhole = sheet.trip::showWhole,
         onShowPart = sheet.trip::showPart,
-        onShowOnTimeline = onShowOnTimeline?.let { show -> { show(shown.trip) } },
+        // The timeline's row for a recording is not a trip's row to scroll to.
+        onShowOnTimeline = onShowOnTimeline?.takeIf { shown.trip.endedAt != null }?.let { show -> { show(shown.trip) } },
     ) { action ->
         val part = (shown as? TripFocus.Part)?.part
         when (action) {

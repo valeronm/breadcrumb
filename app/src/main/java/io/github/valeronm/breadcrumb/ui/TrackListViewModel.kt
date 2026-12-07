@@ -65,7 +65,9 @@ import io.github.valeronm.breadcrumb.ui.timeline.StayState
 import io.github.valeronm.breadcrumb.ui.timeline.groupTimelineByDay
 import io.github.valeronm.breadcrumb.ui.timeline.holdsStays
 import io.github.valeronm.breadcrumb.ui.timeline.timelineZone
+import io.github.valeronm.breadcrumb.ui.tracks.LiveTrack
 import io.github.valeronm.breadcrumb.ui.tracks.TouchingTrack
+import io.github.valeronm.breadcrumb.ui.tracks.liveTrackOn
 import io.github.valeronm.breadcrumb.util.DebugLog
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -322,6 +324,18 @@ class TrackListViewModel @JvmOverloads constructor(
             HeldFixes(trackId, repository.recordingFixes(trackId, held?.takeIf { it.trackId == trackId }?.fixes))
         }
         .map { held -> held?.let { OpenTrackFixes(it.trackId, it.fixes.good) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /**
+     * The trip being recorded, as a trip's sheet reads it; null while nothing records. Its altitudes are its own step, off
+     * the main thread: the geoid may load from disk, and no other reader of the fixes waits on it.
+     */
+    internal val liveTrack: StateFlow<LiveTrack?> = combine(TrackingStatus.state, openTrackFixes, ::Pair)
+        .conflate()
+        .runningFold(null as LiveTrack?) { held, (status, fixes) ->
+            val open = status.openTrack ?: return@runningFold null
+            withContext(Dispatchers.IO) { liveTrackOn(held, open, status.distanceMeters, fixes, repository::shownAltitudes) }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private class HeldFixes(val trackId: Long, val fixes: RecordingFixes)

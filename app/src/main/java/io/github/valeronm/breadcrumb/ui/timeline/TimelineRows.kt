@@ -45,7 +45,6 @@ internal data class TimelineRowActions(
     val onDelete: (Trip) -> Unit,
     val onReplay: ((TrackSummary) -> Unit)?,
     val onShowStay: (HiddenStay) -> Unit,
-    val onOpenRecording: () -> Unit,
     val onMerge: (TrackMerge.Plan) -> Unit,
     val onHide: (HiddenStay) -> Unit,
     val onOpenStay: (afterTrackId: Long) -> Unit,
@@ -59,7 +58,6 @@ internal fun timelineRowActions(
     onOpen: (trackId: Long) -> Unit,
     onOpenTrip: (mainId: Long) -> Unit,
     onReplay: (TrackSummary) -> Unit,
-    onOpenRecording: () -> Unit,
     onOpenStay: (afterTrackId: Long) -> Unit,
     onOpenGap: (afterTrackId: Long) -> Unit,
 ): TimelineRowActions {
@@ -74,7 +72,6 @@ internal fun timelineRowActions(
         onDelete = { trip -> undo.deleteTracks(viewModel, trip.parts.map { it.id }, deletedMessage) },
         onReplay = if (DebugTools.enabled) onReplay else null,
         onShowStay = { undo.showStays(viewModel, listOf(it), shownMessage) },
-        onOpenRecording = onOpenRecording,
         onMerge = { undo.mergeTracks(viewModel, it, mergedMessage) },
         onHide = { stay -> undo.hideStays(viewModel, listOf(stay)) { hiddenMessage } },
         onOpenStay = onOpenStay,

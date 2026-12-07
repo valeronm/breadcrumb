@@ -21,6 +21,7 @@ import io.github.valeronm.breadcrumb.ui.insights.JourneyDetailScreen
 import io.github.valeronm.breadcrumb.ui.map.MapShade
 import io.github.valeronm.breadcrumb.ui.map.PlaceMarker
 import io.github.valeronm.breadcrumb.ui.map.rememberNeighborhood
+import io.github.valeronm.breadcrumb.ui.maptab.placeLeftBy
 import io.github.valeronm.breadcrumb.ui.maptab.tripPages
 import io.github.valeronm.breadcrumb.ui.places.MergePlacesScreen
 import io.github.valeronm.breadcrumb.ui.places.PlaceDetailScreen
@@ -38,6 +39,7 @@ import io.github.valeronm.breadcrumb.ui.settings.TripsSettingsScreen
 import io.github.valeronm.breadcrumb.ui.timeline.StayClaim
 import io.github.valeronm.breadcrumb.ui.timeline.TimelineJump
 import io.github.valeronm.breadcrumb.ui.timeline.rememberItemsByDay
+import io.github.valeronm.breadcrumb.ui.timeline.withRecording
 import io.github.valeronm.breadcrumb.ui.tracks.DiscardedTracksScreen
 import io.github.valeronm.breadcrumb.ui.tracks.TrackDetailScreen
 import io.github.valeronm.breadcrumb.ui.tracks.TripDraft
@@ -106,6 +108,7 @@ internal fun DeletedTrackDetailPage(
         onBack = onBack,
         // Its one page turns nowhere.
         onTurnDay = {},
+        placeLeft = { null },
         // Discarded tracks must be restored before they can be split or edited.
         onSplit = null,
         onDelete = null,
@@ -130,7 +133,9 @@ internal fun TripDetailPage(
     // track rows unchanged.
     val tracks by viewModel.tracks.collectAsStateWithLifecycle()
     val timeline by viewModel.timeline.collectAsStateWithLifecycle()
-    val itemsByDay = rememberItemsByDay(timeline.orEmpty())
+    // The timeline's rows hold no recording: each screen adds its row, which pages the trip being recorded.
+    val recording by viewModel.recordingRow.collectAsStateWithLifecycle()
+    val itemsByDay = rememberItemsByDay(remember(timeline, recording) { withRecording(timeline.orEmpty(), recording) })
     val pages = remember(itemsByDay) { tripPages(itemsByDay) }
     TrackDetailScreen(
         tracks = tracks,
@@ -140,6 +145,7 @@ internal fun TripDetailPage(
         viewModel = viewModel,
         onBack = { closes() },
         onTurnDay = onTurnDay,
+        placeLeft = remember(itemsByDay) { { id -> itemsByDay.values.firstNotNullOfOrNull { placeLeftBy(id, it) }?.place } },
         onSplit = writes.onSplit,
         onDelete = writes.onDelete,
         // The form stacks on this screen, which stays open underneath.

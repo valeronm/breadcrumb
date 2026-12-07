@@ -100,6 +100,8 @@ internal fun TrackDetailScreen(
     onBack: () -> Unit,
     /** Hears the day a trip turned to is filed on, as the Map tab's turn moves the day it shows. */
     onTurnDay: (LocalDate) -> Unit,
+    /** The place the trip a track is part of set out from, where the timeline knows it. */
+    placeLeft: (trackId: Long) -> Place?,
     /**
      * Cut a track at the given timestamp — a split, or a trim where one half is not kept; the caller
      * performs it, offers the undo and closes this screen. Null where splitting doesn't apply, and
@@ -116,9 +118,11 @@ internal fun TrackDetailScreen(
     onShowOnTimeline: ((Trip) -> Unit)?,
 ) {
     var selection by rememberSaveable(stateSaver = TripSelection.Saver) { mutableStateOf(TripSelection(openedId, openWhole)) }
-    // A lone page is never turned from, so its day is never read.
+    // A lone page is never turned from, so its day is never read. The trip being recorded is no track yet: its day is its page's.
     val loneDay = remember(tracks, selection.trackId) { tracks.firstOrNull { it.id == selection.trackId }?.startedAt?.toLocalDate(timelineZone()) }
-    val turn = remember(pages, selection, loneDay) { loneDay?.let { tripTurn(pages, selection, it) } }
+    val turn = remember(pages, selection, loneDay) {
+        (pages.firstOrNull { it.selection == selection }?.day ?: loneDay)?.let { tripTurn(pages, selection, it) }
+    }
     val sheets = rememberTripSheets(turn, tracks, viewModel, canSplit = onSplit != null)
     val sheet = sheets[selection]
     val focus = sheet?.trip?.focus
@@ -142,6 +146,11 @@ internal fun TrackDetailScreen(
     // their coordinates, so a dispatcher hop would cost more than the work.
     val storedPlaces by viewModel.storedPlaces.collectAsStateWithLifecycle()
     val route = remember(focus, loads, storedPlaces) { routeOf(focus, loads, storedPlaces) }
+    // A recording with no fix to start its line from shows where it set out from.
+    val recording = focus != null && focus.trip.endedAt == null
+    val endPlaces = remember(route, recording, placeLeft) {
+        route.places.ifEmpty { if (recording) listOfNotNull(placeLeft(focus.trip.main.id)) else emptyList() }
+    }
     val showExcluded = sheet?.chips?.showExcluded == true
     val trackPoints = sheet?.trackPoints
     val shownMarkers = remember(trackPoints, showExcluded) {
@@ -164,7 +173,7 @@ internal fun TrackDetailScreen(
 
                 // A track without a drawable line still gets the map when it has noisy fixes to mark
                 // or a trip around it.
-                loads.values.none { it.good.size >= KeepRule.MIN_LINE_POINTS || it.noisy.isNotEmpty() } -> Text(
+                !recording && loads.values.none { it.good.size >= KeepRule.MIN_LINE_POINTS || it.noisy.isNotEmpty() } -> Text(
                     stringResource(R.string.track_too_few_points),
                     modifier = Modifier.align(Alignment.Center).padding(24.dp),
                     style = MaterialTheme.typography.bodyMedium,
@@ -177,7 +186,7 @@ internal fun TrackDetailScreen(
                     showLegend = true,
                     noisyLegend = { if (shownMarkers.isNotEmpty()) NoisyLegend(shownMarkers) },
                     overruns = shownOverruns,
-                    endPlaces = route.places,
+                    endPlaces = endPlaces,
                     endLinks = route.links,
                     smoothed = sheet.chips.smoothed,
                     otherParts = otherParts,
@@ -257,12 +266,12 @@ internal fun TripSpanText(trip: Trip, zones: Clocks) {
 }
 
 @Composable
-internal fun TrackStatsHeader(trip: Trip) {
-    val durationS = trip.endedAt?.let { (it - trip.startedAt) / 1000.0 } ?: 0.0
+internal fun TrackStatsHeader(trip: Trip, until: Long?) {
+    val durationS = until?.let { (it - trip.startedAt) / 1000.0 } ?: 0.0
     val avgKmh = avgSpeedKmh(trip.distanceMeters, durationS)
     StatHeaderRow(
         stringResource(R.string.common_stat_distance) to distanceText(trip.distanceMeters),
-        stringResource(R.string.common_stat_duration) to durationText(trip.startedAt, trip.endedAt),
+        stringResource(R.string.common_stat_duration) to durationText(trip.startedAt, until),
         stringResource(R.string.track_stat_avg_speed) to
             if (avgKmh > 0) speedText(avgKmh) else stringResource(R.string.common_no_value),
     )

@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.valeronm.breadcrumb.R
 import io.github.valeronm.breadcrumb.data.AndroidDistance
 import io.github.valeronm.breadcrumb.data.db.TrackSummary
@@ -65,6 +66,7 @@ import io.github.valeronm.breadcrumb.domain.timeline.StaySwipe
 import io.github.valeronm.breadcrumb.domain.timeline.TimelineItem
 import io.github.valeronm.breadcrumb.domain.tracks.TrackMerge
 import io.github.valeronm.breadcrumb.domain.tracks.TrackOrigin
+import io.github.valeronm.breadcrumb.location.TrackingStatus
 import io.github.valeronm.breadcrumb.ui.IconDisc
 import io.github.valeronm.breadcrumb.ui.ListRowExpandToggle
 import io.github.valeronm.breadcrumb.ui.OriginGlyph
@@ -228,7 +230,7 @@ private fun SpineItem(item: TimelineItem, look: SpineLook, actions: TimelineRowA
     when (item) {
         is TimelineItem.StayItem -> SpineStay(item, background) { actions.onOpenStay(item.stay.afterTrackId) }
         is TimelineItem.TrackItem -> SpineTrip(item, look, actions, background)
-        is TimelineItem.RecordingItem -> SpineRecording(item, look.newestOnTop, background, actions.onOpenRecording)
+        is TimelineItem.RecordingItem -> SpineRecording(item, look.newestOnTop, background) { actions.onOpen(item.trackId) }
         is TimelineItem.GapItem -> SpineGap(item, look.newestOnTop, background) { actions.onOpenGap(item.gap.afterTrackId) }
     }
 }
@@ -339,13 +341,16 @@ private fun SpinePart(part: TrackSummary, bar: Rail.Bar, background: Color, onCl
 @Composable
 private fun SpineRecording(item: TimelineItem.RecordingItem, newestOnTop: Boolean, background: Color, onClick: () -> Unit) {
     val color = activityColor(item.label)
+    // Recorded fixes never write the track's row while it is open, so the recorder's distance is the one there is.
+    val status by TrackingStatus.state.collectAsStateWithLifecycle()
+    val distance = status.distanceMeters.takeIf { status.openTrack?.id == item.trackId }
     SpineRow(
         time = null,
         rail = Rail.Bar(color, open = if (newestOnTop) Rail.Open.UP else Rail.Open.DOWN),
         background = background,
         onClick = onClick,
     ) {
-        TitleLine(stringResource(item.label.labelRes), MaterialTheme.colorScheme.onSurface)
+        TitleLine(trackRowTitle(stringResource(item.label.labelRes), distance), MaterialTheme.colorScheme.onSurface)
         SubtitleLine(AnnotatedString(durationText(item.startedAt, endedAt = null)))
     }
 }

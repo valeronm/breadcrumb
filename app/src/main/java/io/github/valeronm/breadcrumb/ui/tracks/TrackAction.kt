@@ -19,13 +19,12 @@ internal fun trackActions(
     val entered = TrackOrigin.fromCode(summary.source) == TrackOrigin.MANUAL
     add(if (entered && canOpenForm) TrackAction.EDIT_TRIP else TrackAction.CHANGE_TYPE)
     add(TrackAction.SHARE)
-    if (deletable(summary.endedAt, canDelete)) add(if (partOfTrip) TrackAction.DELETE_PART else TrackAction.DELETE)
+    if (canDelete) add(if (partOfTrip) TrackAction.DELETE_PART else TrackAction.DELETE)
 }
 
-internal fun pageActions(focus: TripFocus, canOpenForm: Boolean, canDelete: Boolean): List<TrackAction> = when (focus) {
-    is TripFocus.Part -> trackActions(focus.part, partOfTrip = focus.trip.chained, canOpenForm, canDelete)
-    is TripFocus.Whole -> listOfNotNull(TrackAction.DELETE.takeIf { deletable(focus.trip.endedAt, canDelete) })
+/** A trip still recording is acted on once it closes. */
+internal fun pageActions(focus: TripFocus, canOpenForm: Boolean, canDelete: Boolean): List<TrackAction> = when {
+    focus.shownTrip.endedAt == null -> emptyList()
+    focus is TripFocus.Part -> trackActions(focus.part, partOfTrip = focus.trip.chained, canOpenForm, canDelete)
+    else -> listOfNotNull(TrackAction.DELETE.takeIf { canDelete })
 }
-
-/** A track still recording has no settled row to delete. */
-private fun deletable(endedAt: Long?, canDelete: Boolean) = canDelete && endedAt != null
