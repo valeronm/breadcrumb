@@ -57,6 +57,7 @@ import io.github.valeronm.breadcrumb.R
 import io.github.valeronm.breadcrumb.data.AndroidDistance
 import io.github.valeronm.breadcrumb.data.db.TrackSummary
 import io.github.valeronm.breadcrumb.domain.ActivityType
+import io.github.valeronm.breadcrumb.domain.places.PlaceCategory
 import io.github.valeronm.breadcrumb.domain.places.PlaceResolver
 import io.github.valeronm.breadcrumb.domain.timeline.HiddenStay
 import io.github.valeronm.breadcrumb.domain.timeline.StaySwipe
@@ -255,13 +256,7 @@ private fun SpineStay(item: TimelineItem.StayItem, background: Color, onClick: (
         background = background,
         onClick = onClick,
         node = {
-            IconDisc(
-                category.discIcon,
-                placeDiscStyle(category),
-                contentDescription = stayDiscDescription(category),
-                size = NODE_SIZE,
-                iconSize = NODE_ICON_SIZE,
-            )
+            PlaceDisc(category)
         },
     ) {
         TitleLine(
@@ -351,24 +346,21 @@ private fun SpineRecording(item: TimelineItem.RecordingItem, newestOnTop: Boolea
 }
 
 @Composable
-private fun SpineGap(item: TimelineItem.GapItem, newestOnTop: Boolean, background: Color, onClick: () -> Unit) {
+internal fun SpineGap(item: TimelineItem.GapItem, newestOnTop: Boolean, background: Color, onClick: () -> Unit) {
     val bounds = gapBounds(item.gap, item.holdsDeparture, item.holdsArrival, AndroidDistance)
     val line = (bounds as? GapBounds.Both)?.let { both ->
         listOfNotNull(both.lastingMs?.let { durationText(it) }, both.apartMeters?.let { fineDistanceText(it) })
             .takeIf { it.isNotEmpty() }
             ?.joinToString(" · ")
     }
-    val departure = GapSide(item.holdsDeparture, item.fromPlace)
-    val arrival = GapSide(item.holdsArrival, item.toPlace)
+    // The slicer sets an end's clock wherever the row holds that end.
+    val left = bounds.departure?.let { timeMarker(checkNotNull(item.departureZone))(it) }
+    val arrived = bounds.arrival?.let { timeMarker(checkNotNull(item.arrivalZone))(it) }
+    val departure = GapSide(item.holdsDeparture, item.fromPlace, left)
+    val arrival = GapSide(item.holdsArrival, item.toPlace, arrived)
     val (above, below) = if (newestOnTop) arrival to departure else departure to arrival
-    val rail = Rail.Gap(
-        color = gapConnectorColor(),
-        fill = background,
-        dash = rememberGapDash(),
-        nodeAbove = above.held,
-        nodeBelow = below.held,
-    )
-    Row(
+    val rail = Rail.Gap(gapConnectorColor(), above.node, below.node)
+    Column(
         Modifier
             .fillMaxWidth()
             .background(background)
@@ -377,46 +369,58 @@ private fun SpineGap(item: TimelineItem.GapItem, newestOnTop: Boolean, backgroun
             .heightIn(min = ROW_MIN_HEIGHT)
             .padding(top = GAP_PADDING, bottom = GAP_PADDING, end = 16.dp),
     ) {
-        // Level with the departure's line, which is the end the time belongs to.
-        // The slicer sets the departure's clock wherever the row holds the departure.
-        Gutter(
-            bounds.gutterTime?.let { timeMarker(checkNotNull(item.departureZone))(it) },
-            Modifier.height(GAP_END_HEIGHT).align(if (newestOnTop) Alignment.Bottom else Alignment.Top),
-        )
-        Spacer(Modifier.width(RAIL_WIDTH + TEXT_GAP))
-        Column(Modifier.weight(1f)) {
-            if (above.held) GapEnd(above.place)
+        if (above.held) GapEnd(above)
+        Box(Modifier.heightIn(min = GAP_SPAN).padding(start = GUTTER + RAIL_WIDTH + TEXT_GAP), contentAlignment = Alignment.CenterStart) {
             line?.let {
                 Text(
                     it,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    modifier = Modifier.padding(vertical = 2.dp),
                 )
             }
-            if (below.held) GapEnd(below.place)
         }
+        if (below.held) GapEnd(below)
     }
 }
 
-private class GapSide(val held: Boolean, val place: PlaceResolver.ResolvedStay?)
+private class GapSide(val held: Boolean, val place: PlaceResolver.ResolvedStay?, val time: AnnotatedString?) {
+    /** A held end is a place's disc, or a ring where no place holds it. */
+    val node: GapNode? = when {
+        !held -> null
+        place != null -> GapNode.DISC
+        else -> GapNode.RING
+    }
+}
 
-/** A held end with no place still takes its line, so its node has somewhere to sit. */
+private enum class GapNode { DISC, RING }
+
 @Composable
-private fun GapEnd(place: PlaceResolver.ResolvedStay?) {
-    Row(Modifier.height(GAP_END_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
-        if (place != null) {
-            Text(
-                place.name ?: stringResource(R.string.timeline_unnamed_place),
-                style = MaterialTheme.typography.bodyMedium,
-                color = statedTitleColor(stated = place.isNamed),
-                maxLines = 1,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            place.place?.mark?.let {
-                Spacer(Modifier.width(8.dp))
-                OriginGlyph(it)
+private fun PlaceDisc(category: PlaceCategory?) = IconDisc(
+    category.discIcon,
+    placeDiscStyle(category),
+    contentDescription = stayDiscDescription(category),
+    size = NODE_SIZE,
+    iconSize = NODE_ICON_SIZE,
+)
+
+/** A held end with no place still takes its line, so its ring has somewhere to sit. */
+@Composable
+private fun GapEnd(side: GapSide) {
+    val place = side.place
+    Row(Modifier.height(NODE_SIZE), verticalAlignment = Alignment.CenterVertically) {
+        Gutter(side.time)
+        Box(Modifier.width(RAIL_WIDTH), contentAlignment = Alignment.Center) {
+            if (place != null) {
+                PlaceDisc(place.category)
             }
+        }
+        Spacer(Modifier.width(TEXT_GAP))
+        if (place != null) {
+            TitleLine(
+                title = place.name ?: stringResource(R.string.timeline_unnamed_place),
+                color = statedTitleColor(stated = place.isNamed),
+                marks = place.place?.mark?.let { { OriginGlyph(it) } },
+            )
         }
     }
 }
@@ -436,14 +440,8 @@ private sealed interface Rail {
 
     enum class Open { UP, DOWN }
 
-    /** [fill] is the list's background, which masks the dash inside each end's ring. */
-    data class Gap(
-        val color: Color,
-        val fill: Color,
-        val dash: PathEffect,
-        val nodeAbove: Boolean,
-        val nodeBelow: Boolean,
-    ) : Rail
+    /** A fixed run of dashes, centered between its nodes or leading off from the one it has. */
+    data class Gap(val color: Color, val nodeAbove: GapNode?, val nodeBelow: GapNode?) : Rail
 }
 
 /** Centered vertically so a stay's disc sits as far from the bar above it as from the bar below. */
@@ -518,22 +516,33 @@ private fun DrawScope.drawRail(rail: Rail) {
         }
 
         is Rail.Gap -> {
-            val aboveY = (GAP_PADDING + GAP_END_HEIGHT / 2).toPx()
+            val aboveY = (GAP_PADDING + NODE_SIZE / 2).toPx()
             val belowY = size.height - aboveY
-            val top = if (rail.nodeAbove) aboveY else gap
-            val bottom = if (rail.nodeBelow) belowY else size.height - gap
-            drawLine(rail.color, Offset(x, top), Offset(x, bottom), GAP_STROKE.toPx(), StrokeCap.Round, rail.dash)
-            val radius = GAP_NODE_RADIUS.toPx()
-            val ring = Stroke(GAP_STROKE.toPx())
-            if (rail.nodeAbove) drawHollowNode(Offset(x, aboveY), radius, rail, ring)
-            if (rail.nodeBelow) drawHollowNode(Offset(x, belowY), radius, rail, ring)
+            val aboveEdge = aboveY + rail.nodeAbove.radius().toPx()
+            val belowEdge = belowY - rail.nodeBelow.radius().toPx()
+            val run = GAP_RUN.toPx()
+            val space = GAP_DASH_SPACE.toPx()
+            val from = when {
+                rail.nodeAbove == null -> belowEdge - space - run
+                rail.nodeBelow == null -> aboveEdge + space
+                else -> (aboveEdge + belowEdge - run) / 2
+            }
+            val stroke = GAP_STROKE.toPx()
+            repeat(GAP_DASHES) { at ->
+                val top = from + at * (GAP_DASH + GAP_DASH_SPACE).toPx()
+                drawLine(rail.color, Offset(x, top), Offset(x, top + GAP_DASH.toPx()), stroke, StrokeCap.Round)
+            }
+            val ring = Stroke(stroke)
+            if (rail.nodeAbove == GapNode.RING) drawCircle(rail.color, GAP_NODE_RADIUS.toPx(), Offset(x, aboveY), style = ring)
+            if (rail.nodeBelow == GapNode.RING) drawCircle(rail.color, GAP_NODE_RADIUS.toPx(), Offset(x, belowY), style = ring)
         }
     }
 }
 
-private fun DrawScope.drawHollowNode(center: Offset, radius: Float, rail: Rail.Gap, ring: Stroke) {
-    drawCircle(rail.fill, radius, center)
-    drawCircle(rail.color, radius, center, style = ring)
+private fun GapNode?.radius(): Dp = when (this) {
+    GapNode.DISC -> NODE_SIZE / 2
+    GapNode.RING -> GAP_NODE_RADIUS
+    null -> 0.dp
 }
 
 @Composable
@@ -560,7 +569,7 @@ private fun SubtitleLine(text: AnnotatedString) {
 
 private val TrackSummary.unmeasured: Boolean get() = TrackOrigin.impliesMotion(source)
 
-/** Built once, as the gap's dash is. The round caps add the bar's width to each dash and take it from each space. */
+/** Built once, not per draw pass: the ripple invalidates the row on every press. The round caps add the bar's width to each dash and take it from each space. */
 @Composable
 private fun rememberTripDash(): PathEffect {
     val density = LocalDensity.current
@@ -587,7 +596,7 @@ private val NODE_ICON_SIZE = 18.dp
 private val TEXT_GAP = 12.dp
 
 private val ROW_PADDING = 10.dp
-private val ROW_MIN_HEIGHT = 56.dp
+private val ROW_MIN_HEIGHT = 64.dp
 private val PART_MIN_HEIGHT = 44.dp
 
 private val HIDDEN_STAY_SEAM = 30.dp
@@ -598,5 +607,13 @@ private val TRIP_DASH_SPACE = 4.dp
 private val BAR_GAP = 4.dp
 private val GAP_STROKE = 2.dp
 private val GAP_NODE_RADIUS = 5.dp
-private val GAP_PADDING = 10.dp
-private val GAP_END_HEIGHT = 32.dp
+
+/** A gap's end disc keeps as clear of the row beside it as the disc of a stay with one line of text. */
+private val GAP_PADDING = (ROW_MIN_HEIGHT - NODE_SIZE) / 2
+private const val GAP_DASHES = 3
+private val GAP_DASH = 4.dp
+private val GAP_DASH_SPACE = 6.dp
+
+private val GAP_RUN = GAP_DASH * GAP_DASHES + GAP_DASH_SPACE * (GAP_DASHES - 1)
+
+private val GAP_SPAN = GAP_RUN + GAP_DASH_SPACE * 2

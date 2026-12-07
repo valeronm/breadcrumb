@@ -328,11 +328,7 @@ class TimelineRowTest {
     )
 
     private fun gapRow(item: TimelineItem.GapItem) = row {
-        GapCard(
-            item = item,
-            shape = SHAPE,
-            onClick = {},
-        )
+        SpineGap(item, newestOnTop = false, background = Color.Black, onClick = {})
     }
 
     @Test
@@ -367,24 +363,20 @@ class TimelineRowTest {
     }
 
     @Test
-    fun `a gap speaking only for its arrival names that bound alone`() {
+    fun `a gap holding only its arrival states that time alone`() {
         gapRow(gapItem(start = noon, end = noon + HOUR, holdsDeparture = false).copy(toPlace = resolved("Right")))
 
-        val until = context.getString(R.string.timeline_gap_until, clock.time(noon + HOUR, zone))
-        compose.onNodeWithText(until).assertIsDisplayed()
-        compose.onNodeWithText(clock.time(noon + HOUR, zone)).assertDoesNotExist()
+        compose.onNodeWithText(clock.time(noon + HOUR, zone)).assertIsDisplayed()
+        compose.onNodeWithText(clock.time(noon, zone)).assertDoesNotExist()
         compose.onNodeWithText(durationOf(HOUR)).assertDoesNotExist()
     }
 
     @Test
-    fun `a gap speaking only for its departure names that bound alone`() {
-        // The half every absence longer than a day produces first, and the one the reader meets at
-        // the top of an outage: it says when recording stopped and nothing about when it resumed.
+    fun `a gap holding only its departure states that time alone`() {
         gapRow(gapItem(start = noon, end = noon + HOUR, holdsArrival = false).copy(fromPlace = resolved("Left")))
 
-        val from = context.getString(R.string.timeline_gap_from, clock.time(noon, zone))
-        compose.onNodeWithText(from).assertIsDisplayed()
-        compose.onNodeWithText(clock.time(noon, zone)).assertDoesNotExist()
+        compose.onNodeWithText(clock.time(noon, zone)).assertIsDisplayed()
+        compose.onNodeWithText(clock.time(noon + HOUR, zone)).assertDoesNotExist()
         compose.onNodeWithText(durationOf(HOUR)).assertDoesNotExist()
     }
 
@@ -458,15 +450,6 @@ class TimelineRowTest {
         trackRow(ActivityType.CYCLING)
 
         compose.onNodeWithText(cycling, substring = true).assertIsDisplayed()
-    }
-
-    @Test
-    @Config(qualifiers = "pt")
-    fun `a gap row states its absence in Portuguese`() {
-        gapRow(gapItem(start = noon, end = noon + HOUR, holdsDeparture = false))
-
-        val until = translated(R.string.timeline_gap_until)
-        compose.onNodeWithText(until.substringBefore("%1\$s"), substring = true).assertIsDisplayed()
     }
 
     @Test

@@ -66,6 +66,9 @@ class SpineRowsTest {
         compose.setContent { AppTestTheme { SpineEntry(item, look, actions) } }
     }
 
+    /** Read unmerged: a row that opens as one merges its discs into a single node. */
+    private fun discs() = compose.onAllNodesWithContentDescription(context.getString(R.string.place_stay), useUnmergedTree = true)
+
     private fun described(id: Int) = compose.onAllNodesWithContentDescription(context.getString(id))
 
     @Test
@@ -120,6 +123,20 @@ class SpineRowsTest {
         val last = compose.onNodeWithText(durationOf(LAST_PART_MS), useUnmergedTree = true).getBoundsInRoot()
         val first = compose.onNodeWithText(durationOf(FIRST_PART_MS), useUnmergedTree = true).getBoundsInRoot()
         assertTrue("the later part at ${last.top} sits above the earlier one at ${first.top}", last.top < first.top)
+    }
+
+    @Test
+    fun `a gap wears the disc of the place at each end it holds`() {
+        entry(gap().copy(fromPlace = resolved("Left"), toPlace = resolved("Right")), SpineLook(Color.Black))
+
+        discs().assertCountEquals(2)
+    }
+
+    @Test
+    fun `a gap end no place holds wears no disc`() {
+        entry(gap().copy(fromPlace = resolved("Left")), SpineLook(Color.Black))
+
+        discs().assertCountEquals(1)
     }
 
     @Test

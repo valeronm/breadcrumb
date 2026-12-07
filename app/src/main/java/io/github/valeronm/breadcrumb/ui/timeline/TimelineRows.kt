@@ -1,35 +1,17 @@
 package io.github.valeronm.breadcrumb.ui.timeline
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.unit.dp
 import io.github.valeronm.breadcrumb.R
-import io.github.valeronm.breadcrumb.data.AndroidDistance
 import io.github.valeronm.breadcrumb.data.db.TrackSummary
 import io.github.valeronm.breadcrumb.domain.places.PlaceCategory
 import io.github.valeronm.breadcrumb.domain.places.PlaceResolver
@@ -41,14 +23,12 @@ import io.github.valeronm.breadcrumb.domain.timeline.Trip
 import io.github.valeronm.breadcrumb.domain.tracks.TrackMerge
 import io.github.valeronm.breadcrumb.ui.DebugTools
 import io.github.valeronm.breadcrumb.ui.ListRowCard
-import io.github.valeronm.breadcrumb.ui.MissingRecordingCard
 import io.github.valeronm.breadcrumb.ui.TrackListViewModel
 import io.github.valeronm.breadcrumb.ui.UndoSnackbar
 import io.github.valeronm.breadcrumb.ui.deleteTracks
 import io.github.valeronm.breadcrumb.ui.discIcon
 import io.github.valeronm.breadcrumb.ui.format.LocalReaderClock
 import io.github.valeronm.breadcrumb.ui.format.durationText
-import io.github.valeronm.breadcrumb.ui.format.fineDistanceText
 import io.github.valeronm.breadcrumb.ui.format.labelRes
 import io.github.valeronm.breadcrumb.ui.hideStays
 import io.github.valeronm.breadcrumb.ui.icon
@@ -204,106 +184,8 @@ internal fun StayRowCard(
 internal fun reportableDurationText(stay: StayDeriver.Stay): String? =
     stay.reportableDurationMs(System.currentTimeMillis())?.let { durationText(it) }
 
-/** Deliberately subdued, and one tap target as a whole: the gap's page holds its places and every way to fill it. */
-@Composable
-internal fun GapCard(
-    item: TimelineItem.GapItem,
-    shape: RoundedCornerShape,
-    onClick: () -> Unit,
-) {
-    val gap = item.gap
-    // The whole card is drawn from the two questions the slicer answered when it cut — see
-    // GapItem.holdsDeparture. Read once here, never re-derived: an absence inside one day is one row
-    // holding both ends, anything longer is two, each saying nothing about the end sitting under the
-    // other's day heading.
-    val holdsDeparture = item.holdsDeparture
-    val holdsArrival = item.holdsArrival
-    val arrival = if (holdsArrival) item.toPlace else null
-    val departure = if (holdsDeparture) item.fromPlace else null
-    val reader = timelineZone()
-    val shiftColor = zoneShiftColor
-    val readerClock = LocalReaderClock.current
-    val bounds = gapBounds(gap, holdsDeparture, holdsArrival, AndroidDistance)
-
-    // The slicer sets an end's clock exactly where the row holds that end, which is where these run.
-    fun departureAt(atMs: Long) =
-        markedTime(atMs, checkNotNull(item.departureZone), reader, shiftColor, readerClock)
-    fun arrivalAt(atMs: Long) = markedTime(atMs, checkNotNull(item.arrivalZone), reader, shiftColor, readerClock)
-    // A half states its one time on the line, worded as which way the absence runs on past the
-    // day's edge; a row holding both ends puts each time beside its place.
-    val line = when (bounds) {
-        is GapBounds.From -> annotatedStringResource(R.string.timeline_gap_from, departureAt(bounds.start))
-
-        is GapBounds.Until -> annotatedStringResource(R.string.timeline_gap_until, arrivalAt(bounds.end))
-
-        is GapBounds.Both -> AnnotatedString(
-            listOfNotNull(
-                bounds.lastingMs?.let { durationText(it) },
-                bounds.apartMeters?.let { fineDistanceText(it) },
-            ).joinToString(" · "),
-        )
-    }
-    val both = bounds as? GapBounds.Both
-    MissingRecordingCard(shape, onClick) {
-        Column(modifier = Modifier.padding(vertical = 8.dp)) {
-            GapPlaceLine(departure, both?.let { departureAt(it.start) })
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                GapConnector()
-                Spacer(Modifier.width(16.dp))
-                Text(
-                    modifier = Modifier.weight(1f),
-                    text = line,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                )
-            }
-            GapPlaceLine(arrival, both?.let { arrivalAt(it.end) })
-        }
-    }
-}
-
 @Composable
 internal fun gapConnectorColor(): Color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-
-/** Built once, not per draw pass — the ripple invalidates the row on every press. */
-@Composable
-internal fun rememberGapDash(): PathEffect {
-    val density = LocalDensity.current
-    return remember(density) {
-        with(density) { PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 6.dp.toPx())) }
-    }
-}
-
-@Composable
-private fun GapConnector() {
-    val strokeColor = gapConnectorColor()
-    val dashEffect = rememberGapDash()
-    Canvas(modifier = Modifier.width(36.dp).height(24.dp)) {
-        drawLine(
-            color = strokeColor,
-            start = Offset(size.width / 2, 0f),
-            end = Offset(size.width / 2, size.height),
-            strokeWidth = 2.dp.toPx(),
-            cap = StrokeCap.Round,
-            pathEffect = dashEffect,
-        )
-    }
-}
-
-/**
- * An unknown side renders nothing, its time included: the known side, above or below the connector,
- * shows which one is missing.
- */
-@Composable
-private fun GapPlaceLine(
-    place: PlaceResolver.ResolvedStay?,
-    at: AnnotatedString?,
-) {
-    if (place != null) EndLine(place, at, onOpenPlace = null)
-}
 
 @Composable
 @ReadOnlyComposable

@@ -59,8 +59,6 @@
     <string name="timeline_short_stop">Короткая остановка</string>
     <string name="timeline_short_stop_mergeable">Короткая остановка, при объединении будет поглощена</string>
     <string name="timeline_stayed">Посещение</string>
-    <string name="timeline_gap_from">с %1$s</string>
-    <string name="timeline_gap_until">до %1$s</string>
     <string name="timeline_unnamed_place">место без названия</string>
 
     <plurals name="timeline_visits">

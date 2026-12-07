@@ -6,12 +6,20 @@ import io.github.valeronm.breadcrumb.domain.timeline.StayDeriver
 /** What a gap row states about its ends, carrying none of the wording, as [StayBounds] is for a stay row. */
 internal sealed interface GapBounds {
 
-    /** The departure, where the row holds it: the arrival is the next row's start. */
-    val gutterTime: Long?
+    /** When the absence began, where the row holds its departure. */
+    val departure: Long?
         get() = when (this) {
             is From -> start
             is Both -> start
             is Until -> null
+        }
+
+    /** When the absence ended, where the row holds its arrival. */
+    val arrival: Long?
+        get() = when (this) {
+            is Until -> end
+            is Both -> end
+            is From -> null
         }
 
     /** Holds only the departure: the absence runs on from [start] past the day's end. */

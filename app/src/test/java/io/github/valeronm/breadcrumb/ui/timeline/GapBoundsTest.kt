@@ -46,13 +46,13 @@ class GapBoundsTest {
         )
     }
 
-    @Test fun `the gutter holds the departure only where the row holds it`() {
-        val cases = listOf<Pair<GapBounds, Long?>>(
-            GapBounds.Both(START, START + HOUR, HOUR, null) to START,
-            GapBounds.From(START) to START,
-            GapBounds.Until(START + HOUR) to null,
+    @Test fun `a row states the time of each end it holds and of no other`() {
+        val cases = listOf<Pair<GapBounds, Pair<Long?, Long?>>>(
+            GapBounds.Both(START, START + HOUR, HOUR, null) to (START to START + HOUR),
+            GapBounds.From(START) to (START to null),
+            GapBounds.Until(START + HOUR) to (null to START + HOUR),
         )
-        assertEquals(cases.map { it.second }, cases.map { it.first.gutterTime })
+        assertEquals(cases.map { it.second }, cases.map { it.first.departure to it.first.arrival })
     }
 
     @Test(expected = IllegalStateException::class)

@@ -1,13 +1,13 @@
 package io.github.valeronm.breadcrumb.ui.record
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -24,14 +24,13 @@ import io.github.valeronm.breadcrumb.ui.EmptyState
 import io.github.valeronm.breadcrumb.ui.FastScroller
 import io.github.valeronm.breadcrumb.ui.TrackListViewModel
 import io.github.valeronm.breadcrumb.ui.format.rememberDayLabel
-import io.github.valeronm.breadcrumb.ui.groupedRowShape
 import io.github.valeronm.breadcrumb.ui.headingScrollStops
 import io.github.valeronm.breadcrumb.ui.stickyHeading
 import io.github.valeronm.breadcrumb.ui.timeline.DayGroup
-import io.github.valeronm.breadcrumb.ui.timeline.GapCard
+import io.github.valeronm.breadcrumb.ui.timeline.SpineGap
 import io.github.valeronm.breadcrumb.ui.timeline.rowKey
 
-/** Every missing recording as one card holding both its ends in time order, under the day it began. */
+/** Every missing recording as one spine row holding both its ends in time order, under the day it began. */
 @Composable
 internal fun MissingRecordingsScreen(
     viewModel: TrackListViewModel,
@@ -69,25 +68,22 @@ private fun MissingRecordingList(
 ) {
     val dayLabelOf = rememberDayLabel()
     val listState = rememberLazyListState()
+    val background = MaterialTheme.colorScheme.background
     val stops = remember(days) { headingScrollStops(days.map { it.date to it.items.size }) }
     Box(modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = listState,
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            contentPadding = PaddingValues(bottom = 16.dp),
         ) {
             for (day in days) {
                 val rows = day.items
                 stickyHeading(key = day.headingKey) {
-                    DayHeading(dayLabelOf(day.date))
+                    // A spine row runs edge to edge, so the heading keeps the page's side margin itself.
+                    Box(Modifier.padding(horizontal = 16.dp)) { DayHeading(dayLabelOf(day.date)) }
                 }
-                itemsIndexed(rows, key = { _, row -> row.rowKey() }) { index, row ->
-                    GapCard(
-                        item = row,
-                        shape = groupedRowShape(index, rows.size),
-                        onClick = { onOpen(row.gap.afterTrackId) },
-                    )
+                items(rows, key = { it.rowKey() }) { row ->
+                    SpineGap(row, newestOnTop = false, background = background) { onOpen(row.gap.afterTrackId) }
                 }
             }
         }
