@@ -35,6 +35,8 @@
     <string name="duration_second">s</string>
     <!-- Stands where a finished track would show its length. -->
     <string name="duration_recording">recording</string>
+    <!-- A recording's row: how long it has recorded so far (a duration such as "25m"), then that it still is -->
+    <string name="duration_recording_for">%1$s · recording</string>
 
     <!-- The settings sliders' spelled-out steps, which have room for a word. -->
     <string name="duration_seconds_step">%1$d s</string>

@@ -1,8 +1,15 @@
 package io.github.valeronm.breadcrumb.ui.maptab
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -13,12 +20,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.valeronm.breadcrumb.R
 import io.github.valeronm.breadcrumb.data.db.TrackSummary
@@ -111,7 +121,10 @@ internal fun TripHeader(focus: TripFocus, zones: Clocks, onPrevious: (() -> Unit
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.timeline_map_prev_trip))
         }
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(activityLabel(context, focus.trip.main.activityType), style = MaterialTheme.typography.titleLarge)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (focus.trip.endedAt == null) RecordingDot()
+                Text(activityLabel(context, focus.trip.main.activityType), style = MaterialTheme.typography.titleLarge)
+            }
             ProvideTextStyle(MaterialTheme.typography.bodyMedium) { TripSpanText(focus.shownTrip, zones) }
         }
         IconButton(onClick = { onNext?.invoke() }, enabled = onNext != null) {
@@ -119,4 +132,23 @@ internal fun TripHeader(focus: TripFocus, zones: Clocks, onPrevious: (() -> Unit
         }
         IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.common_close)) }
     }
+}
+
+@Composable
+private fun RecordingDot() {
+    val pulse = rememberInfiniteTransition(label = "recording")
+    val alpha by pulse.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.3f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = 900), RepeatMode.Reverse),
+        label = "recording",
+    )
+    val description = stringResource(R.string.recorder_recording)
+    val color = MaterialTheme.colorScheme.error
+    Canvas(
+        Modifier
+            .padding(end = 8.dp)
+            .size(10.dp)
+            .semantics { contentDescription = description },
+    ) { drawCircle(color, alpha = alpha) }
 }

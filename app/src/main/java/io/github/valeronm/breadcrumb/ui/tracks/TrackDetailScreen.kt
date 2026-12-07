@@ -66,6 +66,7 @@ import io.github.valeronm.breadcrumb.ui.format.speedText
 import io.github.valeronm.breadcrumb.ui.format.toLocalDate
 import io.github.valeronm.breadcrumb.ui.groupedRowShape
 import io.github.valeronm.breadcrumb.ui.icon
+import io.github.valeronm.breadcrumb.ui.map.KeepEnd
 import io.github.valeronm.breadcrumb.ui.map.LegendSurface
 import io.github.valeronm.breadcrumb.ui.map.MapLibreTrackMap
 import io.github.valeronm.breadcrumb.ui.map.TripPart
@@ -181,6 +182,7 @@ internal fun TrackDetailScreen(
 
                 else -> MapLibreTrackMap(
                     subject = subject,
+                    keepEnd = if (recording) KeepEnd.UNLESS_MOVED else KeepEnd.NEVER,
                     noisyPoints = shownMarkers,
                     activity = sheet.activity,
                     showLegend = true,

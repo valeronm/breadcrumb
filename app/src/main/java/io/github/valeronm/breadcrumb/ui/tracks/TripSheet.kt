@@ -382,7 +382,8 @@ internal fun TripSheetPeek(sheet: TripSheet, shown: TripFocus) {
                     data = scrubbed,
                     zone = sheet.trip.zones.start,
                     selectedIndex = graph.selectedIndex,
-                    onSelect = { graph.selectedIndex = it },
+                    // A recording is not scrubbed: its newest fix is where the phone is, drawn by its own mark.
+                    onSelect = { index: Int? -> graph.selectedIndex = index }.takeIf { shown.shownTrip.endedAt != null },
                     // The cut is offered on the scrubber, beside the fix it would cut at; what
                     // it does is worked out with the track it is about, and the plot renders the
                     // offer it is handed.

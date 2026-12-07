@@ -71,13 +71,13 @@ class TrackScrubberTest {
         return metricGraphData(seams, trackColoring(plottedSeries(PlottedPoints(seams, seams.points.map { it.altitude }), ColorMode.SPEED, measures, unmeasured = false, smoothed = true), ActivityType.DRIVING, dark = false))!!
     }
 
-    private fun scrubber(data: ScrubberData) {
+    private fun scrubber(data: ScrubberData, scrubbable: Boolean = true) {
         compose.setContent {
             AppTestTheme {
                 TrackScrubber(
                     data = data,
                     selectedIndex = selected,
-                    onSelect = { selected = it },
+                    onSelect = { index: Int? -> selected = index }.takeIf { scrubbable },
                     cut = null,
                     onCutOffered = null,
                     onCut = {},
@@ -107,6 +107,13 @@ class TrackScrubberTest {
         tapAt(0.36f)
         assertEquals(1, selected)
         compose.onNodeWithText(timeOf(1)).assertExists()
+    }
+
+    @Test fun `a card that cannot be scrubbed picks no fix on a tap`() {
+        scrubber(FixTimes(points, lineArgb), scrubbable = false)
+
+        tapAt(0.36f)
+        assertNull(selected)
     }
 
     @Test fun `a tap at either edge of the card picks the fix at that end`() {

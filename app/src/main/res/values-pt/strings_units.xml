@@ -23,6 +23,7 @@
     <string name="duration_minute">min</string>
     <string name="duration_second">s</string>
     <string name="duration_recording">a gravar</string>
+    <string name="duration_recording_for">%1$s · a gravar</string>
 
     <string name="duration_seconds_step">%1$d s</string>
     <string name="duration_minutes_step">%1$d min</string>

@@ -21,9 +21,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,10 +58,12 @@ import io.github.valeronm.breadcrumb.ui.format.recorderWords
 import io.github.valeronm.breadcrumb.ui.format.shortDistanceText
 import io.github.valeronm.breadcrumb.ui.format.speedText
 import io.github.valeronm.breadcrumb.ui.format.standaloneCase
+import io.github.valeronm.breadcrumb.ui.format.tickingNowMs
 import io.github.valeronm.breadcrumb.ui.format.toLocalDate
 import io.github.valeronm.breadcrumb.ui.groupedRowShape
 import io.github.valeronm.breadcrumb.ui.icon
 import io.github.valeronm.breadcrumb.ui.map.ColorMode
+import io.github.valeronm.breadcrumb.ui.map.KeepEnd
 import io.github.valeronm.breadcrumb.ui.map.MapLibreTrackMap
 import io.github.valeronm.breadcrumb.ui.map.PlottedPoints
 import io.github.valeronm.breadcrumb.ui.map.SubjectTrack
@@ -75,7 +75,6 @@ import io.github.valeronm.breadcrumb.ui.settings.GroupedRowScope
 import io.github.valeronm.breadcrumb.ui.settings.GroupedRows
 import io.github.valeronm.breadcrumb.ui.settings.IconSwitch
 import io.github.valeronm.breadcrumb.ui.tracks.TrackReplayer
-import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
@@ -324,7 +323,7 @@ private fun CurrentTrackPreview(
                     val subject = remember(points, coloring, activity) {
                         SubjectTrack(points, coloring, TrackPath(points, activity, dashed = false, smoothed = false), stops = emptyList(), selectedIndex = null)
                     }
-                    MapLibreTrackMap(subject, activity = activity, smoothed = false, directionalEnd = true)
+                    MapLibreTrackMap(subject, activity = activity, smoothed = false, directionalEnd = true, keepEnd = KeepEnd.ALWAYS)
                 } else {
                     Text(
                         stringResource(R.string.record_waiting_for_fix),
@@ -400,14 +399,7 @@ private fun RecorderStateCard(state: RecordCardState, status: TrackingStatus.Sta
     // Only the idle card carries a moving figure — the quiet time since the last reading — and it is
     // stated in whole minutes, so a tick per second would recompose sixty times for a string that
     // can change once. The others quote a fixed clock time or an accuracy radius.
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(state) {
-        if (state != RecordCardState.WAITING_FOR_MOVEMENT) return@LaunchedEffect
-        while (true) {
-            delay(10_000.milliseconds)
-            nowMs = System.currentTimeMillis()
-        }
-    }
+    val nowMs = tickingNowMs(10_000.milliseconds, enabled = state == RecordCardState.WAITING_FOR_MOVEMENT)
     // Remembered: this composable re-runs on every 1 Hz tick.
     val context = LocalContext.current
     val words = remember(context) { recorderWords(context) }

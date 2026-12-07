@@ -17,6 +17,7 @@
     <string name="duration_minute">м</string>
     <string name="duration_second">с</string>
     <string name="duration_recording">запись</string>
+    <string name="duration_recording_for">%1$s · запись</string>
 
     <string name="duration_seconds_step">%1$d с</string>
     <string name="duration_minutes_step">%1$d мин</string>

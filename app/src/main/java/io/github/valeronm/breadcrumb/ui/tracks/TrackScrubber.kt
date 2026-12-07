@@ -311,7 +311,8 @@ private fun StopBands(data: ScrubberData, stops: List<DebugStop>, modifier: Modi
 internal fun TrackScrubber(
     data: ScrubberData,
     selectedIndex: Int?,
-    onSelect: (Int?) -> Unit,
+    /** Fires when a tap or a drag picks a fix; null disables scrubbing. */
+    onSelect: ((Int?) -> Unit)?,
     cut: CutState?,
     /** Fires when a gesture settles on a fix to compute [cut]; null disables cutting. */
     onCutOffered: ((Int) -> Unit)?,
@@ -376,7 +377,7 @@ internal fun TrackScrubber(
         val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
         val view = LocalView.current
         val pointTick = remember(data) { ThrottledTick(view, tickOnFirst = true) }
-        fun select(index: Int?) {
+        fun select(index: Int?, onSelect: (Int?) -> Unit) {
             pointTick.onChange(index)
             onSelect(index)
         }
@@ -392,22 +393,29 @@ internal fun TrackScrubber(
                 .weight(1f)
                 .fillMaxWidth()
                 // Over the inset too, so the fix at either end is taken from the scrubber's edge.
-                .pointerInput(data) {
-                    detectTapGestures { offset ->
-                        select(indexAt(offset.x))
-                        offerCut = true
-                    }
-                }
-                .pointerInput(data) {
-                    detectHorizontalDragGestures(
-                        onDragStart = { offerCut = false },
-                        onDragEnd = { offerCut = true },
-                        onDragCancel = { offerCut = false },
-                    ) { change, _ ->
-                        change.consume()
-                        select(indexAt(change.position.x))
-                    }
-                }
+                .then(
+                    if (onSelect == null) {
+                        Modifier
+                    } else {
+                        Modifier
+                            .pointerInput(data) {
+                                detectTapGestures { offset ->
+                                    select(indexAt(offset.x), onSelect)
+                                    offerCut = true
+                                }
+                            }
+                            .pointerInput(data) {
+                                detectHorizontalDragGestures(
+                                    onDragStart = { offerCut = false },
+                                    onDragEnd = { offerCut = true },
+                                    onDragCancel = { offerCut = false },
+                                ) { change, _ ->
+                                    change.consume()
+                                    select(indexAt(change.position.x), onSelect)
+                                }
+                            }
+                    },
+                )
                 .padding(horizontal = PLOT_INSET)
                 .onSizeChanged { plotWidthPx = it.width },
         ) {

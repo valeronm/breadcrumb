@@ -83,6 +83,7 @@ internal fun MapLibreTrackMap(
     // Live preview: the last point is the current position — a droplet rotated to the movement
     // bearing instead of the finished-track end dot.
     directionalEnd: Boolean = false,
+    keepEnd: KeepEnd = KeepEnd.NEVER,
     otherParts: List<TripPart> = emptyList(),
     // Draws [otherParts] as the trip itself: cased like the track, framed and marked at its ends,
     // rather than plain and dimmed beneath [points].
@@ -128,8 +129,8 @@ internal fun MapLibreTrackMap(
         frameCovers = remember(points, noisyPoints, endLinks, subjectParts) { listOf(points, noisyPoints, endLinks, subjectParts) },
         // Live preview: hold the camera (so a pan/zoom survives and the map isn't re-rendered every fix);
         // re-fit only when the current position stops showing well.
-        keepInView = { followLive(it, points) },
-        keepInViewKey = points.lastOrNull()?.takeIf { directionalEnd },
+        keepInView = { map -> if (keepEnd == KeepEnd.ALWAYS || !cameraMoved(map)) followLive(map, points) },
+        keepInViewKey = points.lastOrNull()?.takeIf { keepEnd != KeepEnd.NEVER },
         overMap = { map -> if (subject != null) SubjectTrackMarker(map, subject) },
         onStyleLoaded = { ctx, style, dark ->
             // The end places are one input drawn at two depths — their areas under the line, their
@@ -168,6 +169,15 @@ internal fun MapLibreTrackMap(
             }
         },
     )
+}
+
+/** When a track still recording is framed again, as its newest fix stops showing well. */
+internal enum class KeepEnd {
+    NEVER,
+
+    /** Unless the map was moved since it was last fitted. */
+    UNLESS_MOVED,
+    ALWAYS,
 }
 
 private fun followLive(map: MapLibreMap, points: List<TrackPoint>) {

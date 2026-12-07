@@ -29,11 +29,11 @@ class TripHeaderTest {
     private val context: Context get() = ApplicationProvider.getApplicationContext()
     private val turned = mutableListOf<String>()
 
-    private fun header(hasPrevious: Boolean, hasNext: Boolean) {
+    private fun header(hasPrevious: Boolean, hasNext: Boolean, track: TrackSummary = TRACK) {
         compose.setContent {
             AppTestTheme {
                 TripHeader(
-                    TripFocus.Part(Trip(TRACK), TRACK),
+                    TripFocus.Part(Trip(track), track),
                     Clocks.both(ZoneOffset.UTC),
                     onPrevious = { turned += "previous" }.takeIf { hasPrevious },
                     onNext = { turned += "next" }.takeIf { hasNext },
@@ -71,6 +71,21 @@ class TripHeaderTest {
 
         previous().assertIsEnabled()
         next().assertIsNotEnabled()
+    }
+
+    @Test
+    fun `a trip still recording is marked as recording`() {
+        compose.mainClock.autoAdvance = false
+        header(hasPrevious = false, hasNext = false, track = TRACK.copy(endedAt = null))
+
+        compose.onNodeWithContentDescription(context.getString(R.string.recorder_recording)).assertExists()
+    }
+
+    @Test
+    fun `a finished trip carries no recording mark`() {
+        header(hasPrevious = false, hasNext = false)
+
+        compose.onNodeWithContentDescription(context.getString(R.string.recorder_recording)).assertDoesNotExist()
     }
 
     private companion object {

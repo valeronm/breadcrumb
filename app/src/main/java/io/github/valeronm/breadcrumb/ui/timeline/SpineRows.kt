@@ -78,12 +78,14 @@ import io.github.valeronm.breadcrumb.ui.format.activityLabel
 import io.github.valeronm.breadcrumb.ui.format.durationText
 import io.github.valeronm.breadcrumb.ui.format.fineDistanceText
 import io.github.valeronm.breadcrumb.ui.format.labelRes
+import io.github.valeronm.breadcrumb.ui.format.tickingNowMs
 import io.github.valeronm.breadcrumb.ui.mark
 import io.github.valeronm.breadcrumb.ui.placeDiscStyle
 import io.github.valeronm.breadcrumb.ui.statedTitleColor
 import io.github.valeronm.breadcrumb.ui.trackRowTitle
 import java.time.ZoneId
 import java.time.ZoneOffset
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * How a list draws its spine rows. Each row paints [background] under itself, which covers anything the row above
@@ -351,7 +353,7 @@ private fun SpineRecording(item: TimelineItem.RecordingItem, newestOnTop: Boolea
         onClick = onClick,
     ) {
         TitleLine(trackRowTitle(stringResource(item.label.labelRes), distance), MaterialTheme.colorScheme.onSurface)
-        SubtitleLine(AnnotatedString(durationText(item.startedAt, endedAt = null)))
+        SubtitleLine(AnnotatedString(stringResource(R.string.duration_recording_for, durationText(tickingNowMs(RECORDING_TICK) - item.startedAt))))
     }
 }
 
@@ -653,3 +655,6 @@ private val GAP_DASH_SPACE = 6.dp
 private val GAP_RUN = GAP_DASH * GAP_DASHES + GAP_DASH_SPACE * (GAP_DASHES - 1)
 
 private val GAP_SPAN = GAP_RUN + GAP_DASH_SPACE * 2
+
+// The row states whole minutes.
+private val RECORDING_TICK = 15.seconds

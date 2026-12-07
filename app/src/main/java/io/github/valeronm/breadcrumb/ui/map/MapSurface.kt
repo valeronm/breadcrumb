@@ -747,6 +747,9 @@ internal fun covered(map: MapLibreMap, controls: MapInsets? = null): MapInsets {
     return obscured.copy(bottom = obscured.aboveCredit(coverage.creditPx) + coverage.legendPx)
 }
 
+/** Whether [map]'s camera was moved, by a gesture or a request, since it was last fitted to its frame. */
+internal fun cameraMoved(map: MapLibreMap): Boolean = coverages[map]?.stand?.value == CameraStand.MOVED
+
 /** Marks [map]'s camera as having left its fitted frame by a move no gesture made. */
 internal fun leftFrame(map: MapLibreMap) {
     coverages[map]?.stand?.value = CameraStand.MOVED

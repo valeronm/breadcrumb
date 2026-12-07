@@ -295,9 +295,9 @@ class TimelineRowTest {
         compose.onNodeWithText(distance, substring = true).assertIsDisplayed()
     }
 
-    private fun recordingRow(opened: MutableList<Long> = mutableListOf()) = row {
+    private fun recordingRow(opened: MutableList<Long> = mutableListOf(), startedAt: Long = noon) = row {
         SpineEntry(
-            TimelineItem.RecordingItem(trackId = 1, label = ActivityType.WALKING, startedAt = noon),
+            TimelineItem.RecordingItem(trackId = 1, label = ActivityType.WALKING, startedAt = startedAt),
             LOOK,
             rowActions().copy(onOpen = { opened += it }),
         )
@@ -313,6 +313,14 @@ class TimelineRowTest {
         val walking = context.getString(R.string.activity_walking)
         compose.onNodeWithText(walking, substring = true).assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.duration_recording), substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `the recording row states how long it has been recording`() {
+        recordingRow(startedAt = System.currentTimeMillis() - 25 * 60_000L)
+
+        val lasting = formatDurationMs(25 * 60_000L, durationSymbols(context))
+        compose.onNodeWithText(context.getString(R.string.duration_recording_for, lasting)).assertIsDisplayed()
     }
 
     @Test
