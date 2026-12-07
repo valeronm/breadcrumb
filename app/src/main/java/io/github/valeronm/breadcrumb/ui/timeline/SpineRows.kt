@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -80,6 +81,7 @@ import io.github.valeronm.breadcrumb.ui.placeDiscStyle
 import io.github.valeronm.breadcrumb.ui.statedTitleColor
 import io.github.valeronm.breadcrumb.ui.trackRowTitle
 import java.time.ZoneId
+import java.time.ZoneOffset
 
 /**
  * How a list draws its spine rows. Each row paints [background] under itself, which covers anything the row above
@@ -216,7 +218,7 @@ private fun HiddenStaySeam(hidden: HiddenStay, actions: TimelineRowActions, back
             { actions.onShowStay(hidden) },
             Modifier
                 .align(Alignment.CenterStart)
-                .offset(x = RAIL_X - HIDDEN_STAY_MARK_SIZE / 2),
+                .offset(x = railX(gutterWidth()) - HIDDEN_STAY_MARK_SIZE / 2),
         )
     }
 }
@@ -242,16 +244,19 @@ private fun SpineStay(item: TimelineItem.StayItem, background: Color, onClick: (
     val visits = notableVisits(place)
     val visitsText = visits?.let { visitCountLabel(it) }
     val duration = if (bounds.withDuration) reportableDurationText(stay) else null
-    // Only a bound the gutter cannot hold is worded; every other bound is the gutter's.
-    val worded = when (bounds) {
-        StayBounds.AllDay -> AnnotatedString(stringResource(R.string.timeline_all_day))
-        is StayBounds.Until -> annotatedStringResource(R.string.timeline_stay_until, marked(bounds.end))
-        is StayBounds.From, is StayBounds.Since, is StayBounds.At, is StayBounds.Between -> null
+    // A bare time in the gutter reads as a start.
+    val time = when (bounds) {
+        StayBounds.AllDay -> AnnotatedString(stringResource(R.string.timeline_all_day_gutter))
+        is StayBounds.Until -> annotatedStringResource(R.string.timeline_stay_until_gutter, marked(bounds.end))
+        is StayBounds.From -> marked(bounds.start)
+        is StayBounds.Since -> marked(bounds.start)
+        is StayBounds.At -> marked(bounds.moment)
+        is StayBounds.Between -> marked(bounds.start)
     }
-    val parts = listOfNotNull(worded, duration?.let(::AnnotatedString), visitsText?.let(::AnnotatedString))
+    val parts = listOfNotNull(duration?.let(::AnnotatedString), visitsText?.let(::AnnotatedString))
     val subtitle = parts.takeIf { it.isNotEmpty() }?.reduce { line, part -> line + AnnotatedString(" · ") + part }
     SpineRow(
-        time = bounds.gutterTime?.let(marked),
+        time = time,
         rail = null,
         background = background,
         onClick = onClick,
@@ -360,17 +365,19 @@ internal fun SpineGap(item: TimelineItem.GapItem, newestOnTop: Boolean, backgrou
     val arrival = GapSide(item.holdsArrival, item.toPlace, arrived)
     val (above, below) = if (newestOnTop) arrival to departure else departure to arrival
     val rail = Rail.Gap(gapConnectorColor(), above.node, below.node)
+    val gutter = gutterWidth()
     Column(
         Modifier
             .fillMaxWidth()
             .background(background)
             .clickable(onClick = onClick)
-            .drawBehind { drawRail(rail) }
+            .drawBehind { drawRail(rail, gutter) }
             .heightIn(min = ROW_MIN_HEIGHT)
-            .padding(top = GAP_PADDING, bottom = GAP_PADDING, end = 16.dp),
+            // The side a day does not hold ends at the dashes, which carry their own space.
+            .padding(top = if (above.held) GAP_PADDING else 0.dp, bottom = if (below.held) GAP_PADDING else 0.dp, end = 16.dp),
     ) {
-        if (above.held) GapEnd(above)
-        Box(Modifier.heightIn(min = GAP_SPAN).padding(start = GUTTER + RAIL_WIDTH + TEXT_GAP), contentAlignment = Alignment.CenterStart) {
+        if (above.held) GapEnd(above, gutter)
+        Box(Modifier.heightIn(min = GAP_SPAN).padding(start = gutter + RAIL_WIDTH + TEXT_GAP), contentAlignment = Alignment.CenterStart) {
             line?.let {
                 Text(
                     it,
@@ -379,7 +386,7 @@ internal fun SpineGap(item: TimelineItem.GapItem, newestOnTop: Boolean, backgrou
                 )
             }
         }
-        if (below.held) GapEnd(below)
+        if (below.held) GapEnd(below, gutter)
     }
 }
 
@@ -405,10 +412,10 @@ private fun PlaceDisc(category: PlaceCategory?) = IconDisc(
 
 /** A held end with no place still takes its line, so its ring has somewhere to sit. */
 @Composable
-private fun GapEnd(side: GapSide) {
+private fun GapEnd(side: GapSide, gutter: Dp) {
     val place = side.place
     Row(Modifier.height(NODE_SIZE), verticalAlignment = Alignment.CenterVertically) {
-        Gutter(side.time)
+        Gutter(side.time, gutter)
         Box(Modifier.width(RAIL_WIDTH), contentAlignment = Alignment.Center) {
             if (place != null) {
                 PlaceDisc(place.category)
@@ -457,17 +464,18 @@ private fun SpineRow(
     trailing: (@Composable () -> Unit)? = null,
     head: @Composable ColumnScope.() -> Unit,
 ) {
+    val gutter = gutterWidth()
     Row(
         modifier
             .fillMaxWidth()
             .background(background)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .then(if (rail != null) Modifier.drawBehind { drawRail(rail) } else Modifier)
+            .then(if (rail != null) Modifier.drawBehind { drawRail(rail, gutter) } else Modifier)
             .heightIn(min = minHeight)
             .padding(top = ROW_PADDING, bottom = ROW_PADDING, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Gutter(time)
+        Gutter(time, gutter)
         Box(Modifier.width(RAIL_WIDTH), contentAlignment = Alignment.Center) { node?.invoke() }
         Spacer(Modifier.width(TEXT_GAP))
         Column(Modifier.weight(1f), content = head)
@@ -476,22 +484,23 @@ private fun SpineRow(
 }
 
 @Composable
-private fun Gutter(time: AnnotatedString?, modifier: Modifier = Modifier) {
-    Box(modifier.width(GUTTER).padding(end = 4.dp), contentAlignment = Alignment.CenterEnd) {
+private fun Gutter(time: AnnotatedString?, width: Dp, modifier: Modifier = Modifier) {
+    Box(modifier.width(width).padding(end = GUTTER_END), contentAlignment = Alignment.CenterEnd) {
         time?.let {
             Text(
                 it,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.End,
+                // The lines of a worded bound center on each other.
+                textAlign = TextAlign.Center,
             )
         }
     }
 }
 
 /** Every end stays [BAR_GAP] inside its row, round caps included, since the next row paints over the rest. */
-private fun DrawScope.drawRail(rail: Rail) {
-    val x = RAIL_X.toPx().let { if (layoutDirection == LayoutDirection.Rtl) size.width - it else it }
+private fun DrawScope.drawRail(rail: Rail, gutter: Dp) {
+    val x = railX(gutter).toPx().let { if (layoutDirection == LayoutDirection.Rtl) size.width - it else it }
     val gap = BAR_GAP.toPx()
     when (rail) {
         is Rail.Bar -> {
@@ -586,9 +595,31 @@ private fun timeMarker(zone: ZoneId): (Long) -> AnnotatedString {
     return { at -> markedTime(at, zone, reader, shiftColor, readerClock) }
 }
 
-private val GUTTER = 64.dp
+/**
+ * Fits the reader's bare clock time: one with a day period is wider than [GUTTER_MIN] in some
+ * languages, and a time that wraps reads as two.
+ */
+@Composable
+private fun gutterWidth(): Dp {
+    val clock = LocalReaderClock.current
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelMedium
+    val density = LocalDensity.current
+    return remember(clock, style, density) {
+        val widest = WIDE_TIMES.maxOf { measurer.measure(clock.time(it, ZoneOffset.UTC), style, maxLines = 1).size.width }
+        with(density) { maxOf(GUTTER_MIN, widest.toDp() + GUTTER_START + GUTTER_END) }
+    }
+}
+
+/** Two-digit hours either side of noon, which a clock with day periods writes at its widest. */
+private val WIDE_TIMES = listOf(0, 10, 12, 22).map { hour -> (hour * 60 + 8) * 60_000L }
+
+private val GUTTER_MIN = 64.dp
+private val GUTTER_START = 8.dp
+private val GUTTER_END = 4.dp
 private val RAIL_WIDTH = 40.dp
-private val RAIL_X = GUTTER + RAIL_WIDTH / 2
+
+private fun railX(gutter: Dp): Dp = gutter + RAIL_WIDTH / 2
 private val NODE_SIZE = 32.dp
 private val NODE_ICON_SIZE = 18.dp
 

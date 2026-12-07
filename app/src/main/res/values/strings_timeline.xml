@@ -65,6 +65,9 @@
     <string name="timeline_all_day">All day</string>
     <string name="timeline_stay_since">%1$s – now</string>
     <string name="timeline_stay_until">Until %1$s</string>
+    <!-- The spine's gutter, where the word sits on a line above the time. -->
+    <string name="timeline_stay_until_gutter">until\n%1$s</string>
+    <string name="timeline_all_day_gutter">all\nday</string>
     <string name="timeline_stay_from">From %1$s</string>
     <string name="timeline_stay_between">%1$s – %2$s</string>
     <string name="timeline_short_stop">Short stop</string>

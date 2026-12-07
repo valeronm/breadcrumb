@@ -138,20 +138,17 @@ class DaySpineTest {
     }
 
     @Test
-    fun `a stay the day cut at its start states its end in words and stamps no start`() {
+    fun `a stay the day cut at its start stamps its end, worded, where a start would be`() {
         spine(listOf(stay(midnight, noon, "Home", holdsStart = false)))
 
-        compose.onNodeWithText(context.getString(R.string.timeline_stay_until, clock.time(noon, zone))).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.timeline_stay_until_gutter, clock.time(noon, zone))).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.timeline_stay_until, clock.time(noon, zone)), substring = true).assertDoesNotExist()
         compose.onNodeWithText(clock.time(midnight, zone)).assertDoesNotExist()
     }
 
-    /**
-     * The gutter's time and the worded end are decided apart, so a case reaching neither would show no
-     * time at all. [statedTime] is exhaustive: a case added later does not compile here until it says
-     * which of the two it shows.
-     */
+    /** [statedTime] is exhaustive: a case added later does not compile here until it says what the gutter shows. */
     @Test
-    fun `every stay case states its time, in the gutter or in words`() {
+    fun `every stay case states its time in the gutter`() {
         val stays = listOf(
             stay(midnight - DAY_MS, midnight, "All day", holdsStart = false, holdsEnd = false),
             stay(midnight, midnight + HOUR, "Until", holdsStart = false),
@@ -169,8 +166,8 @@ class DaySpineTest {
     }
 
     private fun statedTime(bounds: StayBounds): String = when (bounds) {
-        StayBounds.AllDay -> context.getString(R.string.timeline_all_day)
-        is StayBounds.Until -> context.getString(R.string.timeline_stay_until, clock.time(bounds.end, zone))
+        StayBounds.AllDay -> context.getString(R.string.timeline_all_day_gutter)
+        is StayBounds.Until -> context.getString(R.string.timeline_stay_until_gutter, clock.time(bounds.end, zone))
         is StayBounds.From -> clock.time(bounds.start, zone)
         is StayBounds.Since -> clock.time(bounds.start, zone)
         is StayBounds.At -> clock.time(bounds.moment, zone)

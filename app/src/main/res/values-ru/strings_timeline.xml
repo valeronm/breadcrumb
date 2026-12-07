@@ -54,6 +54,8 @@
     <string name="timeline_all_day">Весь день</string>
     <string name="timeline_stay_since">%1$s – сейчас</string>
     <string name="timeline_stay_until">Здесь до %1$s</string>
+    <string name="timeline_stay_until_gutter">до\n%1$s</string>
+    <string name="timeline_all_day_gutter">весь\nдень</string>
     <string name="timeline_stay_from">Здесь с %1$s</string>
     <string name="timeline_stay_between">%1$s – %2$s</string>
     <string name="timeline_short_stop">Короткая остановка</string>
