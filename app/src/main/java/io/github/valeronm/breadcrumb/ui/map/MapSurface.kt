@@ -146,7 +146,7 @@ internal fun MapLibreStyledMap(
     /** Where the camera came to rest, each time it stops. The handler is read at each stop. */
     onCameraIdle: (Coordinate) -> Unit = {},
     /** The reader moving the camera: a gesture, or a refit. The handler is read at each move. */
-    onUserMove: () -> Unit = {},
+    onUserMove: (byGesture: Boolean) -> Unit = {},
     /** The screen's own button in the bottom-right corner, under the reset button. */
     corner: @Composable () -> Unit = {},
     /** Drawn over the map's own pixels and under its controls, in the map view's coordinates. */
@@ -232,7 +232,7 @@ internal fun MapLibreStyledMap(
                             map.addOnCameraMoveStartedListener { reason ->
                                 if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
                                     host.coverage.stand.value = CameraStand.MOVED
-                                    host.onUserMove()
+                                    host.onUserMove(true)
                                 }
                             }
                             readyMap.value = map
@@ -369,7 +369,7 @@ private class MapHost(val view: MapView, carried: CameraStand) {
     var keepInViewKey: Any? = null
     var centerRequest: MapCenterRequest? = null
     var onCenterRequest: (MapLibreMap, MapCenterRequest) -> Unit = { _, _ -> }
-    var onUserMove: () -> Unit = {}
+    var onUserMove: (byGesture: Boolean) -> Unit = {}
     var compassTop: Int? = null
     private var fittedKey: Any? = null
     private var fittedCovers: Any? = null
@@ -433,7 +433,7 @@ private class MapHost(val view: MapView, carried: CameraStand) {
     /** Unlike the opening fit, this one is reported through [onUserMove]. */
     private fun refit(map: MapLibreMap, glide: Boolean) {
         fit(map, glide)
-        onUserMove()
+        onUserMove(false)
     }
 
     /** A frame is drawn north up, whatever turn the camera was given since. */

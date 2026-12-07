@@ -29,7 +29,7 @@ internal fun MapLibreDayMap(
     /** The phone's position as drawn, or null while it is hidden. */
     mark: LocationMark?,
     /** The reader moving the camera, by hand or by fitting it to the day. */
-    onUserMove: () -> Unit,
+    onUserMove: (byGesture: Boolean) -> Unit,
     onOpenPlace: (String) -> Unit,
     modifier: Modifier = Modifier,
     mutedLines: List<JourneyLine> = emptyList(),

@@ -2,6 +2,7 @@ package io.github.valeronm.breadcrumb.ui.map
 
 import io.github.valeronm.breadcrumb.data.db.TrackPoint
 import io.github.valeronm.breadcrumb.domain.Coordinate
+import io.github.valeronm.breadcrumb.domain.flatDistance
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -102,6 +103,96 @@ class MyLocationStateTest {
         assertTrue(state.goTo!!.glide)
     }
 
+    @Test fun `following zooms by the recording's speed, out as it speeds up`() {
+        state.onLiveFix(LocationMark(start.at, heading = null, speedMps = 1.4))
+        state.goThere()
+        assertEquals(17.0, state.goTo?.zoom)
+        state.onLiveFix(LocationMark(moved.at, heading = 90f, speedMps = 30.0))
+        assertEquals(13.5, state.goTo?.zoom)
+    }
+
+    @Test fun `a one-shot position keeps the map's zoom rule`() {
+        granted = true
+        state.goThere()
+        assertNull(state.goTo?.zoom)
+    }
+
+    @Test fun `opening the recording follows its newest fix`() {
+        state.onLiveFix(start)
+        state.followLive()
+        assertTrue(state.following)
+        assertEquals(start.at, state.goTo?.at)
+    }
+
+    @Test fun `opening the recording before its first fix follows from that fix`() {
+        state.followLive()
+        assertFalse(state.following)
+        state.onLiveFix(start)
+        assertTrue(state.following)
+        assertEquals(start.at, state.goTo?.at)
+    }
+
+    @Test fun `the refit to the opened trip's frame does not stop following past the next fix`() {
+        state.onLiveFix(start)
+        state.followLive()
+        state.onUserMove(byGesture = false)
+        state.onLiveFix(moved)
+        assertTrue(state.following)
+        assertEquals(moved.at, state.goTo?.at)
+    }
+
+    @Test fun `the refit to the opened trip's frame is followed back to the newest fix at once`() {
+        state.onLiveFix(moved)
+        state.followLive()
+        state.onUserMove(byGesture = false)
+        assertTrue(state.following)
+        assertEquals(moved.at, state.goTo?.at)
+        assertEquals(90f, state.goTo?.bearing)
+    }
+
+    @Test fun `a fix landing before the opened trip's fit leaves the fit followed back`() {
+        state.onLiveFix(start)
+        state.followLive()
+        state.onLiveFix(moved)
+        state.onUserMove(byGesture = false)
+        assertTrue(state.following)
+        assertEquals(moved.at, state.goTo?.at)
+    }
+
+    @Test fun `the opened trip's fit before its first fix leaves that fix followed`() {
+        state.followLive()
+        state.onUserMove(byGesture = false)
+        state.onLiveFix(start)
+        assertTrue(state.following)
+    }
+
+    @Test fun `a drag right after opening the recording stops following for good`() {
+        state.onLiveFix(start)
+        state.followLive()
+        state.onUserMove(byGesture = true)
+        state.onLiveFix(moved)
+        assertFalse(state.following)
+    }
+
+    @Test fun `once following has taken a fix a drag stops it`() {
+        state.onLiveFix(start)
+        state.followLive()
+        state.onLiveFix(moved)
+        state.onUserMove(byGesture = true)
+        state.onLiveFix(start)
+        assertFalse(state.following)
+    }
+
+    @Test fun `leaving the recording's trip stops following and waits for no fix`() {
+        state.followLive()
+        state.leaveLive()
+        state.onLiveFix(start)
+        assertFalse(state.following)
+        state.followLive()
+        state.leaveLive()
+        assertFalse(state.following)
+    }
+
     @Test fun `with no course yet following keeps the map's turn`() {
         state.onLiveFix(start)
         state.goThere()
@@ -136,7 +227,7 @@ class MyLocationStateTest {
     @Test fun `a drag stops following and the pointer keeps moving`() {
         state.onLiveFix(start)
         state.goThere()
-        state.onUserMove()
+        state.onUserMove(byGesture = true)
         state.onLiveFix(moved)
         assertFalse(state.following)
         assertEquals(start.at, state.goTo?.at)
@@ -147,7 +238,7 @@ class MyLocationStateTest {
     @Test fun `a tap after a drag recenters and follows again`() {
         state.onLiveFix(start)
         state.goThere()
-        state.onUserMove()
+        state.onUserMove(byGesture = true)
         state.onLiveFix(moved)
         state.goThere()
         assertTrue(state.following)
@@ -202,9 +293,9 @@ class MyLocationStateTest {
             trackId = 1, latitude = lat, longitude = 0.0, altitude = null, accuracy = null, speed = null,
             bearing = bearing, timestamp = 0,
         )
-        val fix = liveFixOf(listOf(fix(1.0, 45f), fix(2.0, null)))
+        val fix = liveFixOf(listOf(fix(1.0, 45f), fix(2.0, null)), flatDistance)
         assertEquals(Coordinate(2.0, 0.0), fix?.at)
         assertEquals(45f, fix?.heading)
-        assertNull(liveFixOf(emptyList()))
+        assertNull(liveFixOf(emptyList(), flatDistance))
     }
 }

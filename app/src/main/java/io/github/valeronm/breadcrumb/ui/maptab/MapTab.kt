@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.valeronm.breadcrumb.R
+import io.github.valeronm.breadcrumb.data.AndroidDistance
 import io.github.valeronm.breadcrumb.data.JourneyLine
 import io.github.valeronm.breadcrumb.data.db.TrackSummary
 import io.github.valeronm.breadcrumb.domain.Coordinate
@@ -200,8 +202,13 @@ internal fun MapTab(
     }
 
     val myLocation = rememberMyLocation(viewModel::say)
-    val liveFix = remember(lines.liveFixes) { lines.liveFixes?.let(::liveFixOf) }
+    val liveFix = remember(lines.liveFixes) { lines.liveFixes?.let { liveFixOf(it, AndroidDistance) } }
     LaunchedEffect(liveFix) { myLocation.onLiveFix(liveFix) }
+    val liveOpened = selection.takeIf { openFocus?.trip?.endedAt == null && tripShown }
+    DisposableEffect(liveOpened) {
+        if (liveOpened != null) myLocation.followLive()
+        onDispose { if (liveOpened != null) myLocation.leaveLive() }
+    }
     val actions = timelineRowActions(
         viewModel,
         undo,

@@ -55,7 +55,7 @@ private const val TRIP_LINE = "trip-line"
 private const val TRIP_DIRECTION_SOURCE = "trip-direction-src"
 
 /** Reference-equal by design so repeating a request for the same [at] still triggers a camera move. */
-internal class MapCenterRequest(val at: Coordinate, val bearing: Float? = null, val glide: Boolean = false)
+internal class MapCenterRequest(val at: Coordinate, val bearing: Float? = null, val glide: Boolean = false, val zoom: Double? = null)
 
 @Composable
 internal fun MapLibreTripMap(

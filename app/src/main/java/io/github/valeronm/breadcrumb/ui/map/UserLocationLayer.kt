@@ -57,10 +57,10 @@ internal fun StyledMap.UserLocationFeed(mark: LocationMark?) {
 /** Under the sampling-interval setting's floor of a second, so a glide lands before the next fix. */
 private const val FOLLOW_GLIDE_MS = 900
 
-/** Puts the camera on the request's position, zooming in to [USER_LOCATION_ZOOM] but never out from nearer. A map
- *  just opened takes it with [glide] off: there is no view yet to glide from. */
+/** Puts the camera on the request's position at its zoom, or else zooming in to [USER_LOCATION_ZOOM] but never out
+ *  from nearer. A map just opened takes it with [glide] off: there is no view yet to glide from. */
 internal fun moveCameraTo(map: MapLibreMap, request: MapCenterRequest, glide: Boolean = request.glide) {
-    val zoom = maxOf(map.cameraPosition.zoom, USER_LOCATION_ZOOM)
+    val zoom = request.zoom ?: maxOf(map.cameraPosition.zoom, USER_LOCATION_ZOOM)
     val camera = paddedCamera(map, request.at.toLatLng(), zoom, bearing = request.bearing)
     if (glide) {
         map.easeCamera(CameraUpdateFactory.newCameraPosition(camera), FOLLOW_GLIDE_MS)

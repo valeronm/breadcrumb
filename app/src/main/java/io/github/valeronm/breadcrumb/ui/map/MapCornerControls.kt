@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import io.github.valeronm.breadcrumb.R
 import io.github.valeronm.breadcrumb.data.db.TrackPoint
 import io.github.valeronm.breadcrumb.domain.Coordinate
+import io.github.valeronm.breadcrumb.domain.DistanceFn
 import io.github.valeronm.breadcrumb.location.DeviceLocation
 import io.github.valeronm.breadcrumb.ui.MapStackLegend
 import io.github.valeronm.breadcrumb.ui.SmallSpinner
@@ -220,6 +221,13 @@ internal class MyLocationState(
 
     private var live by mutableStateOf<LocationMark?>(null)
 
+    /** Opening the recording's trip waits for its first fix, where it has none yet, and for the refit to the trip's
+     *  frame, which is followed back rather than taken as the reader looking elsewhere. */
+    private var awaitsFirstFix = false
+    private var awaitsOpeningFit = false
+
+    private var followedBand: FollowBand? = null
+
     /** The position drawn on the map, or null while it is hidden. */
     val mark: LocationMark?
         get() = when (val shown = mode) {
@@ -263,6 +271,10 @@ internal class MyLocationState(
     fun onLiveFix(fix: LocationMark?) {
         val last = live
         live = fix
+        if (awaitsFirstFix && fix != null) {
+            awaitsFirstFix = false
+            if (mode != Mode.Following) return follow(fix)
+        }
         when (mode) {
             Mode.Hidden -> Unit
 
@@ -270,13 +282,32 @@ internal class MyLocationState(
 
             Mode.Following, Mode.Watching -> when {
                 fix == null -> mode = last?.let { Mode.Fixed(it.at) } ?: Mode.Hidden
-                mode == Mode.Following -> goTo = MapCenterRequest(fix.at, fix.heading, glide = true)
+                mode == Mode.Following -> goTo = followRequest(fix, glide = true)
             }
         }
     }
 
-    /** A pan, a pinch or a refit to the frame: the reader wants to look somewhere else. */
-    fun onUserMove() {
+    fun followLive() {
+        awaitsOpeningFit = true
+        val fix = live
+        if (fix == null) awaitsFirstFix = true else follow(fix)
+    }
+
+    fun leaveLive() {
+        stopAwaiting()
+        if (mode == Mode.Following) mode = Mode.Watching
+    }
+
+    /** A pan, a pinch or a refit to the frame: the reader wants to look somewhere else, except by the refit that
+     *  opening the recording's trip sets off. */
+    fun onUserMove(byGesture: Boolean) {
+        if (byGesture) stopAwaiting()
+        if (awaitsOpeningFit) {
+            awaitsOpeningFit = false
+            val fix = live
+            if (mode == Mode.Following && fix != null) goTo = followRequest(fix, glide = true)
+            return
+        }
         if (mode == Mode.Following) mode = Mode.Watching
     }
 
@@ -286,11 +317,23 @@ internal class MyLocationState(
 
     private fun follow(fix: LocationMark) {
         mode = Mode.Following
-        goTo = MapCenterRequest(fix.at, fix.heading)
+        followedBand = null
+        goTo = followRequest(fix, glide = false)
+    }
+
+    private fun followRequest(fix: LocationMark, glide: Boolean): MapCenterRequest {
+        val band = followZoom(fix.speedMps, followedBand).also { followedBand = it }
+        return MapCenterRequest(fix.at, fix.heading, glide, band.zoom)
+    }
+
+    private fun stopAwaiting() {
+        awaitsFirstFix = false
+        awaitsOpeningFit = false
     }
 
     /** Following turns the map to the course, so a tap off returns it north up. */
     private fun stopFollowing(fix: LocationMark?) {
+        stopAwaiting()
         mode = Mode.Hidden
         if (fix != null) goTo = MapCenterRequest(fix.at, bearing = 0f)
     }
@@ -323,13 +366,13 @@ internal class MyLocationState(
     }
 }
 
-/** The phone's position as drawn, turned to [heading] where a course is known. */
-internal class LocationMark(val at: Coordinate, val heading: Float?)
+/** The phone's position as drawn, turned to [heading] where a course is known, moving at [speedMps] where known. */
+internal class LocationMark(val at: Coordinate, val heading: Float?, val speedMps: Double? = null)
 
 /** Where a recording is now, pointing along the course it last reported. */
-internal fun liveFixOf(fixes: List<TrackPoint>): LocationMark? {
+internal fun liveFixOf(fixes: List<TrackPoint>, distance: DistanceFn): LocationMark? {
     val last = fixes.lastOrNull() ?: return null
-    return LocationMark(Coordinate(last.latitude, last.longitude), lastCourse(fixes))
+    return LocationMark(Coordinate(last.latitude, last.longitude), lastCourse(fixes), followSpeed(fixes, distance))
 }
 
 @Composable
