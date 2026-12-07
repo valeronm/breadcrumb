@@ -189,7 +189,7 @@ class DaySpineTest {
     @Test
     fun `each trip row opens the selection the trip pages hold for it`() {
         val part = tripOf(noon + 2 * HOUR).main.copy(id = TRIP_ID + 1, activityType = ActivityType.WALKING.name)
-        val chain = Trip(listOf(part, part.copy(id = TRIP_ID + 2, startedAt = part.endedAt!!, endedAt = part.endedAt!! + HOUR)))
+        val chain = Trip(listOf(part, part.copy(id = TRIP_ID + 2, startedAt = part.endedAt!!, endedAt = part.endedAt + HOUR)))
         val rows = listOf(TimelineItem.TrackItem(chain), trip(noon))
         val pages = tripPages(mapOf(DAY to rows)).map { it.selection }
         spine(rows)

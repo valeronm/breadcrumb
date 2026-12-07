@@ -138,7 +138,6 @@ internal fun StayDetailScreen(
                     place,
                     groupedRowShape(0, 1),
                     mergeable = false,
-                    highlighted = false,
                     onClick = place?.let { { onOpenPlace(it.key) } },
                     subtitle = subtitle,
                     trailing = place?.let {

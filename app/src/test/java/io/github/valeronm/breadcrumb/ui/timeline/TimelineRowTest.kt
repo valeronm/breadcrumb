@@ -6,6 +6,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
@@ -29,7 +30,6 @@ import io.github.valeronm.breadcrumb.domain.timeline.StayDeriver
 import io.github.valeronm.breadcrumb.domain.timeline.StaySwipe
 import io.github.valeronm.breadcrumb.domain.timeline.TimelineItem
 import io.github.valeronm.breadcrumb.domain.timeline.Trip
-import io.github.valeronm.breadcrumb.domain.timeline.TripClocks
 import io.github.valeronm.breadcrumb.domain.tracks.TrackMerge
 import io.github.valeronm.breadcrumb.domain.tracks.TrackOrigin
 import io.github.valeronm.breadcrumb.domain.travel.TravelDeriver
@@ -42,7 +42,6 @@ import io.github.valeronm.breadcrumb.ui.format.readerClockOf
 import io.github.valeronm.breadcrumb.ui.format.unitSymbols
 import io.github.valeronm.breadcrumb.util.Measures
 import io.github.valeronm.breadcrumb.util.UnitSystem
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -158,7 +157,6 @@ class TimelineRowTest {
         StayCard(
             item = item,
             shape = SHAPE,
-            highlighted = false,
             zone = zone,
             onClick = {},
         )
@@ -221,40 +219,12 @@ class TimelineRowTest {
         ).assertIsDisplayed()
     }
 
-    private fun swipeRow(swipe: StaySwipe) = row {
-        StayRow(
-            item = stayItem(noon, noon + 60_000).copy(swipe = swipe),
-            shape = SHAPE,
-            zone = zone,
-            highlighted = false,
-            onMerge = {},
-            onHide = {},
-            onClick = {},
-        )
-    }
-
-    @Test
-    fun `a stay the swipe hides offers the hide, not the merge`() {
-        swipeRow(StaySwipe.Hide(HiddenStay(beforeId = 1, afterId = 2)))
-
-        compose.onNodeWithContentDescription(context.getString(R.string.timeline_hide_stay)).assertExists()
-        compose.onAllNodesWithContentDescription(context.getString(R.string.timeline_merge)).assertCountEquals(0)
-    }
-
-    @Test
-    fun `a stay the swipe merges offers the merge, not the hide`() {
-        swipeRow(StaySwipe.Merge(MERGE_PLAN))
-
-        compose.onNodeWithContentDescription(context.getString(R.string.timeline_merge)).assertExists()
-        compose.onAllNodesWithContentDescription(context.getString(R.string.timeline_hide_stay)).assertCountEquals(0)
-    }
-
     // --- Track rows ----------------------------------------------------------
 
     private fun trackRow(
         activity: ActivityType,
-        source: TrackOrigin = TrackOrigin.RECORDED,
-        onShowHiddenStay: (() -> Unit)? = null,
+        hiddenStayAfter: HiddenStay? = null,
+        onShowHiddenStay: () -> Unit = {},
     ) = row {
         val trip = Trip(
             TrackSummary(
@@ -265,28 +235,33 @@ class TimelineRowTest {
                 distanceMeters = 5_000.0,
                 pointCount = 100,
                 ignoredCount = 0,
-                source = source.code,
+                source = TrackOrigin.RECORDED.code,
                 startPlaceId = null,
                 endPlaceId = null,
                 hidesStayBefore = false,
                 hidesStayAfter = false,
             ),
         )
-        TrackRow(
-            trip = trip,
-            shape = SHAPE,
-            clocks = TripClocks.allOn(trip, zone),
-            onOpen = {},
-            onOpenTrip = {},
-            onDelete = {},
-            onShowHiddenStay = onShowHiddenStay,
-        )
+        SpineEntry(TimelineItem.TrackItem(trip, hiddenStayAfter = hiddenStayAfter), LOOK, rowActions(onShowHiddenStay))
     }
+
+    private fun rowActions(onShowStay: () -> Unit = {}) = TimelineRowActions(
+        onOpen = {},
+        onOpenTrip = {},
+        onDelete = {},
+        onReplay = null,
+        onShowStay = { onShowStay() },
+        onOpenRecording = {},
+        onMerge = {},
+        onHide = {},
+        onOpenStay = {},
+        onOpenGap = {},
+    )
 
     @Test
     fun `a trip a hidden stay follows offers to show it`() {
         var shown = false
-        trackRow(ActivityType.DRIVING) { shown = true }
+        trackRow(ActivityType.DRIVING, HiddenStay(beforeId = 1, afterId = 2)) { shown = true }
 
         compose.onNodeWithContentDescription(context.getString(R.string.timeline_show_hidden_stay)).performClick()
 
@@ -302,74 +277,10 @@ class TimelineRowTest {
     }
 
     @Test
-    fun `a track row leads with its activity and reads the same name aloud`() {
+    fun `a track row leads with its activity`() {
         trackRow(ActivityType.CYCLING)
 
-        val cycling = context.getString(R.string.activity_cycling)
-        compose.onNodeWithText(cycling, substring = true).assertIsDisplayed()
-        compose.onNodeWithContentDescription(cycling).assertIsDisplayed()
-    }
-
-    @Test
-    fun `a trip from elsewhere names its origin aloud`() {
-        trackRow(ActivityType.DRIVING, TrackOrigin.GOOGLE_TIMELINE)
-        compose.onNodeWithContentDescription(context.getString(R.string.common_origin_google_timeline))
-            .assertIsDisplayed()
-    }
-
-    private fun drivePart(id: Long, start: Long, end: Long, source: TrackOrigin) = TrackSummary(
-        id = id, activityType = ActivityType.DRIVING.name, startedAt = start, endedAt = end,
-        distanceMeters = 1_000.0, pointCount = 2, ignoredCount = 0, source = source.code,
-        startPlaceId = null, endPlaceId = null, hidesStayBefore = false, hidesStayAfter = false,
-    )
-
-    private fun chainedRow(onOpen: (Long) -> Unit = {}) = row {
-        val trip = Trip(
-            listOf(
-                drivePart(1, noon, noon + HOUR / 4, TrackOrigin.MANUAL),
-                drivePart(2, noon + HOUR / 4, noon + HOUR, TrackOrigin.GOOGLE_TIMELINE),
-            ),
-        )
-        TrackRow(
-            trip = trip,
-            shape = SHAPE,
-            clocks = TripClocks.allOn(trip, zone),
-            onOpen = onOpen,
-            onOpenTrip = {},
-            onDelete = {},
-        )
-    }
-
-    @Test
-    fun `a trip of several parts names each part's origin aloud only once they unfold`() {
-        chainedRow()
-        val imported = context.getString(R.string.common_origin_google_timeline)
-        val entered = context.getString(R.string.common_origin_entered_by_hand)
-        compose.onAllNodesWithContentDescription(imported).assertCountEquals(0)
-        compose.onAllNodesWithContentDescription(entered).assertCountEquals(0)
-        compose.onNodeWithContentDescription(context.getString(R.string.timeline_show_parts)).performClick()
-        compose.onNodeWithContentDescription(imported).assertIsDisplayed()
-        compose.onNodeWithContentDescription(entered).assertIsDisplayed()
-    }
-
-    @Test
-    fun `a trip of several parts unfolds them under its chevron, each opening as its own track`() {
-        var opened: Long? = null
-        chainedRow(onOpen = { opened = it })
-        compose.onNodeWithContentDescription(context.getString(R.string.timeline_show_parts)).performClick()
-        compose.onNodeWithContentDescription(context.getString(R.string.timeline_hide_parts)).assertIsDisplayed()
-        compose.onNodeWithContentDescription(context.getString(R.string.common_origin_google_timeline)).performClick()
-        assertEquals(2L, opened)
-    }
-
-    @Test
-    fun `a recorded trip carries no origin mark`() {
-        trackRow(ActivityType.DRIVING)
-        listOf(
-            R.string.common_origin_gpx,
-            R.string.common_origin_google_timeline,
-            R.string.common_origin_entered_by_hand,
-        ).forEach { compose.onNodeWithContentDescription(context.getString(it)).assertDoesNotExist() }
+        compose.onNodeWithText(context.getString(R.string.activity_cycling), substring = true).assertIsDisplayed()
     }
 
     @Test
@@ -385,10 +296,10 @@ class TimelineRowTest {
     @Test
     fun `the recording row names its activity and says it is recording`() {
         row {
-            RecordingRow(
-                item = TimelineItem.RecordingItem(trackId = 1, label = ActivityType.WALKING, startedAt = noon),
-                shape = SHAPE,
-                onClick = {},
+            SpineEntry(
+                TimelineItem.RecordingItem(trackId = 1, label = ActivityType.WALKING, startedAt = noon),
+                LOOK,
+                rowActions(),
             )
         }
 
@@ -541,12 +452,12 @@ class TimelineRowTest {
 
     @Test
     @Config(qualifiers = "pt")
-    fun `a track row reads its activity aloud in Portuguese`() {
+    fun `a track row names its activity in Portuguese`() {
         val cycling = translated(R.string.activity_cycling)
 
         trackRow(ActivityType.CYCLING)
 
-        compose.onNodeWithContentDescription(cycling).assertIsDisplayed()
+        compose.onNodeWithText(cycling, substring = true).assertIsDisplayed()
     }
 
     @Test
@@ -600,6 +511,9 @@ class TimelineRowTest {
 
         val SHAPE = RoundedCornerShape(12.dp)
         val MERGE_PLAN = TrackMerge.Plan(earlierId = 1, laterId = 2)
+
+        /** The Timeline list's own. */
+        val LOOK = SpineLook(Color.Black, newestOnTop = true, swipes = true)
         val PT: Locale = Locale.forLanguageTag("pt")
 
         /** Any ordinary day; nothing here turns on which, only that it is whole in the row's zone. */

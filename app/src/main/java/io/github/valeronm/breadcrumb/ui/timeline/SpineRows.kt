@@ -1,0 +1,602 @@
+package io.github.valeronm.breadcrumb.ui.timeline
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CallMerge
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.UnfoldMore
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import io.github.valeronm.breadcrumb.R
+import io.github.valeronm.breadcrumb.data.AndroidDistance
+import io.github.valeronm.breadcrumb.data.db.TrackSummary
+import io.github.valeronm.breadcrumb.domain.ActivityType
+import io.github.valeronm.breadcrumb.domain.places.PlaceResolver
+import io.github.valeronm.breadcrumb.domain.timeline.HiddenStay
+import io.github.valeronm.breadcrumb.domain.timeline.StaySwipe
+import io.github.valeronm.breadcrumb.domain.timeline.TimelineItem
+import io.github.valeronm.breadcrumb.domain.tracks.TrackMerge
+import io.github.valeronm.breadcrumb.domain.tracks.TrackOrigin
+import io.github.valeronm.breadcrumb.ui.IconDisc
+import io.github.valeronm.breadcrumb.ui.ListRowExpandToggle
+import io.github.valeronm.breadcrumb.ui.OriginGlyph
+import io.github.valeronm.breadcrumb.ui.SwipeActionRow
+import io.github.valeronm.breadcrumb.ui.activityColor
+import io.github.valeronm.breadcrumb.ui.discIcon
+import io.github.valeronm.breadcrumb.ui.format.LocalReaderClock
+import io.github.valeronm.breadcrumb.ui.format.activityLabel
+import io.github.valeronm.breadcrumb.ui.format.durationText
+import io.github.valeronm.breadcrumb.ui.format.fineDistanceText
+import io.github.valeronm.breadcrumb.ui.format.labelRes
+import io.github.valeronm.breadcrumb.ui.mark
+import io.github.valeronm.breadcrumb.ui.placeDiscStyle
+import io.github.valeronm.breadcrumb.ui.statedTitleColor
+import io.github.valeronm.breadcrumb.ui.trackRowTitle
+import java.time.ZoneId
+
+/**
+ * How a list draws its spine rows. Each row paints [background] under itself, which covers anything the row above
+ * draws past its own bottom. [newestOnTop] is the order the rows run down the page: a row that spans time, a gap or
+ * an unfolded trip, lays its later end above its earlier one. [swipes] puts each row's one action under a swipe.
+ */
+internal data class SpineLook(
+    val background: Color,
+    val newestOnTop: Boolean = false,
+    val swipes: Boolean = false,
+)
+
+/** [item]'s row, with the stay hidden after a trip offered on the side of the trip that stay was on. */
+@Composable
+internal fun SpineEntry(item: TimelineItem, look: SpineLook, actions: TimelineRowActions, highlighted: Boolean = false) {
+    val hidden = (item as? TimelineItem.TrackItem)?.hiddenStayAfter
+    val background by animateColorAsState(
+        if (highlighted) MaterialTheme.colorScheme.primaryContainer else look.background,
+        label = "spine row",
+    )
+    Column {
+        if (look.newestOnTop) hidden?.let { HiddenStaySeam(it, actions, look.background) }
+        SpineSwipe(item, look, actions) { SpineItem(item, look, actions, background) }
+        if (!look.newestOnTop) hidden?.let { HiddenStaySeam(it, actions, look.background) }
+    }
+}
+
+@Composable
+private fun SpineSwipe(item: TimelineItem, look: SpineLook, actions: TimelineRowActions, row: @Composable () -> Unit) {
+    if (!look.swipes) return row()
+    when (item) {
+        is TimelineItem.TrackItem -> TripDeleteSwipe({ actions.onDelete(item.trip) }, row)
+        is TimelineItem.StayItem -> StaySwipeable(item.swipe, actions.onMerge, actions.onHide, row)
+        is TimelineItem.GapItem -> MergeSwipeable(item.merge, actions.onMerge, row)
+        is TimelineItem.RecordingItem -> row()
+    }
+}
+
+/** A soft delete: undoable from the snackbar and, after that, from Recently deleted. */
+@Composable
+private fun TripDeleteSwipe(onDelete: () -> Unit, content: @Composable () -> Unit) {
+    SwipeActionRow(
+        containerColor = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        icon = Icons.Filled.Delete,
+        iconDescription = stringResource(R.string.common_delete),
+        onDismiss = onDelete,
+        content = content,
+    )
+}
+
+private val HIDDEN_STAY_MARK_SIZE = 22.dp
+
+@Composable
+private fun HiddenStayMark(onShow: () -> Unit, modifier: Modifier) {
+    Box(
+        modifier
+            .size(HIDDEN_STAY_MARK_SIZE)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.secondaryContainer)
+            .clickable(role = Role.Button, onClick = onShow),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            Icons.Filled.UnfoldMore,
+            contentDescription = stringResource(R.string.timeline_show_hidden_stay),
+            modifier = Modifier.size(14.dp),
+            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+        )
+    }
+}
+
+@Composable
+private fun StaySwipeable(
+    swipe: StaySwipe?,
+    onMerge: (TrackMerge.Plan) -> Unit,
+    onHide: (HiddenStay) -> Unit,
+    card: @Composable () -> Unit,
+) {
+    when (swipe) {
+        is StaySwipe.Merge -> MergeSwipeable(swipe.plan, onMerge, card)
+
+        is StaySwipe.Hide -> IntervalSwipeRow(
+            Icons.Filled.VisibilityOff,
+            stringResource(R.string.timeline_hide_stay),
+            onDismiss = { onHide(swipe.stay) },
+            card,
+        )
+
+        null -> card()
+    }
+}
+
+@Composable
+private fun MergeSwipeable(
+    plan: TrackMerge.Plan?,
+    onMerge: (TrackMerge.Plan) -> Unit,
+    card: @Composable () -> Unit,
+) {
+    if (plan == null) {
+        card()
+        return
+    }
+    IntervalSwipeRow(
+        Icons.AutoMirrored.Filled.CallMerge,
+        stringResource(R.string.timeline_merge),
+        onDismiss = { onMerge(plan) },
+        card,
+    )
+}
+
+/** Every swipe on an interval row shares one color: a row offers a single action, and its icon names it. */
+@Composable
+private fun IntervalSwipeRow(
+    icon: ImageVector,
+    iconDescription: String,
+    onDismiss: () -> Unit,
+    card: @Composable () -> Unit,
+) {
+    SwipeActionRow(
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        icon = icon,
+        iconDescription = iconDescription,
+        onDismiss = onDismiss,
+    ) { card() }
+}
+
+/** A row of its own, so the bars on either side keep as clear of the mark as of a place's disc. */
+@Composable
+private fun HiddenStaySeam(hidden: HiddenStay, actions: TimelineRowActions, background: Color) {
+    Box(Modifier.fillMaxWidth().background(background).height(HIDDEN_STAY_SEAM)) {
+        HiddenStayMark(
+            { actions.onShowStay(hidden) },
+            Modifier
+                .align(Alignment.CenterStart)
+                .offset(x = RAIL_X - HIDDEN_STAY_MARK_SIZE / 2),
+        )
+    }
+}
+
+@Composable
+private fun SpineItem(item: TimelineItem, look: SpineLook, actions: TimelineRowActions, background: Color) {
+    when (item) {
+        is TimelineItem.StayItem -> SpineStay(item, background) { actions.onOpenStay(item.stay.afterTrackId) }
+        is TimelineItem.TrackItem -> SpineTrip(item, look, actions, background)
+        is TimelineItem.RecordingItem -> SpineRecording(item, look.newestOnTop, background, actions.onOpenRecording)
+        is TimelineItem.GapItem -> SpineGap(item, look.newestOnTop, background) { actions.onOpenGap(item.gap.afterTrackId) }
+    }
+}
+
+@Composable
+private fun SpineStay(item: TimelineItem.StayItem, background: Color, onClick: () -> Unit) {
+    val stay = item.stay
+    val place = item.place
+    val category = place?.category
+    val mergeable = item.swipe is StaySwipe.Merge
+    val bounds = stayBounds(stay.start, stay.end, item.holdsStart, item.holdsEnd)
+    val marked = timeMarker(item.clock)
+    val visits = notableVisits(place)
+    val visitsText = visits?.let { visitCountLabel(it) }
+    val duration = if (bounds.withDuration) reportableDurationText(stay) else null
+    // Only a bound the gutter cannot hold is worded; every other bound is the gutter's.
+    val worded = when (bounds) {
+        StayBounds.AllDay -> AnnotatedString(stringResource(R.string.timeline_all_day))
+        is StayBounds.Until -> annotatedStringResource(R.string.timeline_stay_until, marked(bounds.end))
+        is StayBounds.From, is StayBounds.Since, is StayBounds.At, is StayBounds.Between -> null
+    }
+    val parts = listOfNotNull(worded, duration?.let(::AnnotatedString), visitsText?.let(::AnnotatedString))
+    val subtitle = parts.takeIf { it.isNotEmpty() }?.reduce { line, part -> line + AnnotatedString(" · ") + part }
+    SpineRow(
+        time = bounds.gutterTime?.let(marked),
+        rail = null,
+        background = background,
+        onClick = onClick,
+        node = {
+            IconDisc(
+                category.discIcon,
+                placeDiscStyle(category),
+                contentDescription = stayDiscDescription(category),
+                size = NODE_SIZE,
+                iconSize = NODE_ICON_SIZE,
+            )
+        },
+    ) {
+        TitleLine(
+            title = stayTitle(place, mergeable),
+            color = statedTitleColor(place?.isNamed == true),
+            marks = { place?.place?.mark?.let { OriginGlyph(it) } },
+        )
+        subtitle?.let { SubtitleLine(it) }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SpineTrip(item: TimelineItem.TrackItem, look: SpineLook, actions: TimelineRowActions, background: Color) {
+    val trip = item.trip
+    val main = trip.main
+    val name = activityLabel(LocalContext.current, main.activityType)
+    val color = activityColor(ActivityType.ofName(main.activityType))
+    val dash = rememberTripDash()
+    var unfolded by rememberSaveable(main.id) { mutableStateOf(false) }
+    Column {
+        SpineRow(
+            time = null,
+            // Unfolded, the trip's bar runs on through its parts.
+            rail = Rail.Bar(color, dash.takeIf { main.unmeasured }, joinsBelow = trip.chained && unfolded),
+            background = background,
+            modifier = Modifier.combinedClickable(
+                onClick = { if (trip.chained) actions.onOpenTrip(main.id) else actions.onOpen(main.id) },
+                onLongClick = actions.onReplay?.let { replay -> { replay(main) } },
+            ),
+            trailing = if (trip.chained) {
+                {
+                    ListRowExpandToggle(
+                        unfolded,
+                        stringResource(if (unfolded) R.string.timeline_hide_parts else R.string.timeline_show_parts),
+                    ) { unfolded = !unfolded }
+                }
+            } else {
+                null
+            },
+        ) {
+            TitleLine(trackRowTitle(name, trip.distanceMeters), MaterialTheme.colorScheme.onSurface)
+            SubtitleLine(AnnotatedString(durationText(trip.startedAt, trip.endedAt)))
+        }
+        if (trip.chained && unfolded) {
+            val parts = if (look.newestOnTop) trip.parts.asReversed() else trip.parts
+            parts.forEachIndexed { at, part ->
+                val bar = Rail.Bar(color, dash.takeIf { part.unmeasured }, joinsAbove = true, joinsBelow = at < parts.lastIndex)
+                SpinePart(part, bar, background) {
+                    actions.onOpen(part.id)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpinePart(part: TrackSummary, bar: Rail.Bar, background: Color, onClick: () -> Unit) {
+    val name = activityLabel(LocalContext.current, part.activityType)
+    SpineRow(time = null, rail = bar, background = background, onClick = onClick, minHeight = PART_MIN_HEIGHT) {
+        Text(
+            trackRowTitle(name, part.distanceMeters),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+        )
+        Text(
+            durationText(part.startedAt, part.endedAt),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun SpineRecording(item: TimelineItem.RecordingItem, newestOnTop: Boolean, background: Color, onClick: () -> Unit) {
+    val color = activityColor(item.label)
+    SpineRow(
+        time = null,
+        rail = Rail.Bar(color, open = if (newestOnTop) Rail.Open.UP else Rail.Open.DOWN),
+        background = background,
+        onClick = onClick,
+    ) {
+        TitleLine(stringResource(item.label.labelRes), MaterialTheme.colorScheme.onSurface)
+        SubtitleLine(AnnotatedString(durationText(item.startedAt, endedAt = null)))
+    }
+}
+
+@Composable
+private fun SpineGap(item: TimelineItem.GapItem, newestOnTop: Boolean, background: Color, onClick: () -> Unit) {
+    val bounds = gapBounds(item.gap, item.holdsDeparture, item.holdsArrival, AndroidDistance)
+    val line = (bounds as? GapBounds.Both)?.let { both ->
+        listOfNotNull(both.lastingMs?.let { durationText(it) }, both.apartMeters?.let { fineDistanceText(it) })
+            .takeIf { it.isNotEmpty() }
+            ?.joinToString(" · ")
+    }
+    val departure = GapSide(item.holdsDeparture, item.fromPlace)
+    val arrival = GapSide(item.holdsArrival, item.toPlace)
+    val (above, below) = if (newestOnTop) arrival to departure else departure to arrival
+    val rail = Rail.Gap(
+        color = gapConnectorColor(),
+        fill = background,
+        dash = rememberGapDash(),
+        nodeAbove = above.held,
+        nodeBelow = below.held,
+    )
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(background)
+            .clickable(onClick = onClick)
+            .drawBehind { drawRail(rail) }
+            .heightIn(min = ROW_MIN_HEIGHT)
+            .padding(top = GAP_PADDING, bottom = GAP_PADDING, end = 16.dp),
+    ) {
+        // Level with the departure's line, which is the end the time belongs to.
+        // The slicer sets the departure's clock wherever the row holds the departure.
+        Gutter(
+            bounds.gutterTime?.let { timeMarker(checkNotNull(item.departureZone))(it) },
+            Modifier.height(GAP_END_HEIGHT).align(if (newestOnTop) Alignment.Bottom else Alignment.Top),
+        )
+        Spacer(Modifier.width(RAIL_WIDTH + TEXT_GAP))
+        Column(Modifier.weight(1f)) {
+            if (above.held) GapEnd(above.place)
+            line?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    modifier = Modifier.padding(vertical = 2.dp),
+                )
+            }
+            if (below.held) GapEnd(below.place)
+        }
+    }
+}
+
+private class GapSide(val held: Boolean, val place: PlaceResolver.ResolvedStay?)
+
+/** A held end with no place still takes its line, so its node has somewhere to sit. */
+@Composable
+private fun GapEnd(place: PlaceResolver.ResolvedStay?) {
+    Row(Modifier.height(GAP_END_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
+        if (place != null) {
+            Text(
+                place.name ?: stringResource(R.string.timeline_unnamed_place),
+                style = MaterialTheme.typography.bodyMedium,
+                color = statedTitleColor(stated = place.isNamed),
+                maxLines = 1,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            place.place?.mark?.let {
+                Spacer(Modifier.width(8.dp))
+                OriginGlyph(it)
+            }
+        }
+    }
+}
+
+private sealed interface Rail {
+    /**
+     * [dash] breaks the bar of a trip nothing measured, as its line is dashed on a map. [open] is the end a trip
+     * still being recorded fades out at. A joined end runs to its row's edge, to meet the bar there.
+     */
+    data class Bar(
+        val color: Color,
+        val dash: PathEffect? = null,
+        val open: Open? = null,
+        val joinsAbove: Boolean = false,
+        val joinsBelow: Boolean = false,
+    ) : Rail
+
+    enum class Open { UP, DOWN }
+
+    /** [fill] is the list's background, which masks the dash inside each end's ring. */
+    data class Gap(
+        val color: Color,
+        val fill: Color,
+        val dash: PathEffect,
+        val nodeAbove: Boolean,
+        val nodeBelow: Boolean,
+    ) : Rail
+}
+
+/** Centered vertically so a stay's disc sits as far from the bar above it as from the bar below. */
+@Composable
+private fun SpineRow(
+    time: AnnotatedString?,
+    rail: Rail?,
+    background: Color,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    minHeight: Dp = ROW_MIN_HEIGHT,
+    node: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    head: @Composable ColumnScope.() -> Unit,
+) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .background(background)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (rail != null) Modifier.drawBehind { drawRail(rail) } else Modifier)
+            .heightIn(min = minHeight)
+            .padding(top = ROW_PADDING, bottom = ROW_PADDING, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Gutter(time)
+        Box(Modifier.width(RAIL_WIDTH), contentAlignment = Alignment.Center) { node?.invoke() }
+        Spacer(Modifier.width(TEXT_GAP))
+        Column(Modifier.weight(1f), content = head)
+        trailing?.invoke()
+    }
+}
+
+@Composable
+private fun Gutter(time: AnnotatedString?, modifier: Modifier = Modifier) {
+    Box(modifier.width(GUTTER).padding(end = 4.dp), contentAlignment = Alignment.CenterEnd) {
+        time?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.End,
+            )
+        }
+    }
+}
+
+/** Every end stays [BAR_GAP] inside its row, round caps included, since the next row paints over the rest. */
+private fun DrawScope.drawRail(rail: Rail) {
+    val x = RAIL_X.toPx().let { if (layoutDirection == LayoutDirection.Rtl) size.width - it else it }
+    val gap = BAR_GAP.toPx()
+    when (rail) {
+        is Rail.Bar -> {
+            val stroke = TRIP_STROKE.toPx()
+            val inset = gap + stroke / 2
+            val top = if (rail.joinsAbove) 0f else inset
+            val bottom = if (rail.joinsBelow) size.height else size.height - inset
+            val clear = rail.color.copy(alpha = 0f)
+            when (rail.open) {
+                Rail.Open.DOWN -> {
+                    val brush = Brush.verticalGradient(listOf(rail.color, clear), startY = top, endY = size.height)
+                    drawLine(brush, Offset(x, top), Offset(x, size.height), stroke, StrokeCap.Round)
+                }
+
+                Rail.Open.UP -> {
+                    val brush = Brush.verticalGradient(listOf(clear, rail.color), startY = 0f, endY = bottom)
+                    drawLine(brush, Offset(x, 0f), Offset(x, bottom), stroke, StrokeCap.Round)
+                }
+
+                null -> if (bottom > top) drawLine(rail.color, Offset(x, top), Offset(x, bottom), stroke, StrokeCap.Round, rail.dash)
+            }
+        }
+
+        is Rail.Gap -> {
+            val aboveY = (GAP_PADDING + GAP_END_HEIGHT / 2).toPx()
+            val belowY = size.height - aboveY
+            val top = if (rail.nodeAbove) aboveY else gap
+            val bottom = if (rail.nodeBelow) belowY else size.height - gap
+            drawLine(rail.color, Offset(x, top), Offset(x, bottom), GAP_STROKE.toPx(), StrokeCap.Round, rail.dash)
+            val radius = GAP_NODE_RADIUS.toPx()
+            val ring = Stroke(GAP_STROKE.toPx())
+            if (rail.nodeAbove) drawHollowNode(Offset(x, aboveY), radius, rail, ring)
+            if (rail.nodeBelow) drawHollowNode(Offset(x, belowY), radius, rail, ring)
+        }
+    }
+}
+
+private fun DrawScope.drawHollowNode(center: Offset, radius: Float, rail: Rail.Gap, ring: Stroke) {
+    drawCircle(rail.fill, radius, center)
+    drawCircle(rail.color, radius, center, style = ring)
+}
+
+@Composable
+private fun TitleLine(title: String, color: Color, marks: (@Composable () -> Unit)? = null) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            color = color,
+            maxLines = 1,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        marks?.let {
+            Spacer(Modifier.width(8.dp))
+            it()
+        }
+    }
+}
+
+@Composable
+private fun SubtitleLine(text: AnnotatedString) {
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+private val TrackSummary.unmeasured: Boolean get() = TrackOrigin.impliesMotion(source)
+
+/** Built once, as the gap's dash is. The round caps add the bar's width to each dash and take it from each space. */
+@Composable
+private fun rememberTripDash(): PathEffect {
+    val density = LocalDensity.current
+    return remember(density) {
+        with(density) { PathEffect.dashPathEffect(floatArrayOf(TRIP_DASH.toPx(), (TRIP_DASH_SPACE + TRIP_STROKE).toPx())) }
+    }
+}
+
+@Composable
+private fun timeMarker(zone: ZoneId): (Long) -> AnnotatedString {
+    val reader = timelineZone()
+    val shiftColor = zoneShiftColor
+    val readerClock = LocalReaderClock.current
+    return { at -> markedTime(at, zone, reader, shiftColor, readerClock) }
+}
+
+private val GUTTER = 64.dp
+private val RAIL_WIDTH = 40.dp
+private val RAIL_X = GUTTER + RAIL_WIDTH / 2
+private val NODE_SIZE = 32.dp
+private val NODE_ICON_SIZE = 18.dp
+
+/** Between the rail's column and the text, so a disc's edge keeps clear of its title. */
+private val TEXT_GAP = 12.dp
+
+private val ROW_PADDING = 10.dp
+private val ROW_MIN_HEIGHT = 56.dp
+private val PART_MIN_HEIGHT = 44.dp
+
+private val HIDDEN_STAY_SEAM = 30.dp
+
+private val TRIP_STROKE = 6.dp
+private val TRIP_DASH = 5.dp
+private val TRIP_DASH_SPACE = 4.dp
+private val BAR_GAP = 4.dp
+private val GAP_STROKE = 2.dp
+private val GAP_NODE_RADIUS = 5.dp
+private val GAP_PADDING = 10.dp
+private val GAP_END_HEIGHT = 32.dp

@@ -367,7 +367,6 @@ internal fun GapProposal(
         StayCard(
             stay,
             groupedRowShape(0, 2),
-            highlighted = false,
             zone = detail.departureZone,
             onClick = { place?.let { onOpenPlace(it.key) } },
         )

@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -86,7 +86,6 @@ import io.github.valeronm.breadcrumb.ui.format.durationText
 import io.github.valeronm.breadcrumb.ui.format.labelRes
 import io.github.valeronm.breadcrumb.ui.format.rememberDayLabel
 import io.github.valeronm.breadcrumb.ui.format.toLocalDate
-import io.github.valeronm.breadcrumb.ui.groupedRowShape
 import io.github.valeronm.breadcrumb.ui.headingScrollStops
 import io.github.valeronm.breadcrumb.ui.icon
 import io.github.valeronm.breadcrumb.ui.map.JourneyLineLoad
@@ -491,6 +490,7 @@ private fun TimelineListPage(
     val actions = timelineRowActions(
         viewModel, undo, onOpen, onOpenTrip, onReplay, onOpenRecording, onOpenStay, onOpenGap,
     )
+    val look = SpineLook(MaterialTheme.colorScheme.background, newestOnTop = true, swipes = true)
     Box(Modifier.fillMaxSize()) {
         // Above the list, not inside it: dayAnchors counts lazy indices from zero, so a leading
         // item would put the fast scroller and the visit jump one row out for the sweep's
@@ -503,33 +503,32 @@ private fun TimelineListPage(
                 // No padding at the top: content padding does not clip, so rows scroll *through* it
                 // while the sticky header pins below it, leaving a strip where the day being left
                 // behind shows above the day being read. The header's own top padding gives the
-                // list its breathing room instead, and rows now pass under an opaque header.
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                // Rows within a day sit tight so the group reads as one visual block.
-                verticalArrangement = Arrangement.spacedBy(ROW_SEAM),
+                // list its breathing room instead, and rows pass under an opaque header.
+                contentPadding = PaddingValues(bottom = 16.dp),
             ) {
                 groups.forEach { group ->
                     val dayItems = group.items
                     val dayTracks = dayItems.trackParts()
                     val away = awayDays[group.date]
                     stickyHeading(key = group.headingKey) {
-                        val label = dayLabelOf(group.date)
-                        DayHeader(
-                            label = label,
-                            dayTracks = dayTracks,
-                            dayItems = dayItems,
-                            away = away,
-                            onOpenJourney = onOpenJourney,
-                        ) {
-                            viewModel.importExport.shareTracks(dayTracks.map { it.id }) { intent ->
-                                if (intent != null) context.startActivity(intent)
+                        // A spine row runs edge to edge, so the heading keeps the page's side margin itself.
+                        Column(Modifier.padding(horizontal = 16.dp)) {
+                            val label = dayLabelOf(group.date)
+                            DayHeader(
+                                label = label,
+                                dayTracks = dayTracks,
+                                dayItems = dayItems,
+                                away = away,
+                                onOpenJourney = onOpenJourney,
+                            ) {
+                                viewModel.importExport.shareTracks(dayTracks.map { it.id }) { intent ->
+                                    if (intent != null) context.startActivity(intent)
+                                }
                             }
                         }
                     }
-                    itemsIndexed(dayItems, key = { _, item -> item.rowKey() }) { index, item ->
-                        val shape = groupedRowShape(index, dayItems.size)
-                        val highlighted = item.rowKey() == highlightKey
-                        TimelineItemRow(item, shape, highlighted, actions)
+                    items(dayItems, key = { it.rowKey() }) { item ->
+                        SpineEntry(item, look, actions, highlighted = item.rowKey() == highlightKey)
                     }
                 }
             }

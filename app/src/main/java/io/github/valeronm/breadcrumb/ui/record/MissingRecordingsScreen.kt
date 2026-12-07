@@ -86,7 +86,6 @@ private fun MissingRecordingList(
                     GapCard(
                         item = row,
                         shape = groupedRowShape(index, rows.size),
-                        chronological = true,
                         onClick = { onOpen(row.gap.afterTrackId) },
                     )
                 }

@@ -404,9 +404,8 @@ internal fun ListRowEndColumn(modifier: Modifier = Modifier, content: @Composabl
 internal fun MissingRecordingCard(
     shape: Shape,
     onClick: (() -> Unit)?,
-    highlighted: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
-) = RowCard(shape, onClick, outlined = true, highlighted = highlighted, content = content)
+) = RowCard(shape, onClick, outlined = true, content = content)
 
 /** [highlighted] tints the card's fill, which fades back to rest once it clears. */
 @Composable
@@ -527,7 +526,6 @@ private const val BADGE_FRACTION = 0.42f
  */
 @Composable
 internal fun SwipeActionRow(
-    shape: RoundedCornerShape,
     containerColor: Color,
     contentColor: Color,
     icon: ImageVector,
@@ -548,7 +546,6 @@ internal fun SwipeActionRow(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(shape)
                     .background(containerColor)
                     .padding(horizontal = 24.dp),
                 contentAlignment = Alignment.CenterEnd,
