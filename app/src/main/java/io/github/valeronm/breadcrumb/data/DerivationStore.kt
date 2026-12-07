@@ -407,7 +407,7 @@ class DerivationStore(context: Context, private val db: AppDatabase = AppDatabas
                 activeStartedAt = activeStartedAt,
             )?.let { out += it }
         }
-        return StayDeriver.Derivation(out, rows.clusters)
+        return StayDeriver.Derivation(out, rows.clusters, rows.head)
     }
 
     /** Which row a repair's reference names — [founded] holds the ids its new clusters were given,

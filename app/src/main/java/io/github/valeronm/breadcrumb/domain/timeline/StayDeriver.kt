@@ -170,12 +170,19 @@ object StayDeriver {
         }
     }
 
+    /**
+     * Where the history's first track left from, until [end], when it began. Not an [Interval]: one
+     * is known by the track it follows, and this follows none.
+     */
+    data class Head(val beforeTrackId: Long, val end: Long, val clusterId: Int)
+
     /** Derivation output: the timeline intervals plus the endpoint clusters stays index into. */
     data class Derivation(
         val intervals: List<Interval>,
         /** Clusters over [clusteredEndpointsOf] — one per place pin first (in pin order,
          *  possibly memberless), then organic clusters chronologically; see [Stay.clusterId]. */
         val clusters: List<PlaceClusterer.Cluster>,
+        val head: Head? = null,
     ) {
         /** A coordinate two clusters share maps to the later one. */
         val clusterOfEndpoint: Map<Coordinate, Int> by lazy {
@@ -192,7 +199,8 @@ object StayDeriver {
      * track is not a fact about a pair — it closes at the clock or at a recording track's start, both
      * of which move with no write behind them — so it is [tail]'s, and a caller that wants a whole
      * timeline appends it. Emitting it here as well would be a second author for the trailing stay,
-     * and the one this pass produced would be stale by the time anything read it.
+     * and the one this pass produced would be stale by the time anything read it. The place before
+     * the first track is a fact about stored tracks alone, so it is this pass's: [Derivation.head].
      */
     fun derive(
         tracks: List<TrackEnd>,
@@ -229,7 +237,11 @@ object StayDeriver {
             }
         }
 
-        return Derivation(out, clusters)
+        val first = tracks.firstOrNull()
+        val head = first?.start?.let {
+            Head(first.trackId, first.startedAt, clusterOf.getValue(Endpoint(first.trackId, isStart = true)))
+        }
+        return Derivation(out, clusters, head)
     }
 
     /**

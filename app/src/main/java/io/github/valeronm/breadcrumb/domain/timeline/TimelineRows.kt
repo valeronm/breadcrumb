@@ -141,7 +141,7 @@ object TimelineRows {
      * Merges the DESC track list with derived intervals into one DESC timeline. On a start-time
      * tie the interval sorts newer (it extends past the shared instant; the track ended at it).
      */
-    fun interleave(summaries: List<TrackSummary>, slices: List<Slice>): List<TimelineItem> {
+    fun interleave(summaries: List<TrackSummary>, slices: List<Slice>, head: StayDeriver.Head? = null): List<TimelineItem> {
         val chains = TripChains.of(summaries)
         val hidden = HiddenStays.byEarlierTrack(summaries)
         val descSlices = slices.asReversed()
@@ -188,6 +188,7 @@ object TimelineRows {
                 out += TimelineItem.TrackItem(trip, hiddenStayAfter = hidden[trip.parts.last().id])
             }
         }
+        head?.let { out += TimelineItem.HeadItem(it) }
         return out
     }
 
@@ -279,6 +280,15 @@ sealed interface TimelineItem {
         val holdsEnd: Boolean = true,
     ) : TimelineItem {
         override val startedAt get() = stay.start
+    }
+
+    /** Where the history's first track left from, a row with no start of its own. */
+    data class HeadItem(
+        val head: StayDeriver.Head,
+        val place: PlaceResolver.ResolvedStay? = null,
+        override val zone: ZoneId? = null,
+    ) : TimelineItem {
+        override val startedAt get() = head.end
     }
 
     data class GapItem(

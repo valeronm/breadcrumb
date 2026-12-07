@@ -40,7 +40,7 @@ internal fun tripPages(itemsByDay: Map<LocalDate, List<TimelineItem>>): List<Tri
             when (item) {
                 is TimelineItem.TrackItem -> TripSelection(item.trip.main.id, item.trip.chained)
                 is TimelineItem.RecordingItem -> TripSelection(item.trackId, whole = false)
-                is TimelineItem.StayItem, is TimelineItem.GapItem -> null
+                is TimelineItem.StayItem, is TimelineItem.GapItem, is TimelineItem.HeadItem -> null
             }?.let { TripPage(it, day) }
         }
     }
@@ -103,7 +103,7 @@ internal fun tripEmphasis(focus: TripFocus, newestFirst: List<TimelineItem>): Tr
     val shown = focus.shownTrip.parts
     val row = rowOf(focus.trip.main.id, newestFirst)
 
-    fun placeBeside(offset: Int) = (newestFirst.getOrNull(row + offset) as? TimelineItem.StayItem)?.place?.key
+    fun placeBeside(offset: Int) = newestFirst.getOrNull(row + offset)?.stayedPlace?.key
     val left = if (row >= 0 && shown.first().id == focus.trip.parts.first().id) placeBeside(1) else null
     val reached = if (row >= 0 && shown.last().id == focus.trip.parts.last().id) placeBeside(-1) else null
     return TripEmphasis(shown.mapTo(HashSet()) { it.id }, setOfNotNull(left, reached))
@@ -111,7 +111,15 @@ internal fun tripEmphasis(focus: TripFocus, newestFirst: List<TimelineItem>): Tr
 
 /** The place the trip [trackId] is part of left, from the stay beside its row among [newestFirst]. */
 internal fun placeLeftBy(trackId: Long, newestFirst: List<TimelineItem>): PlaceResolver.ResolvedStay? =
-    rowOf(trackId, newestFirst).takeIf { it >= 0 }?.let { (newestFirst.getOrNull(it + 1) as? TimelineItem.StayItem)?.place }
+    rowOf(trackId, newestFirst).takeIf { it >= 0 }?.let { newestFirst.getOrNull(it + 1)?.stayedPlace }
+
+/** The place of a row that stays somewhere: a stay, or the place before the history's first trip. */
+private val TimelineItem.stayedPlace: PlaceResolver.ResolvedStay?
+    get() = when (this) {
+        is TimelineItem.StayItem -> place
+        is TimelineItem.HeadItem -> place
+        is TimelineItem.TrackItem, is TimelineItem.RecordingItem, is TimelineItem.GapItem -> null
+    }
 
 private fun rowOf(trackId: Long, newestFirst: List<TimelineItem>): Int = newestFirst.indexOfFirst {
     (it is TimelineItem.TrackItem && it.trip.parts.any { part -> part.id == trackId }) ||

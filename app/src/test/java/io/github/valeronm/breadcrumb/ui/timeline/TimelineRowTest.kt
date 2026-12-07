@@ -413,6 +413,17 @@ class TimelineRowTest {
         compose.onNodeWithText(durationOf(HOUR)).assertDoesNotExist()
     }
 
+    // --- The place before the first track --------------------------------------
+
+    @Test
+    fun `the place before the first track names it and when it was left`() {
+        val item = TimelineItem.HeadItem(StayDeriver.Head(beforeTrackId = 1, end = noon, clusterId = 0), resolved("Home"), zone)
+        row { SpineHead(item, newestOnTop = false, background = Color.Black) }
+
+        compose.onNodeWithText("Home").assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.timeline_stay_until_gutter, clock.time(noon, zone))).assertIsDisplayed()
+    }
+
     // --- Day headers ---------------------------------------------------------
 
     private fun awayDay(destinations: List<String>): AwayDay {

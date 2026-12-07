@@ -37,9 +37,15 @@ object JourneySlice {
             if (item.startedAt >= windowEnd) continue
             val end = when (item) {
                 is TimelineItem.TrackItem -> item.trip.endedAt ?: nowMs
+
                 is TimelineItem.RecordingItem -> nowMs
+
                 is TimelineItem.StayItem -> item.stay.end ?: nowMs
+
                 is TimelineItem.GapItem -> item.gap.end
+
+                // Its start is its end: no time of it is known.
+                is TimelineItem.HeadItem -> item.head.end
             }
             if (end <= windowStart) break
             // A row with no time in it overlaps nothing and would still count a visit.

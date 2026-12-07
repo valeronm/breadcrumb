@@ -184,6 +184,7 @@ class HistoryReading(private val summaries: List<TrackSummary>, private val hist
         TimelineRows.interleave(
             summaries,
             TimelineRows.slicePerDay(history.derivation.intervals, zonesOfInterval, history.now),
+            history.derivation.head,
         ).map { item ->
             when (item) {
                 is TimelineItem.TrackItem -> item.copy(clocks = history.clocks.ofTrip(item.trip))
@@ -198,6 +199,11 @@ class HistoryReading(private val summaries: List<TrackSummary>, private val hist
                 is TimelineItem.StayItem -> item.copy(
                     place = history.placeOfCluster(item.stay.clusterId),
                     swipe = staySwipes[item.stay.afterTrackId],
+                )
+
+                is TimelineItem.HeadItem -> item.copy(
+                    place = history.placeOfCluster(item.head.clusterId),
+                    zone = history.clocks.ofCluster(item.head.clusterId),
                 )
             }
         }

@@ -82,6 +82,7 @@ internal object DerivedReadModel {
             clusters = clusters,
             intervals = stored.intervals.mapNotNull { it.toInterval(indexOfRow) },
             tailAnchor = tailAnchor(stored.members, indexOfRow),
+            head = head(stored.members, indexOfRow),
         )
     }
 
@@ -94,6 +95,7 @@ internal object DerivedReadModel {
         val clusters: List<PlaceClusterer.Cluster>,
         val intervals: List<StayDeriver.Interval>,
         val tailAnchor: StayDeriver.TailAnchor?,
+        val head: StayDeriver.Head?,
     )
 
     /**
@@ -111,6 +113,16 @@ internal object DerivedReadModel {
         val last = members.lastOrNull { !it.isStart } ?: return null
         val cluster = indexOfRow[last.clusterId] ?: return null
         return StayDeriver.TailAnchor(last.trackId, last.atMs, cluster)
+    }
+
+    /**
+     * The first member by `atMs` is the oldest kept track's start, absent where that track had no
+     * first fix.
+     */
+    private fun head(members: List<ClusterMember>, indexOfRow: Map<Long, Int>): StayDeriver.Head? {
+        val first = members.firstOrNull()?.takeIf { it.isStart } ?: return null
+        val cluster = indexOfRow[first.clusterId] ?: return null
+        return StayDeriver.Head(first.trackId, first.atMs, cluster)
     }
 
     /**

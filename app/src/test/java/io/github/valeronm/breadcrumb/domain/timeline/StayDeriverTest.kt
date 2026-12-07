@@ -319,6 +319,47 @@ class StayDeriverTest {
         assertNull(tail(anchor = anchor.copy(endedAt = NOW + MIN)))
     }
 
+    // --- The stay before the first track ------------------------------------
+
+    private fun head(tracks: List<TrackEnd>, pins: List<PlaceClusterer.Seed> = emptyList()) =
+        StayDeriver.derive(tracks, StayDeriver.Params(), flatDistance, pins).let { it.head to it.clusters }
+
+    @Test fun `the history's first track starts from where it left, until it began`() {
+        val (head, clusters) = head(
+            listOf(
+                track(1, start = 60 * MIN, end = 120 * MIN, from = home, to = office),
+                track(2, start = 240 * MIN, end = 300 * MIN, from = office, to = office),
+            ),
+        )
+
+        assertEquals(1L, head?.beforeTrackId)
+        assertEquals(60 * MIN, head?.end)
+        assertEquals(home, clusters[checkNotNull(head).clusterId].anchor)
+    }
+
+    @Test fun `a lone track has the place before it too`() {
+        val (head, _) = head(listOf(track(1, start = 60 * MIN, end = 120 * MIN)))
+
+        assertEquals(1L, head?.beforeTrackId)
+    }
+
+    @Test fun `no track, no place before one`() {
+        assertNull(head(emptyList()).first)
+    }
+
+    @Test fun `a first track with no first fix has no place before it`() {
+        assertNull(head(listOf(track(1, start = 60 * MIN, end = 120 * MIN, from = null))).first)
+    }
+
+    @Test fun `a first track stated to start at a place starts from that place's cluster`() {
+        val (head, clusters) = head(
+            listOf(track(1, start = 60 * MIN, end = 120 * MIN, from = at(400.0), startPlace = 7L)),
+            pins = listOf(pin(0.0, placeId = 7L)),
+        )
+
+        assertEquals(0, clusters[checkNotNull(head).clusterId].seedIndex)
+    }
+
     // --- slicePerDay ----------------------------------------------------------
 
     private val utc = ZoneId.of("UTC")
@@ -580,6 +621,17 @@ class StayDeriverTest {
         assertEquals(2, items.size)
         assertTrue(items[0] is TimelineItem.TrackItem)
         assertTrue("a gap renders as a gap, not a stay", items[1] is TimelineItem.GapItem)
+    }
+
+    @Test fun `the place before the first track is the oldest row`() {
+        val summaries = listOf(summary(2, startedAt = 240 * MIN), summary(1, startedAt = 60 * MIN))
+        val stay = Stay(70 * MIN, 240 * MIN, 1, clusterId = 0)
+        val head = StayDeriver.Head(beforeTrackId = 1, end = 60 * MIN, clusterId = 1)
+
+        val items = TimelineRows.interleave(summaries, oneClock(stay), head)
+
+        assertEquals(TimelineItem.HeadItem(head), items.last())
+        assertEquals(4, items.size)
     }
 
     private fun summary(id: Long, startedAt: Long) = TrackSummary(

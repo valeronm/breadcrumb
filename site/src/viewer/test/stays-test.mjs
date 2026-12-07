@@ -225,6 +225,35 @@ assert.equal(
   "a track ending after the derivation's instant emits no tail stay",
 );
 
+// --- the stay before the first track ---------------------------------------------------------------
+{
+  const derivation = derive([
+    track(1, 60 * MIN, 120 * MIN, home, office),
+    track(2, 240 * MIN, 300 * MIN, office, office),
+  ]);
+  assert.equal(derivation.head.beforeTrackId, 1, "the history's first track starts from where it left");
+  assert.equal(derivation.head.end, 60 * MIN, "until it began");
+  assert.deepEqual(derivation.clusters[derivation.head.clusterId].anchor, home);
+}
+
+assert.equal(derive([track(1, 60 * MIN, 120 * MIN)]).head.beforeTrackId, 1, "a lone track has the place before it too");
+assert.equal(derive([]).head, null, "no track, no place before one");
+assert.equal(
+  derive([track(1, 60 * MIN, 120 * MIN, null, home)]).head, null,
+  "a first track with no first fix has no place before it",
+);
+
+{
+  const derivation = derive(
+    [track(1, 60 * MIN, 120 * MIN, at(400), home, 7)],
+    { placePins: [pin(0, 350, 7)] },
+  );
+  assert.equal(
+    derivation.clusters[derivation.head.clusterId].seedIndex, 0,
+    "a first track stated to start at a place starts from that place's cluster",
+  );
+}
+
 // --- reportable duration -------------------------------------------------------------------------
 {
   const stay = (start, end) => ({ start, end });

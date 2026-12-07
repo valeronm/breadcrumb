@@ -120,7 +120,7 @@ private fun SpineSwipe(item: TimelineItem, look: SpineLook, actions: TimelineRow
         is TimelineItem.TrackItem -> TripDeleteSwipe({ actions.onDelete(item.trip) }, row)
         is TimelineItem.StayItem -> StaySwipeable(item.swipe, actions.onMerge, actions.onHide, row)
         is TimelineItem.GapItem -> MergeSwipeable(item.merge, actions.onMerge, row)
-        is TimelineItem.RecordingItem -> row()
+        is TimelineItem.RecordingItem, is TimelineItem.HeadItem -> row()
     }
 }
 
@@ -234,7 +234,17 @@ private fun SpineItem(item: TimelineItem, look: SpineLook, actions: TimelineRowA
         is TimelineItem.TrackItem -> SpineTrip(item, look, actions, background)
         is TimelineItem.RecordingItem -> SpineRecording(item, look.newestOnTop, background) { actions.onOpen(item.trackId) }
         is TimelineItem.GapItem -> SpineGap(item, look.newestOnTop, background) { actions.onOpenGap(item.gap.afterTrackId) }
+        is TimelineItem.HeadItem -> SpineHead(item, look.newestOnTop, background)
     }
+}
+
+/** A gap's arrival end with nothing before it: no recording says where the time before the first trip went. */
+@Composable
+internal fun SpineHead(item: TimelineItem.HeadItem, newestOnTop: Boolean, background: Color) {
+    val until = annotatedStringResource(R.string.timeline_stay_until_gutter, timeMarker(item.clock)(item.head.end))
+    val arrival = GapSide(held = true, item.place, until)
+    val departure = GapSide(held = false, place = null, time = null)
+    if (newestOnTop) GapRow(arrival, departure, line = null, background) else GapRow(departure, arrival, line = null, background)
 }
 
 @Composable
@@ -371,13 +381,18 @@ internal fun SpineGap(item: TimelineItem.GapItem, newestOnTop: Boolean, backgrou
     val departure = GapSide(item.holdsDeparture, item.fromPlace, left)
     val arrival = GapSide(item.holdsArrival, item.toPlace, arrived)
     val (above, below) = if (newestOnTop) arrival to departure else departure to arrival
+    GapRow(above, below, line, background, onClick)
+}
+
+@Composable
+private fun GapRow(above: GapSide, below: GapSide, line: String?, background: Color, onClick: (() -> Unit)? = null) {
     val rail = Rail.Gap(gapConnectorColor(), above.node, below.node)
     val gutter = gutterWidth()
     Column(
         Modifier
             .fillMaxWidth()
             .background(background)
-            .clickable(onClick = onClick)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .drawBehind { drawRail(rail, gutter) }
             .heightIn(min = ROW_MIN_HEIGHT)
             // The side a day does not hold ends at the dashes, which carry their own space.

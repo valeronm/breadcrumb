@@ -180,6 +180,14 @@ class MapTabContentTest {
         assertNull(placeLeftBy(1, DAY_ROWS))
     }
 
+    @Test fun `the history's first trip left the place before it`() {
+        val head = TimelineItem.HeadItem(StayDeriver.Head(beforeTrackId = 1, end = 600_000, clusterId = 0), EVENING)
+        val rows = DAY_ROWS + head
+
+        assertEquals(EVENING, placeLeftBy(1, rows))
+        assertEquals(setOf(MIDDAY.key, EVENING.key), tripEmphasis(TripFocus.Part(Trip(track(1)), track(1)), rows).placeKeys)
+    }
+
     @Test fun `a trip no row opens is the one page of its sheet`() {
         val pages = tripPages(mapOf(DAY to DAY_ROWS))
 

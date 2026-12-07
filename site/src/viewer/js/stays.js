@@ -190,8 +190,9 @@ export function seedIndex(seeds) {
  *   so an open tail stay is open as of the export rather than growing on every page load.
  * @param placePins places as clustering seeds: {anchor: {lat, lon}, radiusM, placeId, named}, in
  *   places-list order, so a cluster's seedIndex identifies its place exactly.
- * @returns {{intervals: object[], clusters: object[]}} intervals ascending; a stay carries
- *   `clusterId`, a gap the cluster id of each known side. */
+ * @returns {{intervals: object[], clusters: object[], head: object|null}} intervals ascending; a
+ *   stay carries `clusterId`, a gap the cluster id of each known side; `head` is where the first
+ *   track left from, {beforeTrackId, end, clusterId}, or null where it had no first fix. */
 export function deriveStays({
   tracks,
   nowMs,
@@ -275,7 +276,18 @@ export function deriveStays({
 
   const tail = tailStay(tracks[tracks.length - 1], nowMs, clusterOf);
   if (tail) out.push(tail);
-  return { intervals: out, clusters };
+  return { intervals: out, clusters, head: headStay(tracks[0], clusterOf) };
+}
+
+/** Where the first track left from, until it began: not an interval, since one is known by the
+ * track it follows and this follows none. */
+function headStay(first, clusterOf) {
+  if (!first?.start) return null;
+  return {
+    beforeTrackId: first.trackId,
+    end: first.startedAt,
+    clusterId: clusterOf.get(endpointKey(first.trackId, true)),
+  };
 }
 
 /** The stay after the last finished track: open-ended — where the user was left as of the export

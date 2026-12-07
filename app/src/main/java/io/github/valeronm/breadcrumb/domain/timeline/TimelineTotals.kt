@@ -90,13 +90,14 @@ class TimelineTotalsBuilder {
      * What one row contributes — **the single place that says**, so a row type added later cannot be
      * handled one way here and another way by a caller doing its own dispatch. A gap contributes
      * nothing: it is time in which nothing was recorded. Neither does the track being recorded,
-     * whose figures are the recorder's until it closes.
+     * whose figures are the recorder's until it closes, nor the place before the first track, which
+     * has no start to count from.
      */
     fun add(item: TimelineItem, nowMs: Long) {
         when (item) {
             is TimelineItem.TrackItem -> for (part in item.trip.parts) add(part, nowMs)
             is TimelineItem.StayItem -> addStay(item, nowMs)
-            is TimelineItem.GapItem, is TimelineItem.RecordingItem -> Unit
+            is TimelineItem.GapItem, is TimelineItem.RecordingItem, is TimelineItem.HeadItem -> Unit
         }
     }
 

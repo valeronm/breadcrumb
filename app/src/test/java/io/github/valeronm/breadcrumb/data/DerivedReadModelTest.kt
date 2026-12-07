@@ -149,6 +149,28 @@ class DerivedReadModelTest {
         )
     }
 
+    /** Two clusters, since with one every id is 0. */
+    @Test fun `the place before the first track is where a fresh pass puts it`() = runTest {
+        val oldest = test.walk(TEST_START, 0, 5, lonOffset = 0.01)
+        test.walk(TEST_START + 3 * 60 * 60_000L, 0, 5)
+        store.rebuild()
+
+        val fresh = fresh()
+        val read = read()
+
+        val head = checkNotNull(read.head)
+        assertEquals(oldest, head.beforeTrackId)
+        assertEquals(TEST_START, head.end)
+        assertEquals(fresh.head, head)
+        assertEquals(fresh.clusters[head.clusterId].anchor, read.clusters[head.clusterId].anchor)
+    }
+
+    @Test fun `nothing comes before a history with no finished track`() = runTest {
+        store.rebuild()
+
+        assertNull(read(activeStartedAt = TEST_START).head)
+    }
+
     /**
      * **The history is mapped again only when the rows change.** Most of what re-runs a reading
      * cannot have moved a row — the clock, a recording starting, a disarm — and mapping

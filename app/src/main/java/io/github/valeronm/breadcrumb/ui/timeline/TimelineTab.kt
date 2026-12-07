@@ -916,6 +916,7 @@ internal fun TimelineItem.rowKey(): String = when (this) {
     is TimelineItem.RecordingItem -> "recording:$trackId"
     is TimelineItem.StayItem -> "stay:${stay.afterTrackId}:${stay.start}"
     is TimelineItem.GapItem -> "gap:${gap.start}"
+    is TimelineItem.HeadItem -> "head:${head.beforeTrackId}"
 }
 
 /**

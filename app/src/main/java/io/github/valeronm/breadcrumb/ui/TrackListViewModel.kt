@@ -235,6 +235,11 @@ class TrackListViewModel @JvmOverloads constructor(
                 if (place === item.place) item else item.copy(place = place)
             }
 
+            is TimelineItem.HeadItem -> {
+                val place = item.place?.let(::dress)
+                if (place === item.place) item else item.copy(place = place)
+            }
+
             is TimelineItem.GapItem -> {
                 val from = item.fromPlace?.let(::dress)
                 val to = item.toPlace?.let(::dress)

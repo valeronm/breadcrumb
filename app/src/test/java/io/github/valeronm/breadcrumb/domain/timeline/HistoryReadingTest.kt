@@ -70,7 +70,7 @@ class HistoryReadingTest {
     private fun StayDeriver.Derivation.withTailAfter(last: StayDeriver.TrackEnd): StayDeriver.Derivation {
         val anchor = StayDeriver.TailAnchor(last.trackId, last.endedAt, clusterOfEndpoint.getValue(checkNotNull(last.end)))
         val tail = checkNotNull(StayDeriver.tail(anchor, disarmedSince = null, nowMs = 600 * MIN, activeStartedAt = null))
-        return StayDeriver.Derivation(intervals + tail, clusters)
+        return copy(intervals = intervals + tail)
     }
 
     private fun readingOf(vararg tracks: StayDeriver.TrackEnd, withTail: Boolean = false, places: List<Place> = listOf(cafe)): HistoryReading {
@@ -102,6 +102,14 @@ class HistoryReadingTest {
         }
         assertEquals(west, resolved.item().departureZone)
         assertEquals(far, resolved.item().arrivalZone)
+    }
+
+    @Test fun `the oldest row is the place the first trip left, on that place's clock`() {
+        val head = outings.timelineRows.last() as TimelineItem.HeadItem
+
+        assertEquals(out.trackId, head.head.beforeTrackId)
+        assertEquals(outingsHistory.derivation.clusters[head.head.clusterId].centroid, head.place?.centroid)
+        assertEquals(west, head.zone)
     }
 
     @Test fun `a stay row carries its place, and a long stay's swipe hides it`() {
