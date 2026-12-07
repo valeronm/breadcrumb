@@ -44,7 +44,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.buildAnnotatedString
@@ -80,8 +79,6 @@ import io.github.valeronm.breadcrumb.ui.BackNavIcon
 import io.github.valeronm.breadcrumb.ui.DebugTools
 import io.github.valeronm.breadcrumb.ui.MapFilterChip
 import io.github.valeronm.breadcrumb.ui.MapSheetPage
-import io.github.valeronm.breadcrumb.ui.MarkCaption
-import io.github.valeronm.breadcrumb.ui.OriginCaption
 import io.github.valeronm.breadcrumb.ui.ShowOnTimelineAction
 import io.github.valeronm.breadcrumb.ui.StatHeaderRow
 import io.github.valeronm.breadcrumb.ui.TrackListViewModel
@@ -193,7 +190,7 @@ internal fun TrackDetailScreen(
             TopAppBar(
                 colors = canvasTopBarColors(),
                 title = { Text(trip?.let { activityLabel(context, it.main.activityType) } ?: stringResource(R.string.track_title)) },
-                subtitle = { if (focus != null) TripSpanRow(focus.shownTrip, sheet.trip.zones) },
+                subtitle = { if (focus != null) TripSpanText(focus.shownTrip, sheet.trip.zones) },
                 navigationIcon = { BackNavIcon(onBack) },
                 actions = {
                     if (focus != null) TripTopBarActions(focus.trip, onShowOnTimeline)
@@ -286,22 +283,9 @@ private fun NoisyLegend(noisyPoints: List<TrackPoint>) {
     }
 }
 
-/** [spanText] for [trip], beside its writer's mark, or its count of parts where it has several. */
 @Composable
-internal fun TripSpanRow(trip: Trip, zones: Clocks) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            spanText(trip.startedAt, trip.endedAt, zones),
-            modifier = Modifier.weight(1f, fill = false),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (trip.chained) {
-            MarkCaption(pluralStringResource(R.plurals.track_part_count, trip.parts.size, trip.parts.size))
-        } else {
-            OriginCaption(trip.main.mark)
-        }
-    }
+internal fun TripSpanText(trip: Trip, zones: Clocks) {
+    Text(spanText(trip.startedAt, trip.endedAt, zones), maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable

@@ -86,7 +86,7 @@ import io.github.valeronm.breadcrumb.ui.tracks.TripSheet
 import io.github.valeronm.breadcrumb.ui.tracks.TripSheetDialogs
 import io.github.valeronm.breadcrumb.ui.tracks.TripSheetPeek
 import io.github.valeronm.breadcrumb.ui.tracks.TripSheetRaised
-import io.github.valeronm.breadcrumb.ui.tracks.TripSpanRow
+import io.github.valeronm.breadcrumb.ui.tracks.TripSpanText
 import io.github.valeronm.breadcrumb.ui.tracks.rememberSubjectTrack
 import io.github.valeronm.breadcrumb.ui.tracks.rememberTripSheet
 import io.github.valeronm.breadcrumb.ui.tracks.rememberTripWrites
@@ -349,7 +349,7 @@ internal fun TripHeader(focus: TripFocus, zones: Clocks, onPrevious: (() -> Unit
         }
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(activityLabel(context, focus.trip.main.activityType), style = MaterialTheme.typography.titleLarge)
-            ProvideTextStyle(MaterialTheme.typography.bodyMedium) { TripSpanRow(focus.shownTrip, zones) }
+            ProvideTextStyle(MaterialTheme.typography.bodyMedium) { TripSpanText(focus.shownTrip, zones) }
         }
         IconButton(onClick = { onNext?.invoke() }, enabled = onNext != null) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.timeline_map_next_trip))

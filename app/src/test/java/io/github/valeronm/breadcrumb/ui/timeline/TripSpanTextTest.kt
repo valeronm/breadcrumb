@@ -1,11 +1,9 @@
 package io.github.valeronm.breadcrumb.ui.timeline
 
-import android.content.Context
-import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.test.core.app.ApplicationProvider
-import io.github.valeronm.breadcrumb.R
 import io.github.valeronm.breadcrumb.domain.ActivityType
 import io.github.valeronm.breadcrumb.domain.MIN
 import io.github.valeronm.breadcrumb.domain.timeline.Clocks
@@ -13,40 +11,36 @@ import io.github.valeronm.breadcrumb.domain.timeline.Trip
 import io.github.valeronm.breadcrumb.domain.trackSummary
 import io.github.valeronm.breadcrumb.domain.tracks.TrackOrigin
 import io.github.valeronm.breadcrumb.ui.AppTestTheme
-import io.github.valeronm.breadcrumb.ui.tracks.TripSpanRow
+import io.github.valeronm.breadcrumb.ui.tracks.TripSpanText
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
-class TripSpanRowTest {
+class TripSpanTextTest {
 
     @get:Rule
     val compose = createComposeRule()
-
-    private val context: Context get() = ApplicationProvider.getApplicationContext()
 
     private val entered = trackSummary(1, ActivityType.DRIVING.name, 0, 10 * MIN, source = TrackOrigin.MANUAL.code)
     private val imported = trackSummary(2, ActivityType.DRIVING.name, 10 * MIN, 20 * MIN, source = TrackOrigin.IMPORTED.code)
 
     private fun span(trip: Trip) {
         compose.setContent {
-            AppTestTheme { TripSpanRow(trip, Clocks.both(timelineZone())) }
+            AppTestTheme { TripSpanText(trip, Clocks.both(timelineZone())) }
         }
     }
 
-    @Test fun `a trip of several parts counts them in place of their writers`() {
+    @Test fun `a trip of several parts states its span without counting them`() {
         span(Trip(listOf(entered, imported)))
 
-        compose.onNodeWithText(context.resources.getQuantityString(R.plurals.track_part_count, 2, 2)).assertIsDisplayed()
-        compose.onNodeWithText(context.getString(R.string.common_origin_entered_by_hand)).assertDoesNotExist()
-        compose.onNodeWithText(context.getString(R.string.common_origin_gpx)).assertDoesNotExist()
+        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)).assertCountEquals(1)
     }
 
-    @Test fun `a single track names its writer`() {
+    @Test fun `a single track's span names no writer`() {
         span(Trip(imported))
 
-        compose.onNodeWithText(context.getString(R.string.common_origin_gpx)).assertIsDisplayed()
+        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)).assertCountEquals(1)
     }
 }

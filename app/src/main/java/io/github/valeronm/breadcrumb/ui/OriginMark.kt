@@ -64,6 +64,6 @@ internal fun OriginCaption(mark: OriginMark?) {
 }
 
 @Composable
-internal fun MarkCaption(text: String) {
+private fun MarkCaption(text: String) {
     Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
