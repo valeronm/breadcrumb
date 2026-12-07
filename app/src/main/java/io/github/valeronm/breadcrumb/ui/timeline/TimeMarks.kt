@@ -108,7 +108,8 @@ private val SLOT_MARK = Regex("$MARK_EDGE(\\d+)$MARK_EDGE")
 
 /**
  * A clock time in [zone] with its offset from [reader] raised against it — **the one way a time
- * reaches a screen**, and therefore the whole rule: a thing that is a time is marked, and a thing
+ * reaches a screen** outside the spine's gutter, which stacks the offset ([stackedTime]), and
+ * therefore the whole rule: a thing that is a time is marked, and a thing
  * that is not is not.
  *
  * A duration takes no marker under it, which is the point. An hour is an hour in every zone, so an
@@ -172,6 +173,25 @@ internal fun markedTime(
     buildAnnotatedString { appendTime(epochMs, zone, reader, color, readerClock) }
 
 /**
+ * A raised offset wraps on some times and not others in a narrow column, so this one takes its own
+ * line under the time.
+ */
+internal fun stackedTime(
+    epochMs: Long,
+    zone: ZoneId,
+    reader: ZoneId,
+    color: Color,
+    readerClock: ReaderClock,
+): AnnotatedString = buildAnnotatedString {
+    appendMarked(
+        readerClock.time(epochMs, zone),
+        zoneShiftLabel(epochMs, zone, reader, readerClock.shiftHourSymbol),
+        color,
+        stacked = true,
+    )
+}
+
+/**
  * When a span ran, each end on its own clock and marked where it differs from the reader's: a trip
  * can cross a border.
  */
@@ -189,10 +209,10 @@ internal fun spanText(startMs: Long, endMs: Long?, zones: Clocks): AnnotatedStri
     }
 }
 
-private fun AnnotatedString.Builder.appendMarked(text: String, shift: String?, color: Color) {
+private fun AnnotatedString.Builder.appendMarked(text: String, shift: String?, color: Color, stacked: Boolean = false) {
     append(text)
     if (shift == null) return
-    withStyle(SpanStyle(color = color, baselineShift = BaselineShift.Superscript, fontSize = 0.75.em)) {
-        append(shift)
-    }
+    if (stacked) append("\n")
+    val raise = if (stacked) null else BaselineShift.Superscript
+    withStyle(SpanStyle(color = color, baselineShift = raise, fontSize = 0.75.em)) { append(shift) }
 }

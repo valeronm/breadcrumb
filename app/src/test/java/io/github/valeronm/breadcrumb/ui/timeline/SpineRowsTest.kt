@@ -27,14 +27,17 @@ import io.github.valeronm.breadcrumb.domain.tracks.TrackOrigin
 import io.github.valeronm.breadcrumb.ui.AppTestTheme
 import io.github.valeronm.breadcrumb.ui.format.durationSymbols
 import io.github.valeronm.breadcrumb.ui.format.formatDurationMs
+import io.github.valeronm.breadcrumb.ui.format.readerClockOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZoneOffset
 
 @RunWith(RobolectricTestRunner::class)
 class SpineRowsTest {
@@ -123,6 +126,16 @@ class SpineRowsTest {
         val last = compose.onNodeWithText(durationOf(LAST_PART_MS), useUnmergedTree = true).getBoundsInRoot()
         val first = compose.onNodeWithText(durationOf(FIRST_PART_MS), useUnmergedTree = true).getBoundsInRoot()
         assertTrue("the later part at ${last.top} sits above the earlier one at ${first.top}", last.top < first.top)
+    }
+
+    @Test
+    fun `a time on another clock stacks its shift under it`() {
+        val clock = readerClockOf(context)
+        val abroad = ZoneOffset.ofTotalSeconds(zone.rules.getOffset(Instant.ofEpochMilli(noon)).totalSeconds + 2 * 3600)
+        entry(stay("Café").copy(zone = abroad), SpineLook(Color.Black))
+
+        val shift = checkNotNull(zoneShiftLabel(noon, abroad, zone, clock.shiftHourSymbol))
+        compose.onNodeWithText("${clock.time(noon, abroad)}\n$shift", useUnmergedTree = true).assertExists()
     }
 
     @Test

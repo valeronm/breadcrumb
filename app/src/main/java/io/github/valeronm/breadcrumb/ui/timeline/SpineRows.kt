@@ -592,7 +592,7 @@ private fun timeMarker(zone: ZoneId): (Long) -> AnnotatedString {
     val reader = timelineZone()
     val shiftColor = zoneShiftColor
     val readerClock = LocalReaderClock.current
-    return { at -> markedTime(at, zone, reader, shiftColor, readerClock) }
+    return { at -> stackedTime(at, zone, reader, shiftColor, readerClock) }
 }
 
 /**
