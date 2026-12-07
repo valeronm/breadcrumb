@@ -11,7 +11,6 @@ import androidx.compose.ui.Modifier
 import com.google.gson.JsonObject
 import io.github.valeronm.breadcrumb.data.db.Place
 import io.github.valeronm.breadcrumb.domain.Coordinate
-import io.github.valeronm.breadcrumb.domain.pin
 import io.github.valeronm.breadcrumb.domain.places.PlaceResolver
 import io.github.valeronm.breadcrumb.domain.timeline.TimelineItem
 import io.github.valeronm.breadcrumb.ui.DebugTools

@@ -9,6 +9,8 @@ style:
     imports:
       - value: 'android.widget.Toast'
         reason: 'A transient message goes through the snackbar host: TrackListViewModel.say.'
+  UnusedImports:
+    active: true
   MagicNumber:
     active: false # tuned, commented constants are the domain here
   MaxLineLength:

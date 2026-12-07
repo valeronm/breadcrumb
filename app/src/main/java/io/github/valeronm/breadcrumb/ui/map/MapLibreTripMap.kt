@@ -12,7 +12,6 @@ import io.github.valeronm.breadcrumb.R
 import io.github.valeronm.breadcrumb.domain.ActivityType
 import io.github.valeronm.breadcrumb.domain.Coordinate
 import io.github.valeronm.breadcrumb.domain.GreatCircle
-import io.github.valeronm.breadcrumb.domain.pin
 import io.github.valeronm.breadcrumb.domain.places.TripPlaces
 import io.github.valeronm.breadcrumb.domain.places.placeCategory
 import io.github.valeronm.breadcrumb.domain.tracks.ManualPath

@@ -63,12 +63,10 @@ import io.github.valeronm.breadcrumb.ui.format.labelRes
 import io.github.valeronm.breadcrumb.ui.format.speedText
 import io.github.valeronm.breadcrumb.ui.groupedRowShape
 import io.github.valeronm.breadcrumb.ui.icon
-import io.github.valeronm.breadcrumb.ui.map.Legend
 import io.github.valeronm.breadcrumb.ui.map.LegendSurface
 import io.github.valeronm.breadcrumb.ui.map.MapLibreTrackMap
 import io.github.valeronm.breadcrumb.ui.map.TripPart
 import io.github.valeronm.breadcrumb.ui.map.tripEnds
-import io.github.valeronm.breadcrumb.ui.mark
 import io.github.valeronm.breadcrumb.ui.settings.ActionRow
 import io.github.valeronm.breadcrumb.ui.settings.GroupedRowScope
 import io.github.valeronm.breadcrumb.ui.settings.GroupedRows
