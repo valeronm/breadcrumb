@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="track_title">Поездка</string>
     <string name="track_edit_trip">Изменить поездку</string>
     <string name="track_change_type">Изменить тип поездки</string>
     <string name="track_share_gpx">Поделиться маршрутом</string>

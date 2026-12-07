@@ -389,7 +389,7 @@ internal fun TripSheetPeek(sheet: TripSheet, shown: TripFocus) {
 /**
  * The rows under a trip's peek. [onEditTrip] opens the trip form on a track, null where the host has
  * nowhere to open it; [onDelete] deletes one part or the whole trip, null where the host deletes
- * nothing; [onShowOnTimeline] is given by a host with no top bar to offer it from.
+ * nothing; [onShowOnTimeline] is null for a trip not on the timeline.
  */
 @Composable
 internal fun TripSheetRaised(
@@ -399,7 +399,7 @@ internal fun TripSheetRaised(
     viewModel: TrackListViewModel,
     onEditTrip: ((TripDraft) -> Unit)?,
     onDelete: ((trackIds: List<Long>) -> Unit)?,
-    onShowOnTimeline: ((Trip) -> Unit)? = null,
+    onShowOnTimeline: ((Trip) -> Unit)?,
 ) {
     val context = LocalContext.current
     val storedPlaces by viewModel.storedPlaces.collectAsStateWithLifecycle()

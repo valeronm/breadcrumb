@@ -2,24 +2,14 @@ package io.github.valeronm.breadcrumb.ui.maptab
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ProvideTextStyle
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -30,10 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -42,9 +29,7 @@ import io.github.valeronm.breadcrumb.R
 import io.github.valeronm.breadcrumb.data.JourneyLine
 import io.github.valeronm.breadcrumb.data.db.TrackSummary
 import io.github.valeronm.breadcrumb.domain.Coordinate
-import io.github.valeronm.breadcrumb.domain.timeline.Clocks
 import io.github.valeronm.breadcrumb.domain.timeline.TimelineItem
-import io.github.valeronm.breadcrumb.domain.timeline.TripFocus
 import io.github.valeronm.breadcrumb.domain.tracks.KeepRule
 import io.github.valeronm.breadcrumb.domain.travel.TravelNaming
 import io.github.valeronm.breadcrumb.ui.EmptyState
@@ -54,7 +39,6 @@ import io.github.valeronm.breadcrumb.ui.SheetSize
 import io.github.valeronm.breadcrumb.ui.SheetSlots
 import io.github.valeronm.breadcrumb.ui.TrackListViewModel
 import io.github.valeronm.breadcrumb.ui.UndoSnackbar
-import io.github.valeronm.breadcrumb.ui.format.activityLabel
 import io.github.valeronm.breadcrumb.ui.map.CameraCarry
 import io.github.valeronm.breadcrumb.ui.map.KeptMap
 import io.github.valeronm.breadcrumb.ui.map.LocalSmoothTracks
@@ -84,11 +68,7 @@ import io.github.valeronm.breadcrumb.ui.timeline.trackParts
 import io.github.valeronm.breadcrumb.ui.tracks.TripDraft
 import io.github.valeronm.breadcrumb.ui.tracks.TripSheet
 import io.github.valeronm.breadcrumb.ui.tracks.TripSheetDialogs
-import io.github.valeronm.breadcrumb.ui.tracks.TripSheetPeek
-import io.github.valeronm.breadcrumb.ui.tracks.TripSheetRaised
-import io.github.valeronm.breadcrumb.ui.tracks.TripSpanText
 import io.github.valeronm.breadcrumb.ui.tracks.rememberSubjectTrack
-import io.github.valeronm.breadcrumb.ui.tracks.rememberTripSheet
 import io.github.valeronm.breadcrumb.ui.tracks.rememberTripWrites
 import java.time.LocalDate
 
@@ -163,13 +143,8 @@ internal fun MapTab(
     val selection = state.selection
     val pages = remember(itemsByDay) { tripPages(itemsByDay) }
     val turn = remember(pages, selection, day) { selection?.let { tripTurn(pages, it, day) } }
-    // Held for the pages either side too: a page slides in with its graph, and the one turned from is not read again.
-    // Track summaries rather than the resolved timeline, which also re-emits for derivation changes that leave track
-    // rows unchanged.
     val tracks by viewModel.tracks.collectAsStateWithLifecycle()
-    val sheets = turn?.near.orEmpty().associate { page ->
-        page.selection to key(page.selection) { rememberTripSheet(tracks, page.selection.trackId, page.selection.whole, viewModel, canSplit = true) }
-    }
+    val sheets = rememberTripSheets(turn, tracks, viewModel, canSplit = true)
     val tripSheet = sheets[selection]
     val vanished = rememberVanished(selection, tripSheet?.trip?.present == true)
     LaunchedEffect(vanished) { if (vanished) state.closeTrip() }
@@ -287,39 +262,20 @@ internal fun MapTab(
             trip = subject as? Shown.OpenTrip,
             day = { DayPages(day, state, itemsByDay, awayDays, actions, sheet, onOpenJourney) },
         ) { open ->
-            TurnPager(open.turn.index, open.turn.pages.size, onTurn = { state.turnTo(open.turn.pages[it]) }, ahead = TripTurn.AHEAD) { at ->
-                val tripSheet = open.sheets[open.turn.pages[at].selection]
-                val focus = tripSheet?.trip?.focus ?: return@TurnPager
-                // Only the shown trip is measured, as the sheet's rests and as its height: a neighbor's would move the sheet
-                // mid-swipe, and a taller one held ahead would leave empty sheet under this one's rows.
-                val shown = at == open.turn.index
-                Column(Modifier.keepsSidewaysScroll().then(if (shown) Modifier else NoHeight)) {
-                    Column(if (shown) sheet.middle else Modifier) {
-                        Column((if (shown) sheet.peek else Modifier).padding(bottom = LoweredBarGap)) {
-                            TripHeader(
-                                focus,
-                                tripSheet.trip.zones,
-                                onPrevious = open.turn.pages.getOrNull(at - 1)?.let { { state.turnTo(it) } },
-                                onNext = open.turn.pages.getOrNull(at + 1)?.let { { state.turnTo(it) } },
-                                onClose = { state.closeTrip() },
-                            )
-                        }
-                        TripSheetPeek(tripSheet, focus)
-                    }
-                    TripSheetRaised(
-                        tripSheet,
-                        focus,
-                        sheet.endPadding,
-                        viewModel,
-                        onEditTrip = onEditTrip,
-                        onDelete = writes.onDelete,
-                        onShowOnTimeline = { trip ->
-                            state.closeTrip()
-                            onShowOnTimeline(TimelineJump.TripRow(trip))
-                        },
-                    )
-                }
-            }
+            TripSheetPages(
+                open.turn,
+                open.sheets,
+                sheet,
+                viewModel,
+                onTurn = state::turnTo,
+                onClose = { state.closeTrip() },
+                onEditTrip = onEditTrip,
+                onDelete = writes.onDelete,
+                onShowOnTimeline = { trip ->
+                    state.closeTrip()
+                    onShowOnTimeline(TimelineJump.TripRow(trip))
+                },
+            )
         }
     }
     if (tripSheet != null) TripSheetDialogs(tripSheet, viewModel, writes.onSplit, writes.onDelete)
@@ -342,28 +298,6 @@ private sealed interface Shown {
     data class Day(val day: LocalDate) : Shown
 
     class OpenTrip(val turn: TripTurn, val sheets: Map<TripSelection, TripSheet>) : Shown
-}
-
-/**
- * What the trip page's top bar states, for a sheet on a page with none, between arrows to the trips either side;
- * an arrow with no trip to turn to is given null.
- */
-@Composable
-internal fun TripHeader(focus: TripFocus, zones: Clocks, onPrevious: (() -> Unit)?, onNext: (() -> Unit)?, onClose: () -> Unit) {
-    val context = LocalContext.current
-    Row(Modifier.padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { onPrevious?.invoke() }, enabled = onPrevious != null) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.timeline_map_prev_trip))
-        }
-        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(activityLabel(context, focus.trip.main.activityType), style = MaterialTheme.typography.titleLarge)
-            ProvideTextStyle(MaterialTheme.typography.bodyMedium) { TripSpanText(focus.shownTrip, zones) }
-        }
-        IconButton(onClick = { onNext?.invoke() }, enabled = onNext != null) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.timeline_map_next_trip))
-        }
-        IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.common_close)) }
-    }
 }
 
 @Composable
@@ -390,13 +324,8 @@ private fun DayPages(
     }
 }
 
-private val NoHeight = Modifier.layout { measurable, constraints ->
-    val placeable = measurable.measure(constraints)
-    layout(placeable.width, 0) { placeable.place(0, 0) }
-}
-
-/** Below the bar a lowered sheet shows, as the handle is above it, centering the bar between the sheet's top and the tab bar. */
-private val LoweredBarGap = 8.dp
+/** Below the bar a lowered sheet shows, as the handle is above it, centering the bar between the sheet's top and the tab bar or navigation bar below it. */
+internal val LoweredBarGap = 8.dp
 
 private data class DayDrawing(
     val lines: List<JourneyLine>,

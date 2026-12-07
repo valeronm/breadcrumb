@@ -1,0 +1,122 @@
+package io.github.valeronm.breadcrumb.ui.maptab
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import io.github.valeronm.breadcrumb.R
+import io.github.valeronm.breadcrumb.data.db.TrackSummary
+import io.github.valeronm.breadcrumb.domain.timeline.Clocks
+import io.github.valeronm.breadcrumb.domain.timeline.Trip
+import io.github.valeronm.breadcrumb.domain.timeline.TripFocus
+import io.github.valeronm.breadcrumb.ui.SheetSlots
+import io.github.valeronm.breadcrumb.ui.TrackListViewModel
+import io.github.valeronm.breadcrumb.ui.format.activityLabel
+import io.github.valeronm.breadcrumb.ui.tracks.TripDraft
+import io.github.valeronm.breadcrumb.ui.tracks.TripSheet
+import io.github.valeronm.breadcrumb.ui.tracks.TripSheetPeek
+import io.github.valeronm.breadcrumb.ui.tracks.TripSheetRaised
+import io.github.valeronm.breadcrumb.ui.tracks.TripSpanText
+import io.github.valeronm.breadcrumb.ui.tracks.rememberTripSheet
+
+/**
+ * The sheets of the pages near [turn]'s shown one, so a page slides in with its graph and the one turned from is not read
+ * again. [tracks] are the track summaries rather than the resolved timeline, which also re-emits for derivation changes that
+ * leave track rows unchanged.
+ */
+@Composable
+internal fun rememberTripSheets(turn: TripTurn?, tracks: List<TrackSummary>, viewModel: TrackListViewModel, canSplit: Boolean): Map<TripSelection, TripSheet> =
+    turn?.near.orEmpty().associate { page ->
+        page.selection to key(page.selection) { rememberTripSheet(tracks, page.selection.trackId, page.selection.whole, viewModel, canSplit) }
+    }
+
+/**
+ * An open trip's sheet, one page per trip of [turn], turned by a swipe or the header's arrows: lowered, it shows the header;
+ * at its middle stop, the trip's peek too. [sheets] are [rememberTripSheets]'s, and [onTurn] hears the page turned to.
+ */
+@Composable
+internal fun TripSheetPages(
+    turn: TripTurn,
+    sheets: Map<TripSelection, TripSheet>,
+    slots: SheetSlots,
+    viewModel: TrackListViewModel,
+    onTurn: (TripPage) -> Unit,
+    onClose: () -> Unit,
+    onEditTrip: ((TripDraft) -> Unit)?,
+    onDelete: ((trackIds: List<Long>) -> Unit)?,
+    onShowOnTimeline: ((Trip) -> Unit)?,
+) {
+    TurnPager(turn.index, turn.pages.size, onTurn = { onTurn(turn.pages[it]) }, ahead = TripTurn.AHEAD) { at ->
+        val tripSheet = sheets[turn.pages[at].selection]
+        val focus = tripSheet?.trip?.focus ?: return@TurnPager
+        // Only the shown trip is measured, as the sheet's rests and as its height: a neighbor's would move the sheet
+        // mid-swipe, and a taller one held ahead would leave empty sheet under this one's rows.
+        val shown = at == turn.index
+        Column(Modifier.keepsSidewaysScroll().then(if (shown) Modifier else NoHeight)) {
+            Column(if (shown) slots.middle else Modifier) {
+                Column((if (shown) slots.peek else Modifier).padding(bottom = LoweredBarGap)) {
+                    TripHeader(
+                        focus,
+                        tripSheet.trip.zones,
+                        onPrevious = turn.pages.getOrNull(at - 1)?.let { { onTurn(it) } },
+                        onNext = turn.pages.getOrNull(at + 1)?.let { { onTurn(it) } },
+                        onClose = onClose,
+                    )
+                }
+                TripSheetPeek(tripSheet, focus)
+            }
+            TripSheetRaised(
+                tripSheet,
+                focus,
+                slots.endPadding,
+                viewModel,
+                onEditTrip = onEditTrip,
+                onDelete = onDelete,
+                onShowOnTimeline = onShowOnTimeline,
+            )
+        }
+    }
+}
+
+private val NoHeight = Modifier.layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, 0) { placeable.place(0, 0) }
+}
+
+/**
+ * What a trip's page states of it, for a sheet on a page with no top bar, between arrows to the trips either side; an
+ * arrow with no trip to turn to is given null.
+ */
+@Composable
+internal fun TripHeader(focus: TripFocus, zones: Clocks, onPrevious: (() -> Unit)?, onNext: (() -> Unit)?, onClose: () -> Unit) {
+    val context = LocalContext.current
+    Row(Modifier.padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = { onPrevious?.invoke() }, enabled = onPrevious != null) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.timeline_map_prev_trip))
+        }
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(activityLabel(context, focus.trip.main.activityType), style = MaterialTheme.typography.titleLarge)
+            ProvideTextStyle(MaterialTheme.typography.bodyMedium) { TripSpanText(focus.shownTrip, zones) }
+        }
+        IconButton(onClick = { onNext?.invoke() }, enabled = onNext != null) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.timeline_map_next_trip))
+        }
+        IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.common_close)) }
+    }
+}

@@ -5,7 +5,6 @@
   the recorded path itself.
 -->
 <resources>
-    <string name="track_title">Trip</string>
     <string name="track_edit_trip">Edit trip</string>
     <string name="track_change_type">Change trip type</string>
     <string name="track_share_gpx">Share track</string>

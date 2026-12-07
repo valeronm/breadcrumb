@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="track_title">Viagem</string>
     <string name="track_edit_trip">Editar a viagem</string>
     <string name="track_change_type">Mudar o tipo de viagem</string>
     <string name="track_share_gpx">Partilhar o trajeto</string>

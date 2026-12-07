@@ -289,6 +289,8 @@ internal fun TimelineTab(
             TimelinePage.LIST -> viewStateHolder.SaveableStateProvider(TimelinePage.LIST) {
                 // The day a map moved to while the list was away.
                 var mapDayTarget by remember { mutableStateOf(sharedDay.returnToList()) }
+                // A trip page over the list moves the day while the list is still composed beneath it.
+                LaunchedEffect(sharedDay.day) { sharedDay.returnToList()?.let { mapDayTarget = it } }
                 TimelineListPage(
                     items = shown,
                     viewModel = viewModel,

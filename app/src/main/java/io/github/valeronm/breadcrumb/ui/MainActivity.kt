@@ -560,6 +560,7 @@ private fun MainScreen(
                     viewModel = viewModel,
                     undo = undo,
                     closes = closes,
+                    onTurnDay = { sharedDay.day = it },
                     onEditTrip = openTripForm,
                     onShowOnTimeline = showOnTimeline,
                 )

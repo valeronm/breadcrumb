@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -20,16 +22,19 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,43 +53,53 @@ import io.github.valeronm.breadcrumb.domain.timeline.TripFocus
 import io.github.valeronm.breadcrumb.domain.tracks.IgnoreReason
 import io.github.valeronm.breadcrumb.domain.tracks.KeepRule
 import io.github.valeronm.breadcrumb.domain.tracks.TrackOrigin
-import io.github.valeronm.breadcrumb.ui.BackNavIcon
 import io.github.valeronm.breadcrumb.ui.MapSheetPage
-import io.github.valeronm.breadcrumb.ui.ShowOnTimelineAction
+import io.github.valeronm.breadcrumb.ui.SheetSize
 import io.github.valeronm.breadcrumb.ui.StatHeaderRow
 import io.github.valeronm.breadcrumb.ui.TrackListViewModel
 import io.github.valeronm.breadcrumb.ui.TripCard
 import io.github.valeronm.breadcrumb.ui.TripPartLines
-import io.github.valeronm.breadcrumb.ui.canvasTopBarColors
-import io.github.valeronm.breadcrumb.ui.format.activityLabel
 import io.github.valeronm.breadcrumb.ui.format.distanceText
 import io.github.valeronm.breadcrumb.ui.format.durationText
 import io.github.valeronm.breadcrumb.ui.format.labelRes
 import io.github.valeronm.breadcrumb.ui.format.speedText
+import io.github.valeronm.breadcrumb.ui.format.toLocalDate
 import io.github.valeronm.breadcrumb.ui.groupedRowShape
 import io.github.valeronm.breadcrumb.ui.icon
 import io.github.valeronm.breadcrumb.ui.map.LegendSurface
 import io.github.valeronm.breadcrumb.ui.map.MapLibreTrackMap
 import io.github.valeronm.breadcrumb.ui.map.TripPart
 import io.github.valeronm.breadcrumb.ui.map.tripEnds
+import io.github.valeronm.breadcrumb.ui.maptab.LowerKeys
+import io.github.valeronm.breadcrumb.ui.maptab.TripPage
+import io.github.valeronm.breadcrumb.ui.maptab.TripSelection
+import io.github.valeronm.breadcrumb.ui.maptab.TripSheetPages
+import io.github.valeronm.breadcrumb.ui.maptab.rememberTripSheets
+import io.github.valeronm.breadcrumb.ui.maptab.tripTurn
 import io.github.valeronm.breadcrumb.ui.settings.ActionRow
 import io.github.valeronm.breadcrumb.ui.settings.GroupedRowScope
 import io.github.valeronm.breadcrumb.ui.settings.GroupedRows
 import io.github.valeronm.breadcrumb.ui.timeline.spanText
+import io.github.valeronm.breadcrumb.ui.timeline.timelineZone
 import io.github.valeronm.breadcrumb.util.avgSpeedKmh
+import java.time.LocalDate
 
 /**
- * A track's page, switching in place between the parts of the trip it is in and the whole trip;
- * [openWhole] opens on the trip [openedId] is part of. [tracks] are newest first, as the timeline
- * holds them, and the page follows a part retyped out of its trip.
+ * A trip's page: its map fills the screen under the trip's sheet, which turns through [pages] as the Map tab's does.
+ * It opens on [openedId], or on the whole trip it is part of where [openWhole]; a track no page opens is the page's
+ * one trip. [tracks] are newest first, as the timeline holds them, and the sheet follows a part retyped out of its
+ * trip.
  */
 @Composable
 internal fun TrackDetailScreen(
     tracks: List<TrackSummary>,
+    pages: List<TripPage>,
     openedId: Long,
     openWhole: Boolean,
     viewModel: TrackListViewModel,
     onBack: () -> Unit,
+    /** Hears the day a trip turned to is filed on, as the Map tab's turn moves the day it shows. */
+    onTurnDay: (LocalDate) -> Unit,
     /**
      * Cut a track at the given timestamp — a split, or a trim where one half is not kept; the caller
      * performs it, offers the undo and closes this screen. Null where splitting doesn't apply, and
@@ -100,16 +115,22 @@ internal fun TrackDetailScreen(
     /** Null for a track that is not on the timeline, and undefaulted for the reason [onSplit] is. */
     onShowOnTimeline: ((Trip) -> Unit)?,
 ) {
-    val context = LocalContext.current
-    val sheet = rememberTripSheet(tracks, openedId, openWhole, viewModel, canSplit = onSplit != null)
-    val focus = sheet.trip.focus
-    val trip = focus?.trip
-    val summary = sheet.summary
-    val loads = sheet.trip.loads
-    val trackPoints = sheet.trackPoints
+    var selection by rememberSaveable(stateSaver = TripSelection.Saver) { mutableStateOf(TripSelection(openedId, openWhole)) }
+    // A lone page is never turned from, so its day is never read.
+    val loneDay = remember(tracks, selection.trackId) { tracks.firstOrNull { it.id == selection.trackId }?.startedAt?.toLocalDate(timelineZone()) }
+    val turn = remember(pages, selection, loneDay) { loneDay?.let { tripTurn(pages, selection, it) } }
+    val sheets = rememberTripSheets(turn, tracks, viewModel, canSplit = onSplit != null)
+    val sheet = sheets[selection]
+    val focus = sheet?.trip?.focus
+    val loads = sheet?.trip?.loads
+    // A part's peek holds its graph, which needs the fixes. A trip turned to from another shows without them.
+    var shownOnce by remember { mutableStateOf(false) }
+    val shownTurn = turn?.takeIf { focus != null && (loads != null || shownOnce) }
+    SideEffect(shownTurn != null) { if (shownTurn != null) shownOnce = true }
+    val summary = sheet?.summary
     val subject = rememberSubjectTrack(sheet)
-    val otherParts = remember(trip, loads, summary?.id) {
-        trip?.parts.orEmpty().filter { it.id != summary?.id }.mapNotNull { part ->
+    val otherParts = remember(focus, loads, summary?.id) {
+        focus?.trip?.parts.orEmpty().filter { it.id != summary?.id }.mapNotNull { part ->
             loads?.get(part.id)?.let { TripPart(it.good, TrackOrigin.impliesMotion(part.source)) }
         }
     }
@@ -121,31 +142,23 @@ internal fun TrackDetailScreen(
     // their coordinates, so a dispatcher hop would cost more than the work.
     val storedPlaces by viewModel.storedPlaces.collectAsStateWithLifecycle()
     val route = remember(focus, loads, storedPlaces) { routeOf(focus, loads, storedPlaces) }
-    val activity = sheet.activity
-    val showExcluded = sheet.chips.showExcluded
+    val showExcluded = sheet?.chips?.showExcluded == true
+    val trackPoints = sheet?.trackPoints
     val shownMarkers = remember(trackPoints, showExcluded) {
         if (showExcluded) trackPoints?.noisy.orEmpty() else emptyList()
     }
     val shownOverruns = if (showExcluded) sheet.overruns else emptyList()
+    val lowerKeys = remember { LowerKeys() }
+    var restingPx by remember { mutableIntStateOf(0) }
 
     MapSheetPage(
-        topBar = {
-            TopAppBar(
-                colors = canvasTopBarColors(),
-                title = { Text(trip?.let { activityLabel(context, it.main.activityType) } ?: stringResource(R.string.track_title)) },
-                subtitle = { if (focus != null) TripSpanText(focus.shownTrip, sheet.trip.zones) },
-                navigationIcon = { BackNavIcon(onBack) },
-                actions = {
-                    if (focus != null) TripTopBarActions(focus.trip, onShowOnTimeline)
-                },
-            )
-        },
-        // A part's peek holds its graph, which needs the fixes.
-        subject = focus.takeIf { loads != null },
-        lowerKey = sheet.trip.lowerKey,
-        peek = { shown -> TripSheetPeek(sheet, shown) },
-        raised = { shown, endPadding -> TripSheetRaised(sheet, shown, endPadding, viewModel, onEditTrip, onDelete) },
-        map = { peekKey, lowered, obscured ->
+        topBar = {},
+        subject = shownTurn,
+        lowerKey = lowerKeys.keyFor(selection, sheet?.trip?.lowerKey),
+        topInset = WindowInsets.statusBars,
+        size = SheetSize.WrapsInSteps,
+        onRestingHeight = { restingPx = it },
+        map = { _, lowered, obscured ->
             when {
                 loads == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
 
@@ -160,7 +173,7 @@ internal fun TrackDetailScreen(
                 else -> MapLibreTrackMap(
                     subject = subject,
                     noisyPoints = shownMarkers,
-                    activity = activity,
+                    activity = sheet.activity,
                     showLegend = true,
                     noisyLegend = { if (shownMarkers.isNotEmpty()) NoisyLegend(shownMarkers) },
                     overruns = shownOverruns,
@@ -171,19 +184,31 @@ internal fun TrackDetailScreen(
                     wholeTrip = focus is TripFocus.Whole,
                     topStart = sheet.chips.content,
                     obscured = obscured,
-                    frameKey = remember(peekKey, lowered) { peekKey to lowered },
+                    // A trip turned to is framed whatever the camera was moved to over the last.
+                    frameKey = remember(lowered, selection) { lowered to selection },
+                    coveredPx = restingPx,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
         },
-    )
+    ) { shown, slots ->
+        TripSheetPages(
+            shown,
+            sheets,
+            slots,
+            viewModel,
+            onTurn = {
+                selection = it.selection
+                onTurnDay(it.day)
+            },
+            onClose = onBack,
+            onEditTrip = onEditTrip,
+            onDelete = onDelete,
+            onShowOnTimeline = onShowOnTimeline,
+        )
+    }
 
-    TripSheetDialogs(sheet, viewModel, onSplit, onDelete)
-}
-
-@Composable
-internal fun TripTopBarActions(trip: Trip, onShowOnTimeline: ((Trip) -> Unit)?) {
-    if (onShowOnTimeline != null) ShowOnTimelineAction { onShowOnTimeline(trip) }
+    if (sheet != null) TripSheetDialogs(sheet, viewModel, onSplit, onDelete)
 }
 
 private fun routeOf(focus: TripFocus?, loads: Map<Long, TrackPoints>?, places: List<Place>): RoutePlaces.Route {

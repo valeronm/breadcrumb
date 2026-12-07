@@ -1,5 +1,6 @@
 package io.github.valeronm.breadcrumb.ui.maptab
 
+import androidx.compose.runtime.saveable.listSaver
 import io.github.valeronm.breadcrumb.data.JourneyLine
 import io.github.valeronm.breadcrumb.domain.Coordinate
 import io.github.valeronm.breadcrumb.domain.timeline.TimelineItem
@@ -8,7 +9,11 @@ import io.github.valeronm.breadcrumb.ui.map.MapInsets
 import java.time.LocalDate
 
 /** The trip opened over the day: the track tapped, and whether as the whole trip it is part of. */
-internal data class TripSelection(val trackId: Long, val whole: Boolean)
+internal data class TripSelection(val trackId: Long, val whole: Boolean) {
+    companion object {
+        val Saver = listSaver<TripSelection, Any>(save = { listOf(it.trackId, it.whole) }, restore = { TripSelection(it[0] as Long, it[1] as Boolean) })
+    }
+}
 
 /** A trip opened as the day's row for it opens it, on the [day] that row is filed on. */
 internal data class TripPage(val selection: TripSelection, val day: LocalDate)
@@ -34,7 +39,7 @@ internal fun tripPages(itemsByDay: Map<LocalDate, List<TimelineItem>>): List<Tri
     }
 
 /**
- * The key that lowers the tab's sheet: a new one when the open trip shows another of its parts, and the one it had when
+ * The key that lowers a trip sheet: a new one when the open trip shows another of its parts, and the one it had when
  * the sheet turns to another trip, which keeps the sheet where it rests.
  */
 internal class LowerKeys {

@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
@@ -52,6 +51,7 @@ class TrackSheetRowsTest {
         chain: Pair<Trip, TripClocks>?,
         actions: List<TrackAction> = listOf(TrackAction.SHARE),
         picked: MutableList<String> = mutableListOf(),
+        onShowOnTimeline: (() -> Unit)? = null,
     ) = screen {
         TrackSheetRows(
             focus = focus,
@@ -59,6 +59,7 @@ class TrackSheetRowsTest {
             actions = actions,
             onShowWhole = { picked += "whole" },
             onShowPart = { picked += "part $it" },
+            onShowOnTimeline = onShowOnTimeline,
             onAction = { picked += it.name },
         )
     }
@@ -76,17 +77,17 @@ class TrackSheetRowsTest {
     }
 
     @Test fun `a trip off the timeline offers no way to it`() {
-        screen { TripTopBarActions(trip, onShowOnTimeline = null) }
+        rows(alone, null, emptyList(), onShowOnTimeline = null)
 
-        compose.onNodeWithContentDescription(context.getString(R.string.common_show_on_timeline)).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.common_show_on_timeline)).assertDoesNotExist()
     }
 
     @Test fun `a trip on the timeline shows it`() {
-        val shown = mutableListOf<Trip>()
-        screen { TripTopBarActions(trip) { shown += it } }
+        var shown = 0
+        rows(alone, null, emptyList(), onShowOnTimeline = { shown++ })
 
-        compose.onNodeWithContentDescription(context.getString(R.string.common_show_on_timeline)).performClick()
-        assertEquals(listOf(trip), shown)
+        compose.onNodeWithText(context.getString(R.string.common_show_on_timeline)).performClick()
+        assertEquals(1, shown)
     }
 
     @Test fun `a part lists its trip to switch to`() {

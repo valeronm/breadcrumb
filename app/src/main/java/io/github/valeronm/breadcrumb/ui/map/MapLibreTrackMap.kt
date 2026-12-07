@@ -88,6 +88,9 @@ internal fun MapLibreTrackMap(
     wholeTrip: Boolean = false,
     obscured: () -> MapInsets = { MapInsets.NONE },
     frameKey: Any? = null,
+    // How much of the bottom a sheet covers at the stop it rests at or is headed for: the frame fits above it, and again
+    // when it changes unless the user has moved the map. Null frames above whatever covers the map at the time.
+    coveredPx: Int? = null,
 ) {
     val points = subject?.points.orEmpty()
     val mapDark = isMapDark()
@@ -98,7 +101,8 @@ internal fun MapLibreTrackMap(
     val partArgb = mapActivityArgb(activity, mapDark)
     val frameWhole = { map: MapLibreMap ->
         val track = framePositions(points, noisyPoints, subject?.path?.greatCircleLegs == true, endLinks)
-        frameUpdate(map, partPositions(subjectParts, activity) + track, singlePointZoom = 15.0)
+        val shown = covered(map, coveredPx?.let { obscured().copy(bottom = it) })
+        frameUpdate(map, partPositions(subjectParts, activity) + track, singlePointZoom = 15.0, shown = shown)
     }
 
     MapLibreStyledMap(
@@ -118,6 +122,7 @@ internal fun MapLibreTrackMap(
         openAt = if (directionalEnd) { map -> frameWhole(map)?.let(map::moveCamera) } else null,
         // A track still loading fits once its points arrive.
         frameKey = (if (wholeTrip) otherParts.isEmpty() else points.isEmpty()) to frameKey,
+        frameArea = coveredPx,
         frameCovers = remember(points, noisyPoints, endLinks, subjectParts) { listOf(points, noisyPoints, endLinks, subjectParts) },
         // Live preview: hold the camera (so a pan/zoom survives and the map isn't re-rendered every fix);
         // re-fit only when the current position stops showing well.

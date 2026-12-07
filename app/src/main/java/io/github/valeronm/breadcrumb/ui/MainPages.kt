@@ -21,6 +21,7 @@ import io.github.valeronm.breadcrumb.ui.insights.JourneyDetailScreen
 import io.github.valeronm.breadcrumb.ui.map.MapShade
 import io.github.valeronm.breadcrumb.ui.map.PlaceMarker
 import io.github.valeronm.breadcrumb.ui.map.rememberNeighborhood
+import io.github.valeronm.breadcrumb.ui.maptab.tripPages
 import io.github.valeronm.breadcrumb.ui.places.MergePlacesScreen
 import io.github.valeronm.breadcrumb.ui.places.PlaceDetailScreen
 import io.github.valeronm.breadcrumb.ui.places.PlaceEditScreen
@@ -36,6 +37,7 @@ import io.github.valeronm.breadcrumb.ui.settings.SettingsPage
 import io.github.valeronm.breadcrumb.ui.settings.TripsSettingsScreen
 import io.github.valeronm.breadcrumb.ui.timeline.StayClaim
 import io.github.valeronm.breadcrumb.ui.timeline.TimelineJump
+import io.github.valeronm.breadcrumb.ui.timeline.rememberItemsByDay
 import io.github.valeronm.breadcrumb.ui.tracks.DiscardedTracksScreen
 import io.github.valeronm.breadcrumb.ui.tracks.TrackDetailScreen
 import io.github.valeronm.breadcrumb.ui.tracks.TripDraft
@@ -97,10 +99,13 @@ internal fun DeletedTrackDetailPage(
     }
     TrackDetailScreen(
         tracks = tracks,
+        pages = emptyList(),
         openedId = trackId,
         openWhole = false,
         viewModel = viewModel,
         onBack = onBack,
+        // Its one page turns nowhere.
+        onTurnDay = {},
         // Discarded tracks must be restored before they can be split or edited.
         onSplit = null,
         onDelete = null,
@@ -115,20 +120,26 @@ internal fun TripDetailPage(
     viewModel: TrackListViewModel,
     undo: UndoSnackbar,
     closes: () -> Boolean,
+    onTurnDay: (LocalDate) -> Unit,
     onEditTrip: (TripDraft) -> Unit,
     onShowOnTimeline: (TimelineJump) -> Unit,
 ) {
     val writes = rememberTripWrites(viewModel, undo, closes)
 
-    // Uses track summaries rather than the resolved timeline, which also re-emits for derivation
-    // changes that leave track rows unchanged.
+    // The sheets read track summaries: the resolved timeline also re-emits for derivation changes that leave
+    // track rows unchanged.
     val tracks by viewModel.tracks.collectAsStateWithLifecycle()
+    val timeline by viewModel.timeline.collectAsStateWithLifecycle()
+    val itemsByDay = rememberItemsByDay(timeline.orEmpty())
+    val pages = remember(itemsByDay) { tripPages(itemsByDay) }
     TrackDetailScreen(
         tracks = tracks,
+        pages = pages,
         openedId = page.id,
         openWhole = page.wholeTrip,
         viewModel = viewModel,
         onBack = { closes() },
+        onTurnDay = onTurnDay,
         onSplit = writes.onSplit,
         onDelete = writes.onDelete,
         // The form stacks on this screen, which stays open underneath.
