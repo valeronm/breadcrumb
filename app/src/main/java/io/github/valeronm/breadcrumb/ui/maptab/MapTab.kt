@@ -199,7 +199,7 @@ internal fun MapTab(
     val stayShown = openStay != null
     val openShown = tripShown || stayShown
     val restKey = state.opened.takeIf { openShown }
-    // Drawn over the muted day as the stay's page draws it, the touching trips whole, their parts on the day included.
+    // Drawn over the muted day as the stay's page draws it, the touching trips fading into their muted lines here.
     val stayMap = openStay?.let { rememberStayMapContent(it, viewModel) }
     val stayOverlay = stayMap?.overlay
     val stayField = stayMap?.field
@@ -214,8 +214,7 @@ internal fun MapTab(
     val mutedLive = liveSplit.muted
     val opening = !state.framing.pastOpening
     val touching = stayOverlay?.touching?.tracks.orEmpty()
-    val muted = remember(split.muted, touching) { mutedUnderStay(split.muted, touching) }
-    val mutedLiveUnder = remember(mutedLive, touching) { mutedUnderStay(mutedLive, touching) }
+    val muted = remember(split.muted, mutedLive, touching) { mutedUnderStay(split.muted, mutedLive, touching) }
     val shownPlaces = remember(places, stayField) { stayField?.let { stayDayPlaces(places, it.places) } ?: places }
     val unmutedPlaces = emphasis?.placeKeys
     val frame = remember(split, liveSplit, places, emphasis, summaries, opening) {
@@ -231,7 +230,7 @@ internal fun MapTab(
     var restingPx by remember { mutableIntStateOf(0) }
     var restedFor by remember { mutableStateOf<Opened?>(null) }
     val ready = summaries != null && load.complete && live.complete && restingPx > 0
-    val drawing = DayDrawing(split.shown, shownLive, muted, mutedLiveUnder, subject, shownPlaces, unmutedPlaces, frame, stayOverlay)
+    val drawing = DayDrawing(split.shown, shownLive, muted, mutedLive, subject, shownPlaces, unmutedPlaces, frame, stayOverlay)
     val drawn = rememberDrawnDay(drawing, ready)
     val smoothed = LocalSmoothTracks.current
     // After the shown day, so loading ahead never holds it up.

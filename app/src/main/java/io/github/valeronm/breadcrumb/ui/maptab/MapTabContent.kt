@@ -130,10 +130,11 @@ internal fun stayDayPlaces(dayPlaces: List<OverviewPlace>, stayPlaces: List<Over
     return dayPlaces.filter { it.key !in stayKeys } + stayPlaces
 }
 
-/** The day's [muted] lines but the [touching] trips', which a stay draws whole over the day. */
-internal fun mutedUnderStay(muted: List<JourneyLine>, touching: List<TouchingTrack>): List<JourneyLine> {
-    val touchingIds = touching.flatMapTo(HashSet()) { track -> track.lines.map { it.trackId } }
-    return muted.filter { it.trackId !in touchingIds }
+/** A stay's [touching] trips fade out over their muted lines, so their lines on other days join [muted] unless [mutedLive] holds them. */
+internal fun mutedUnderStay(muted: List<JourneyLine>, mutedLive: List<JourneyLine>, touching: List<TouchingTrack>): List<JourneyLine> {
+    if (touching.isEmpty()) return muted
+    val drawn = muted.mapTo(HashSet()) { it.trackId }.also { ids -> mutedLive.mapTo(ids) { it.trackId } }
+    return muted + touching.flatMap { it.lines }.filter { drawn.add(it.trackId) }
 }
 
 /** The place the trip [trackId] is part of left, from the stay beside its row among [newestFirst]. */

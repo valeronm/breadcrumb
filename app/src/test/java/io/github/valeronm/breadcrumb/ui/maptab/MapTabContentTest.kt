@@ -124,10 +124,22 @@ class MapTabContentTest {
         assertEquals(listOf(day[0]) + stay, stayDayPlaces(day, stay))
     }
 
-    @Test fun `a stay's touching trips leave the day's muted lines, drawn whole over them`() {
+    @Test fun `a stay's touching trips stay among the day's muted lines, for their fade to end on`() {
         val touching = TouchingTrack(listOf(line(2)), activityType = "walking", touching = A, boundMs = 0, placeId = null, precedes = true)
 
-        assertEquals(listOf(1L), mutedUnderStay(LINES, listOf(touching)).map { it.trackId })
+        assertEquals(listOf(1L, 2L), mutedUnderStay(LINES, emptyList(), listOf(touching)).map { it.trackId })
+    }
+
+    @Test fun `a touching trip's parts on another day are muted with the day's lines`() {
+        val touching = TouchingTrack(listOf(line(2), line(5)), activityType = "walking", touching = A, boundMs = 0, placeId = null, precedes = false)
+
+        assertEquals(listOf(1L, 2L, 5L), mutedUnderStay(LINES, emptyList(), listOf(touching)).map { it.trackId })
+    }
+
+    @Test fun `a touching trip being recorded is left to the live lines`() {
+        val touching = TouchingTrack(listOf(line(9)), activityType = "walking", touching = A, boundMs = 0, placeId = null, precedes = false)
+
+        assertEquals(listOf(1L, 2L), mutedUnderStay(LINES, listOf(line(9)), listOf(touching)).map { it.trackId })
     }
 
     @Test fun `the credit keeps the day sheet's lowered edge under a trip's taller peek`() {
