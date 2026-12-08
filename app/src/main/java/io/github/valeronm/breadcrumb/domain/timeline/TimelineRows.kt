@@ -140,9 +140,14 @@ object TimelineRows {
     /**
      * Merges the DESC track list with derived intervals into one DESC timeline. On a start-time
      * tie the interval sorts newer (it extends past the shared instant; the track ended at it).
+     * [chains] must be `TripChains.of(summaries)`.
      */
-    fun interleave(summaries: List<TrackSummary>, slices: List<Slice>, head: StayDeriver.Head? = null): List<TimelineItem> {
-        val chains = TripChains.of(summaries)
+    fun interleave(
+        summaries: List<TrackSummary>,
+        slices: List<Slice>,
+        head: StayDeriver.Head? = null,
+        chains: List<Trip> = TripChains.of(summaries),
+    ): List<TimelineItem> {
         val hidden = HiddenStays.byEarlierTrack(summaries)
         val descSlices = slices.asReversed()
         val out = ArrayList<TimelineItem>(chains.size + slices.size)

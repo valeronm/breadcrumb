@@ -244,8 +244,8 @@ internal val GapDiagnosis.Verdict.availableOthers: List<GapDiagnosis.Fix> get() 
  */
 internal fun gapSheetRows(detail: GapDetail, proposal: RoadProposal?): List<TimelineItem> {
     val gap = detail.gap
-    val before = TimelineItem.TrackItem(detail.before)
-    val after = TimelineItem.TrackItem(detail.after)
+    val before = TimelineItem.TrackItem(detail.trips.before)
+    val after = TimelineItem.TrackItem(detail.trips.after)
     if (proposal == null) {
         val item = TimelineItem.GapItem(gap, detail.fromPlace, detail.toPlace, departureZone = detail.departureZone, arrivalZone = detail.arrivalZone)
         return listOf(before, item, after)

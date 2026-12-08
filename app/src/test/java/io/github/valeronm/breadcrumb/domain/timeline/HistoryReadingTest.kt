@@ -230,9 +230,18 @@ class HistoryReadingTest {
     @Test fun `the gaps hold the tracks either side of each gap and no others`() {
         val gaps = outings.gaps
 
-        assertEquals(setOf(back.trackId), gaps.neighbors.keys)
-        val sides = gaps.neighbors.getValue(back.trackId)
+        assertEquals(setOf(back.trackId), gaps.trips.keys)
+        val sides = gaps.trips.getValue(back.trackId).neighbors
         assertEquals(listOf(back.trackId, away.trackId), listOf(sides.before.id, sides.after.id))
+    }
+
+    @Test fun `a gap holds the whole trip either side of it, every part of a chain`() {
+        val awayOn = end(4, 300, 320, TOWN_END_AT, TOWN_AT)
+
+        val trips = readingOf(out, back, away, awayOn).gaps.trips.getValue(back.trackId)
+
+        assertEquals(listOf(back.trackId), trips.before.parts.map { it.id })
+        assertEquals(listOf(away.trackId, awayOn.trackId), trips.after.parts.map { it.id })
     }
 
     @Test fun `a short gap between two walks offers their merge on its resolved form and its rows`() {
@@ -259,7 +268,7 @@ class HistoryReadingTest {
         assertEquals("Home", after.fromPlace?.place?.label)
         assertSame(resolved.toPlace, after.toPlace)
         assertEquals(gaps.byAnchor.keys, renamed.byAnchor.keys)
-        assertEquals(gaps.neighbors.keys, renamed.neighbors.keys)
+        assertEquals(gaps.trips.keys, renamed.trips.keys)
     }
 
     @Test fun `mapping the gaps' places to themselves gives back the same gaps`() {

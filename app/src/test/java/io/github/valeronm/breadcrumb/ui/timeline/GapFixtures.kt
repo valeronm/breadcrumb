@@ -7,7 +7,9 @@ import io.github.valeronm.breadcrumb.domain.places.NearbyPlaces
 import io.github.valeronm.breadcrumb.domain.places.PlaceClusterer
 import io.github.valeronm.breadcrumb.domain.places.PlaceResolver
 import io.github.valeronm.breadcrumb.domain.timeline.GapDiagnosis
+import io.github.valeronm.breadcrumb.domain.timeline.GapTrips
 import io.github.valeronm.breadcrumb.domain.timeline.StayDeriver
+import io.github.valeronm.breadcrumb.domain.timeline.Trip
 import io.github.valeronm.breadcrumb.domain.trackSummary
 import io.github.valeronm.breadcrumb.domain.tracks.TrackMerge
 import java.time.LocalDate
@@ -32,6 +34,7 @@ internal object GapFixtures {
         verdict: GapDiagnosis.Verdict = verdict(),
         fromPlace: PlaceResolver.ResolvedStay? = side(place(id = 1, label = "Work"), visits = 3),
         toPlace: PlaceResolver.ResolvedStay? = side(place(id = 2, label = "Home"), visits = 4),
+        afterParts: Int = 1,
     ): GapDetail {
         val noon = noon(zone)
         return GapDetail(
@@ -42,8 +45,15 @@ internal object GapFixtures {
                 from = StayDeriver.Gap.Side(ORIGIN, clusterId = 0),
                 to = StayDeriver.Gap.Side(Coordinate(ORIGIN.lat + 0.01, ORIGIN.lon), clusterId = 1),
             ),
-            before = trackSummary(1, ActivityType.DRIVING.name, noon - HOUR, noon, meters = 5_000.0),
-            after = trackSummary(2, ActivityType.DRIVING.name, noon + HOUR, noon + 2 * HOUR, meters = 5_000.0),
+            trips = GapTrips(
+                before = Trip(trackSummary(1, ActivityType.DRIVING.name, noon - HOUR, noon, meters = 5_000.0)),
+                // Each part ends where the next starts, as a chain's do.
+                after = Trip(
+                    (0 until afterParts).map { at ->
+                        trackSummary(2L + at, ActivityType.DRIVING.name, noon + (1 + at) * HOUR, noon + (2 + at) * HOUR, meters = 5_000.0)
+                    },
+                ),
+            ),
             fromPlace = fromPlace,
             toPlace = toPlace,
             departureZone = zone,

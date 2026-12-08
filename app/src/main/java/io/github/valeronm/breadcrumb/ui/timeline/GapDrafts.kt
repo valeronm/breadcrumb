@@ -102,7 +102,10 @@ internal class RoadProposal(
     }
 
     /** The trip the timeline will show once [track] is saved between [detail]'s tracks, joined to either as it joins any. */
-    fun shownTrip(detail: GapDetail): Trip = checkNotNull(TripChains.containing(listOf(detail.after, track, detail.before), UNSAVED_ID))
+    fun shownTrip(detail: GapDetail): Trip {
+        val newestFirst = detail.trips.after.parts.asReversed() + track + detail.trips.before.parts.asReversed()
+        return checkNotNull(TripChains.containing(newestFirst, UNSAVED_ID))
+    }
 
     private companion object {
         const val UNSAVED_ID = -1L

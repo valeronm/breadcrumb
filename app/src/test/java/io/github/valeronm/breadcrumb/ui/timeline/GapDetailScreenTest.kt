@@ -301,6 +301,15 @@ class GapDetailScreenTest {
     }
 
     @Test
+    fun `the trip after the gap is shown whole, every part of its chain, with a proposal joined to it`() {
+        val d = detail(zone, afterParts = 2)
+        val proposal = GapDrafts.withRoad(GapDrafts.missedStart(d), OnlineRouting.Route(20 * 60_000L, emptyList()), d.gap.start)!!
+
+        assertEquals(d.trips.after.parts, (gapSheetRows(d, proposal = null).last() as TimelineItem.TrackItem).trip.parts)
+        assertEquals(listOf(proposal.track) + d.trips.after.parts, (gapSheetRows(d, proposal).last() as TimelineItem.TrackItem).trip.parts)
+    }
+
+    @Test
     fun `a proposal states how long the stay it leaves will last, under the place as the timeline does`() {
         val d = detail(zone)
         val proposal = GapDrafts.withRoad(GapDrafts.missedStart(d), OnlineRouting.Route(20 * 60_000L, emptyList()), d.gap.start)!!

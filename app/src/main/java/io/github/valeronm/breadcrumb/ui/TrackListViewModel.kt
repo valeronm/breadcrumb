@@ -268,17 +268,16 @@ class TrackListViewModel @JvmOverloads constructor(
 
     fun gapDetail(afterTrackId: Long): Flow<GapState> = gapReading.map { g ->
         val resolved = g.byAnchor[afterTrackId] ?: return@map GapState.Gone
-        val neighbors = g.neighbors[afterTrackId] ?: return@map GapState.Gone
+        val trips = g.trips[afterTrackId] ?: return@map GapState.Gone
         GapDetail(
             resolved.gap,
-            neighbors.before,
-            neighbors.after,
+            trips,
             fromPlace = resolved.fromPlace,
             toPlace = resolved.toPlace,
             departureZone = resolved.clocks.start,
             arrivalZone = resolved.clocks.end,
             verdict = GapDiagnosis.diagnose(
-                resolved.gap, neighbors,
+                resolved.gap, trips.neighbors,
                 from = resolved.fromPlace?.spot,
                 to = resolved.toPlace?.spot,
                 distance = AndroidDistance,

@@ -81,15 +81,20 @@ data class ResolvedGap(
     }
 }
 
+/** The whole trips either side of a gap: the one ending where it starts, and the one starting where it ends. */
+data class GapTrips(val before: Trip, val after: Trip) {
+    val neighbors: TrackMerge.Neighbors get() = TrackMerge.Neighbors(before.parts.last(), after.parts.first())
+}
+
 /** Holds no reference to the [HistoryReading] it came from. */
 class HistoryGaps(
     val oldestFirst: List<ResolvedGap>,
-    val neighbors: Map<Long, TrackMerge.Neighbors>,
+    val trips: Map<Long, GapTrips>,
 ) {
     val byAnchor: Map<Long, ResolvedGap> = oldestFirst.associateBy { it.gap.afterTrackId }
 
     fun mapPlaces(f: (PlaceResolver.ResolvedStay) -> PlaceResolver.ResolvedStay) =
-        HistoryGaps(oldestFirst.map { it.mapPlaces(f) }, neighbors)
+        HistoryGaps(oldestFirst.map { it.mapPlaces(f) }, trips)
 }
 
 /** A whole stay with its place and clocks, and the facing ends it lies between. */
@@ -133,9 +138,14 @@ class HistoryReading(private val summaries: List<TrackSummary>, private val hist
 
     val gaps: HistoryGaps
 
+    private val trips = TripChains.of(summaries)
+
     init {
+        // A gap lies between two tracks that do not join, so each ends one trip and starts the next.
+        val endingAt = trips.associateBy { it.parts.last().id }
+        val startingAt = trips.associateBy { it.parts.first().id }
         val resolved = ArrayList<ResolvedGap>()
-        val gapNeighbors = HashMap<Long, TrackMerge.Neighbors>()
+        val gapTrips = HashMap<Long, GapTrips>()
         for (gap in history.derivation.intervals) {
             if (gap !is StayDeriver.Gap) continue
             resolved += ResolvedGap(
@@ -145,9 +155,11 @@ class HistoryReading(private val summaries: List<TrackSummary>, private val hist
                 clocks = history.clocks.ofInterval(gap),
                 merge = mergePlans[gap.afterTrackId],
             )
-            neighbors[gap.afterTrackId]?.let { gapNeighbors[gap.afterTrackId] = it }
+            neighbors[gap.afterTrackId]?.let { n ->
+                gapTrips[gap.afterTrackId] = GapTrips(endingAt.getValue(n.before.id), startingAt.getValue(n.after.id))
+            }
         }
-        gaps = HistoryGaps(resolved, gapNeighbors)
+        gaps = HistoryGaps(resolved, gapTrips)
     }
 
     fun stay(afterTrackId: Long): ResolvedStayInterval? {
@@ -185,6 +197,7 @@ class HistoryReading(private val summaries: List<TrackSummary>, private val hist
             summaries,
             TimelineRows.slicePerDay(history.derivation.intervals, zonesOfInterval, history.now),
             history.derivation.head,
+            trips,
         ).map { item ->
             when (item) {
                 is TimelineItem.TrackItem -> item.copy(clocks = history.clocks.ofTrip(item.trip))
