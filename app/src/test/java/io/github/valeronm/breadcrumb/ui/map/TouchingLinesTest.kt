@@ -49,5 +49,5 @@ class TouchingLinesTest {
         JourneyLine(1, "", greatCircle, segments = stretches.toList(), unmeasured = unmeasured, startedAt = 0)
 
     private fun touching(activity: ActivityType, vararg lines: JourneyLine) =
-        TouchingTrack(lines.toList(), activity.name, Coordinate(0.0, 0.0), boundMs = 0, placeId = null)
+        TouchingTrack(lines.toList(), activity.name, Coordinate(0.0, 0.0), boundMs = 0, placeId = null, precedes = true)
 }

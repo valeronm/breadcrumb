@@ -10,12 +10,14 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.ln
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.tan
 
 /**
  * A line drawn with a casing: its fixes; for the leg arriving at each, its color and whether nobody watched it; and
- * whether its writer implied the motion. A line in one color is given that color alone rather than one per fix. It is
- * drawn in [runs] ([lineRuns]), inclusive ranges of its fixes.
+ * whether its writer implied the motion. A line in one color is given that color alone rather than one per fix. A muted
+ * line says how much of its color it keeps over the land ([keep]), once for the whole line or for each leg, and the
+ * land's color it is blended toward ([inked]). It is drawn in [runs] ([lineRuns]), inclusive ranges of its fixes.
  */
 internal class CasedLine private constructor(
     /**
@@ -23,7 +25,7 @@ internal class CasedLine private constructor(
      * since whoever built the line may hold it too.
      */
     val lonLat: DoubleArray,
-    private val colors: IntArray,
+    private val ink: LineInk,
     val unwatched: BooleanArray,
     val unmeasured: Boolean,
     val greatCircleLegs: Boolean,
@@ -36,7 +38,7 @@ internal class CasedLine private constructor(
         unwatched: BooleanArray,
         unmeasured: Boolean,
         greatCircleLegs: Boolean,
-    ) : this(lonLat, colors, unwatched, unmeasured, greatCircleLegs, worldOf(lonLat))
+    ) : this(lonLat, LineInk(colors), unwatched, unmeasured, greatCircleLegs, worldOf(lonLat))
 
     constructor(
         positions: List<Coordinate>,
@@ -55,16 +57,26 @@ internal class CasedLine private constructor(
     ) : this(lonLat, colors, BooleanArray(points.size) { points[it].segmentStart }, unmeasured, greatCircleLegs)
 
     /** [line] in [argb], a run per watched stretch. */
-    constructor(line: JourneyLine, argb: Int) : this(
+    constructor(line: JourneyLine, argb: Int) : this(line, LineInk(intArrayOf(argb)))
+
+    /**
+     * [line] in [colors], one or one per fix, a run per watched stretch, each leg keeping its share of [keeps], one or
+     * one per fix, over [groundArgb].
+     */
+    constructor(line: JourneyLine, colors: IntArray, keeps: FloatArray, groundArgb: Int) :
+        this(line, LineInk(colors, LineInk.Muting(keeps, groundArgb)))
+
+    private constructor(line: JourneyLine, ink: LineInk) : this(
         line.lonLat,
-        intArrayOf(argb),
+        ink,
         BooleanArray(line.fixCount).also { unwatched -> for (fixes in line.stretchFixes) unwatched[fixes.first] = true },
         line.unmeasured,
         line.greatCircle,
+        worldOf(line.lonLat),
     )
 
     init {
-        require(colors.size == 1 || colors.size == lonLat.size / 2)
+        require(ink.fits(lonLat.size / 2))
     }
 
     val positions: List<Coordinate> = coordinatesOf(lonLat)
@@ -72,7 +84,16 @@ internal class CasedLine private constructor(
     val runs: List<IntRange> = lineRuns(this)
 
     /** The color of the leg arriving at [fix]. */
-    fun color(fix: Int): Int = colors[if (colors.size == 1) 0 else fix]
+    fun color(fix: Int): Int = ink.color(fix)
+
+    /** How much of its color the leg arriving at [fix] keeps over the land: 1 unless the line is muted. */
+    fun keep(fix: Int): Float = ink.keep(fix)
+
+    /** A pen's [argb] as the leg arriving at [fix] draws it: blended toward the land by what it keeps there ([keep]). */
+    fun inked(argb: Int, fix: Int): Int = ink.inked(argb, fix)
+
+    fun muted(keep: Float, groundArgb: Int): CasedLine =
+        CasedLine(lonLat, ink.muted(LineInk.Muting(floatArrayOf(keep), groundArgb)), unwatched, unmeasured, greatCircleLegs, world)
 
     fun x(fix: Int): Double = world[2 * fix]
 
@@ -89,13 +110,46 @@ internal class CasedLine private constructor(
         for (fix in cut.indices) if (!cut[fix]) kept[next++] = fix
         return CasedLine(
             DoubleArray(kept.size * 2) { lonLat[2 * kept[it / 2] + it % 2] },
-            if (colors.size == 1) colors else IntArray(kept.size) { colors[kept[it]] },
+            ink.at(kept),
             BooleanArray(kept.size) { unwatched[kept[it]] },
             unmeasured,
             greatCircleLegs,
             DoubleArray(kept.size * 2) { world[2 * kept[it / 2] + it % 2] },
         )
     }
+}
+
+/**
+ * How a line's legs are inked: each one's color, one for the whole line or one per fix, and the [Muting] of a muted
+ * line.
+ */
+private class LineInk(private val colors: IntArray, private val muting: Muting? = null) {
+    /** How much of its color each leg keeps, one for the whole line or one per fix, blended toward [groundArgb]. */
+    class Muting(val keeps: FloatArray, val groundArgb: Int)
+
+    fun fits(fixCount: Int): Boolean = colors.size.wholeOrPerFix(fixCount) && (muting == null || muting.keeps.size.wholeOrPerFix(fixCount))
+
+    fun color(fix: Int): Int = colors[if (colors.size == 1) 0 else fix]
+
+    fun keep(fix: Int): Float = muting?.keeps?.let { it[if (it.size == 1) 0 else fix] } ?: 1f
+
+    fun inked(argb: Int, fix: Int): Int {
+        val muting = muting ?: return argb
+        val keep = keep(fix)
+        return if (keep < 1f) mutedArgb(argb, muting.groundArgb, keep) else argb
+    }
+
+    fun muted(muting: Muting): LineInk = LineInk(colors, muting)
+
+    /** The ink of the [kept] fixes alone. */
+    fun at(kept: IntArray): LineInk = LineInk(
+        colors.at(kept),
+        muting?.let { m -> Muting(if (m.keeps.size == 1) m.keeps else FloatArray(kept.size) { k -> m.keeps[kept[k]] }, m.groundArgb) },
+    )
+
+    private fun IntArray.at(kept: IntArray): IntArray = if (size == 1) this else IntArray(kept.size) { this[kept[it]] }
+
+    private fun Int.wholeOrPerFix(fixCount: Int) = this == 1 || this == fixCount
 }
 
 /**
@@ -137,7 +191,7 @@ private fun lineRuns(line: CasedLine): List<IntRange> {
         if (line.unwatched[arrival]) {
             add(from, arrival)
             from = arrival
-        } else if (arrival >= 2 && line.color(arrival) != line.color(arrival - 1)) {
+        } else if (arrival >= 2 && (line.color(arrival) != line.color(arrival - 1) || line.keep(arrival) != line.keep(arrival - 1))) {
             add(from, arrival)
             from = arrival - 1
         }
@@ -170,7 +224,8 @@ internal class Stroke(val line: Int, val stretch: Int, val fixes: IntRange, val 
  * two before it: its border is drawn under that piece's color. Where the line turns back on itself ([FOLD_TURN]), two
  * stretches overlap beyond their meeting fix, and the later one starts a piece drawn after every stroke before it.
  *
- * A dash is set per layer, so a dashed line's casing is drawn solid and in order, and only its color is dashed.
+ * A dash is set per layer, so a dashed line's casing is drawn solid and in order, and only its color is dashed. A muted
+ * stretch has every pen blended toward the land by what its line keeps there ([CasedLine.inked]).
  */
 internal fun casedStrokes(lines: List<CasedLine>, zoom: Int): List<Stroke> {
     val casing = casing(zoom)
@@ -200,18 +255,22 @@ internal fun casedStrokes(lines: List<CasedLine>, zoom: Int): List<Stroke> {
             pieceX = Double.NaN
             pieceY = Double.NaN
         }
+        // A stretch's casing is as see-through as its color, and one faded to nothing is not drawn.
+        val color = line.color(stretch.fixes.last)
+        val alpha = color and ALPHA_MASK
+        if (alpha == 0) return@forEachIndexed
         for (pen in pens) {
             val argb = when (pen) {
-                Pen.CASING_BORDER -> CASING_BORDER_ARGB
-                Pen.CASING_BAND -> CASING_BAND_ARGB
-                Pen.COLOR -> line.color(stretch.fixes.last)
-            }
+                Pen.CASING_BORDER -> CASING_BORDER_ARGB and ALPHA_MASK.inv() or alpha
+                Pen.CASING_BAND -> CASING_BAND_ARGB and ALPHA_MASK.inv() or alpha
+                Pen.COLOR -> color
+            }.let { line.inked(it, stretch.fixes.last) }
             order[strokes.size] = (pens.size * (step + pen.ordinal) + pen.ordinal).toLong() shl Int.SIZE_BITS or strokes.size.toLong()
             strokes += Stroke(stretch.line, k, stretch.fixes, pen, argb, dashed = pen == Pen.COLOR && line.unmeasured)
         }
     }
-    order.sort()
-    return List(order.size) { strokes[order[it].toInt()] }
+    order.sort(0, strokes.size)
+    return List(strokes.size) { strokes[order[it].toInt()] }
 }
 
 private fun CasedLine.reaches(fixes: IntRange, fromX: Double, fromY: Double, distance: Double): Boolean {
@@ -327,3 +386,23 @@ private const val BAND_TOLERANCE = 0.0625
 
 private const val CASING_BORDER_ARGB = 0xFF000000.toInt()
 private const val CASING_BAND_ARGB = 0xFFFFFFFF.toInt()
+
+/**
+ * Blended toward [groundArgb] rather than made translucent, so no pen shows through the one drawn over it.
+ */
+internal fun mutedArgb(argb: Int, groundArgb: Int, keep: Float): Int {
+    fun channel(shift: Int) = ((argb ushr shift and 0xFF) * keep + (groundArgb ushr shift and 0xFF) * (1 - keep)).roundToInt() shl shift
+    return (argb and ALPHA_MASK) or channel(16) or channel(8) or channel(0)
+}
+
+internal fun landArgb(dark: Boolean): Int = if (dark) DARK_EARTH_ARGB else LIGHT_EARTH_ARGB
+
+internal fun mutedKeep(dark: Boolean): Float = contextOpacity(dark, DARK_MUTED_KEEP)
+
+private const val ALPHA_MASK = 0xFF000000.toInt()
+
+// The `earth` fill of assets/protomaps-{light,dark}.json, which a refresh of those styles may change.
+private const val LIGHT_EARTH_ARGB = 0xFFE2DFDA.toInt()
+private const val DARK_EARTH_ARGB = 0xFF1F1F1F.toInt()
+
+private const val DARK_MUTED_KEEP = 0.4f

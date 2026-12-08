@@ -173,8 +173,8 @@ object PlaceClusterer {
          * list it would index does not exist. [members] is the same set either way.
          */
         val memberIndices: List<Int>,
-        /** Member locations ([memberIndices] resolved), for showing the cluster on a map. */
-        val members: List<Coordinate>,
+        /** The members ([memberIndices] resolved), for showing the cluster on a map. */
+        val members: List<EndpointFix>,
         /** The capture radius this cluster admits members within (seed's own, or the default). */
         val radiusM: Double,
         /** Index into the seed list when this cluster grew from a seed; null for organic clusters. */
@@ -265,30 +265,30 @@ object PlaceClusterer {
     }
 
     fun cluster(
-        locations: List<Coordinate>,
+        ends: List<EndpointFix>,
         radiusM: Double = DEFAULT_RADIUS_M,
         distance: DistanceFn,
         seeds: List<Seed> = emptyList(),
-        /** The place the location at an index is stated to, or null to leave it to the radii. */
+        /** The place the end at an index is stated to, or null to leave it to the radii. */
         statedPlaceAt: (Int) -> Long? = { null },
     ): List<Cluster> {
         val anchoring = Anchoring(seeds, radiusM, distance)
         val members = MutableList(seeds.size) { mutableListOf<Int>() }
-        locations.forEachIndexed { index, location ->
-            val claimed = anchoring.claim(location, statedPlaceAt(index))
+        ends.forEachIndexed { index, end ->
+            val claimed = anchoring.claim(end.at, statedPlaceAt(index))
             // claim() founds at most one anchor per call, and does so at the end.
             if (claimed == members.size) members += mutableListOf<Int>()
             members[claimed] += index
         }
         return List(anchoring.size) { ci ->
             val seed = anchoring.seedAt(ci)
-            val locs = members[ci].map { locations[it] }
-            val inside = locs.filter { locates(seed, it, distance) }
+            val held = members[ci].map { ends[it] }
+            val inside = held.map { it.at }.filter { locates(seed, it, distance) }
             Cluster(
                 anchor = seed.anchor,
                 placing = Sums(inside.sumOf { it.lat }, inside.sumOf { it.lon }, inside.size),
                 memberIndices = members[ci],
-                members = locs,
+                members = held,
                 radiusM = seed.radiusM,
                 seedIndex = ci.takeIf { it < seeds.size },
             )
@@ -320,30 +320,30 @@ object PlaceClusterer {
      * tested against.
      */
     fun wouldCapture(
-        candidates: List<Coordinate>,
+        candidates: List<EndpointFix>,
         anchor: Coordinate,
         radiusM: Double,
         contest: Contest,
         distance: DistanceFn,
-    ): List<Coordinate> {
+    ): List<EndpointFix> {
         val scan = scanCapture(candidates, anchor, radiusM, contest, distance)
-        return (scan.held + scan.winnable.filter { it.distanceM <= radiusM }).map { it.location }
+        return (scan.held + scan.winnable.filter { it.distanceM <= radiusM }).map { it.end }
     }
 
     /** A candidate still in play, with the distance that decides it. */
-    class Reach(val location: Coordinate, val distanceM: Double)
+    class Reach(val end: EndpointFix, val distanceM: Double)
 
     /**
      * Candidates whose place is stated rather than measured: [here] are ends stated to the place
      * being judged, which it holds at any radius, and [elsewhere] ends stated to another place,
      * which that place holds whatever this radius does.
      */
-    class Stated(val here: List<Coordinate>, val elsewhere: List<Coordinate>) {
+    class Stated(val here: List<EndpointFix>, val elsewhere: List<EndpointFix>) {
         /** [candidates] split into those stated [here] and the rest, matched as [scanCapture] matches them. */
-        fun partitionHere(candidates: List<Coordinate>): Pair<List<Coordinate>, List<Coordinate>> {
+        fun partitionHere(candidates: List<EndpointFix>): Pair<List<EndpointFix>, List<EndpointFix>> {
             val tally = StatementTally(this)
-            val stated = ArrayList<Coordinate>()
-            val rest = ArrayList<Coordinate>(candidates.size)
+            val stated = ArrayList<EndpointFix>()
+            val rest = ArrayList<EndpointFix>(candidates.size)
             for (candidate in candidates) {
                 if (tally.take(candidate) == StatedTo.HERE) stated += candidate else rest += candidate
             }
@@ -364,12 +364,12 @@ object PlaceClusterer {
         private val pending = HashMap<Coordinate, Pending>()
 
         init {
-            for (at in stated.here) pending.getOrPut(at, ::Pending).here++
-            for (at in stated.elsewhere) pending.getOrPut(at, ::Pending).elsewhere++
+            for (end in stated.here) pending.getOrPut(end.at, ::Pending).here++
+            for (end in stated.elsewhere) pending.getOrPut(end.at, ::Pending).elsewhere++
         }
 
-        fun take(candidate: Coordinate): StatedTo? {
-            val left = pending[candidate] ?: return null
+        fun take(candidate: EndpointFix): StatedTo? {
+            val left = pending[candidate.at] ?: return null
             return when {
                 left.here > 0 -> StatedTo.HERE.also { left.here-- }
                 left.elsewhere > 0 -> StatedTo.ELSEWHERE.also { left.elsewhere-- }
@@ -399,11 +399,11 @@ object PlaceClusterer {
          * nothing about these — one can sit well inside the circle and still belong to the
          * neighbor — so anything drawing them must treat them as settled, not compare them.
          */
-        val conceded: List<Coordinate>,
+        val conceded: List<EndpointFix>,
         /** Candidates stated to this place, taken at any radius. */
         val held: List<Reach>,
         /** Candidates stated to another place, which no radius here takes. */
-        val heldElsewhere: List<Coordinate>,
+        val heldElsewhere: List<EndpointFix>,
     ) {
         /**
          * How many candidates a radius of [radiusM] would take — [wouldCapture]'s answer counted
@@ -424,8 +424,8 @@ object PlaceClusterer {
             var taken = 0
             fun take(reach: Reach) {
                 if (reach.distanceM > radiusM) return
-                lat += reach.location.lat
-                lon += reach.location.lon
+                lat += reach.end.at.lat
+                lon += reach.end.at.lon
                 taken++
             }
             held.forEach(::take)
@@ -448,7 +448,7 @@ object PlaceClusterer {
      * candidate adds nothing.
      */
     fun scanCapture(
-        candidates: List<Coordinate>,
+        candidates: List<EndpointFix>,
         anchor: Coordinate,
         maxRadiusM: Double,
         contest: Contest,
@@ -461,14 +461,15 @@ object PlaceClusterer {
         val winnable = ArrayList<Reach>(candidates.size)
         // Most candidates are conceded in the case this exists for: a dense neighborhood seen
         // through a slider that stops well short of it.
-        val conceded = ArrayList<Coordinate>(candidates.size)
+        val conceded = ArrayList<EndpointFix>(candidates.size)
         val held = ArrayList<Reach>(stated.here.size)
-        val heldElsewhere = ArrayList<Coordinate>(stated.elsewhere.size)
+        val heldElsewhere = ArrayList<EndpointFix>(stated.elsewhere.size)
         val tally = StatementTally(stated)
         for (candidate in candidates) {
+            val at = candidate.at
             when (tally.take(candidate)) {
                 StatedTo.HERE -> {
-                    held += Reach(candidate, distance.meters(anchor.lat, anchor.lon, candidate.lat, candidate.lon))
+                    held += Reach(candidate, distance.meters(anchor.lat, anchor.lon, at.lat, at.lon))
                     continue
                 }
 
@@ -479,12 +480,12 @@ object PlaceClusterer {
 
                 null -> Unit
             }
-            if (reach.outOfReach(candidate.lat, candidate.lon, maxRadiusM)) {
+            if (reach.outOfReach(at.lat, at.lon, maxRadiusM)) {
                 conceded += candidate
                 continue
             }
-            val own = distance.meters(anchor.lat, anchor.lon, candidate.lat, candidate.lon)
-            if (own > maxRadiusM || losesTo(candidate, own, contest, rivalReach, distance)) {
+            val own = distance.meters(anchor.lat, anchor.lon, at.lat, at.lon)
+            if (own > maxRadiusM || losesTo(at, own, contest, rivalReach, distance)) {
                 conceded += candidate
             } else {
                 winnable += Reach(candidate, own)

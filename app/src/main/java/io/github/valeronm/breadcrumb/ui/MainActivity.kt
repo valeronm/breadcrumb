@@ -117,6 +117,7 @@ import io.github.valeronm.breadcrumb.ui.timeline.GapDetailScreen
 import io.github.valeronm.breadcrumb.ui.timeline.SharedDay
 import io.github.valeronm.breadcrumb.ui.timeline.StayClaim
 import io.github.valeronm.breadcrumb.ui.timeline.StayDetailScreen
+import io.github.valeronm.breadcrumb.ui.timeline.StayWrites
 import io.github.valeronm.breadcrumb.ui.timeline.TimelineJump
 import io.github.valeronm.breadcrumb.ui.timeline.TimelineTab
 import io.github.valeronm.breadcrumb.ui.timeline.TimelineViewedDay
@@ -354,6 +355,21 @@ private fun MainScreen(
             undo.show(message) { viewModel.undoStayedHere(done) }
         }
     }
+    val stayWrites = remember(viewModel, undo, backStack, stayPlaceChangedMessage, mergedUndoMessage, hiddenUndoMessage, context) {
+        StayWrites(
+            onStayAt = { claim, place -> stayedHere(claim, place.id, stayPlaceChangedMessage) },
+            onNewPlace = { claim, middle ->
+                val start = CameraPosition.Builder().target(middle.toLatLng()).zoom(17.0).build()
+                backStack.open(Destination.NewPlaceMap(start, claim))
+            },
+            onNameSpot = { backStack.open(Destination.PlaceEditor(it.key, seed = it, placeEntry = null)) },
+            onMerge = { plan -> undo.mergeTracks(viewModel, plan, mergedUndoMessage) },
+            onHide = { undo.hideStays(viewModel, listOf(it)) { hiddenUndoMessage } },
+            onHideAll = { stays ->
+                undo.hideStays(viewModel, stays) { context.counted(R.plurals.stay_hidden_all, it) }
+            },
+        )
+    }
 
     val tabsMapShade = heldWhileCovered(backStack.uncovered, LocalMapShade.current)
     val tabsSmoothTracks = heldWhileCovered(backStack.uncovered, LocalSmoothTracks.current)
@@ -534,7 +550,7 @@ private fun MainScreen(
                                 onOpenPlace = openPlace,
                                 onOpenJourney = openJourney,
                                 onOpenGap = openGap,
-                                onOpenStay = openStay,
+                                stayWrites = stayWrites,
                                 onReplay = replay,
                                 onOpenData = openData,
                                 onEditTrip = openTripForm,
@@ -605,20 +621,10 @@ private fun MainScreen(
                 is Destination.StayPage -> StayDetailScreen(
                     afterTrackId = page.afterTrackId,
                     viewModel = viewModel,
+                    writes = stayWrites,
                     onBack = close,
                     onShowOnTimeline = { stay -> showOnTimeline(TimelineJump.Visit(stay)) },
                     onOpenPlace = openPlace,
-                    onStayAt = { claim, place -> stayedHere(claim, place.id, stayPlaceChangedMessage) },
-                    onNewPlace = { claim, middle ->
-                        val start = CameraPosition.Builder().target(middle.toLatLng()).zoom(17.0).build()
-                        backStack.open(Destination.NewPlaceMap(start, claim))
-                    },
-                    onNameSpot = { backStack.open(Destination.PlaceEditor(it.key, seed = it, placeEntry = null)) },
-                    onMerge = { plan -> undo.mergeTracks(viewModel, plan, mergedUndoMessage) },
-                    onHide = { undo.hideStays(viewModel, listOf(it)) { hiddenUndoMessage } },
-                    onHideAll = { stays ->
-                        undo.hideStays(viewModel, stays) { context.counted(R.plurals.stay_hidden_all, it) }
-                    },
                 )
 
                 is Destination.JourneyPage -> JourneyDetailPage(

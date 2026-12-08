@@ -149,6 +149,8 @@ internal class TouchingTrack(
     val touching: Coordinate,
     val boundMs: Long,
     val placeId: Long?,
+    /** Whether the track ends at [touching], coming before what it touches, rather than starting there. */
+    val precedes: Boolean,
 ) {
     val activity: ActivityType? get() = ActivityType.ofName(activityType)
     val side get() = ManualPath.StaySide(boundMs, touching, placeId)

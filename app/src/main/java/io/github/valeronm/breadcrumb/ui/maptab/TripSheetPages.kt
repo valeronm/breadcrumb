@@ -13,11 +13,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,6 +33,7 @@ import io.github.valeronm.breadcrumb.data.db.TrackSummary
 import io.github.valeronm.breadcrumb.domain.timeline.Clocks
 import io.github.valeronm.breadcrumb.domain.timeline.Trip
 import io.github.valeronm.breadcrumb.domain.timeline.TripFocus
+import io.github.valeronm.breadcrumb.ui.SheetHeader
 import io.github.valeronm.breadcrumb.ui.SheetSlots
 import io.github.valeronm.breadcrumb.ui.TrackListViewModel
 import io.github.valeronm.breadcrumb.ui.format.activityLabel
@@ -116,21 +115,24 @@ private val NoHeight = Modifier.layout { measurable, constraints ->
 @Composable
 internal fun TripHeader(focus: TripFocus, zones: Clocks, onPrevious: (() -> Unit)?, onNext: (() -> Unit)?, onClose: () -> Unit) {
     val context = LocalContext.current
-    Row(Modifier.padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { onPrevious?.invoke() }, enabled = onPrevious != null) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.timeline_map_prev_trip))
-        }
-        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (focus.trip.endedAt == null) RecordingDot()
-                Text(activityLabel(context, focus.trip.main.activityType), style = MaterialTheme.typography.titleLarge)
+    SheetHeader(
+        onClose,
+        leading = {
+            IconButton(onClick = { onPrevious?.invoke() }, enabled = onPrevious != null) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.timeline_map_prev_trip))
             }
-            ProvideTextStyle(MaterialTheme.typography.bodyMedium) { TripSpanText(focus.shownTrip, zones) }
+        },
+        span = { TripSpanText(focus.shownTrip, zones) },
+        trailing = {
+            IconButton(onClick = { onNext?.invoke() }, enabled = onNext != null) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.timeline_map_next_trip))
+            }
+        },
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (focus.trip.endedAt == null) RecordingDot()
+            Text(activityLabel(context, focus.trip.main.activityType))
         }
-        IconButton(onClick = { onNext?.invoke() }, enabled = onNext != null) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.timeline_map_next_trip))
-        }
-        IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.common_close)) }
     }
 }
 

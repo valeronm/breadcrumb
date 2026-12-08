@@ -7,8 +7,9 @@
     <path
         android:fillColor="#FFFFFF"
         android:pathData="M12,1 a11,11 0 1,0 0,22 a11,11 0 1,0 0,-22 z" />
-    <!-- track-endpoint dot (track-line blue) -->
+    <!-- a track's start stated to this place: ic_marker_start's green, as a ring -->
     <path
-        android:fillColor="#5B9BF0"
-        android:pathData="M12,4 a8,8 0 1,0 0,16 a8,8 0 1,0 0,-16 z" />
+        android:fillColor="#2E7D32"
+        android:fillType="evenOdd"
+        android:pathData="M12,4 a8,8 0 1,0 0,16 a8,8 0 1,0 0,-16 z M12,8 a4,4 0 1,1 0,8 a4,4 0 1,1 0,-8 z" />
 </vector>

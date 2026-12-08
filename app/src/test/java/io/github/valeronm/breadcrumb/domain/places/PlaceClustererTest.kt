@@ -3,6 +3,7 @@ package io.github.valeronm.breadcrumb.domain.places
 import io.github.valeronm.breadcrumb.domain.Coordinate
 import io.github.valeronm.breadcrumb.domain.DistanceFn
 import io.github.valeronm.breadcrumb.domain.EARTH_RADIUS_M
+import io.github.valeronm.breadcrumb.domain.asEnds
 import io.github.valeronm.breadcrumb.domain.at
 import io.github.valeronm.breadcrumb.domain.flatDistance
 import io.github.valeronm.breadcrumb.domain.pin
@@ -21,7 +22,7 @@ import kotlin.math.sqrt
 class PlaceClustererTest {
 
     private fun cluster(vararg locations: Coordinate) =
-        PlaceClusterer.cluster(locations.toList(), distance = flatDistance)
+        PlaceClusterer.cluster(locations.toList().asEnds(), distance = flatDistance)
 
     @Test fun `empty input yields no clusters`() {
         assertTrue(cluster().isEmpty())
@@ -65,8 +66,8 @@ class PlaceClustererTest {
     @Test fun `appending stays never reassigns earlier ones`() {
         val history = listOf(at(0.0), at(300.0), at(50.0), at(340.0), at(120.0))
         val more = history + listOf(at(30.0), at(600.0), at(310.0))
-        val before = assignments(PlaceClusterer.cluster(history, distance = flatDistance))
-        val after = assignments(PlaceClusterer.cluster(more, distance = flatDistance))
+        val before = assignments(PlaceClusterer.cluster(history.asEnds(), distance = flatDistance))
+        val after = assignments(PlaceClusterer.cluster(more.asEnds(), distance = flatDistance))
         history.indices.forEach { i ->
             assertEquals("stay $i moved cluster", before[i], after[i])
         }
@@ -91,7 +92,7 @@ class PlaceClustererTest {
         PlaceClusterer.Seed(at(meters), radius, named = named)
 
     private fun clusterSeeded(seeds: List<PlaceClusterer.Seed>, vararg locations: Coordinate) =
-        PlaceClusterer.cluster(locations.toList(), distance = flatDistance, seeds = seeds)
+        PlaceClusterer.cluster(locations.toList().asEnds(), distance = flatDistance, seeds = seeds)
 
     @Test fun `a seed captures locations at its own radius, beyond the organic one`() {
         // 300 m from the pin — past the 150 m organic radius but within the 350 m seed radius.
@@ -153,7 +154,7 @@ class PlaceClustererTest {
 
     @Test fun `a stated location joins its seed whatever the distance`() {
         val clusters = PlaceClusterer.cluster(
-            listOf(at(5000.0), at(5000.0)),
+            listOf(at(5000.0), at(5000.0)).asEnds(),
             distance = flatDistance,
             seeds = listOf(seed(0.0).copy(placeId = 7)),
             statedPlaceAt = { if (it == 0) 7L else null },
@@ -164,7 +165,7 @@ class PlaceClustererTest {
 
     @Test fun `a member stated from outside its seed's circle leaves the centroid to the others`() {
         val seeded = PlaceClusterer.cluster(
-            listOf(at(30.0), at(5000.0)),
+            listOf(at(30.0), at(5000.0)).asEnds(),
             distance = flatDistance,
             seeds = listOf(seed(0.0).copy(placeId = 7)),
             statedPlaceAt = { if (it == 1) 7L else null },
@@ -176,7 +177,7 @@ class PlaceClustererTest {
 
     @Test fun `a seed whose only member is stated from outside its circle stays at its pin`() {
         val seeded = PlaceClusterer.cluster(
-            listOf(at(5000.0)),
+            listOf(at(5000.0)).asEnds(),
             distance = flatDistance,
             seeds = listOf(seed(0.0).copy(placeId = 7)),
             statedPlaceAt = { 7L },
@@ -263,7 +264,7 @@ class PlaceClustererTest {
         for (lat in listOf(0.0, 1.0, 23.5, 45.0, 60.0, 84.0, -45.0)) {
             for (latSpread in listOf(1.0, 0.02)) {
                 val (endpoints, seeds) = generatedHistory(lat, latSpread)
-                val pruned = PlaceClusterer.cluster(endpoints, 150.0, sphereDistance, seeds).map { it.memberIndices }
+                val pruned = PlaceClusterer.cluster(endpoints.asEnds(), 150.0, sphereDistance, seeds).map { it.memberIndices }
                 assertEquals(
                     "lat=$lat latSpread=$latSpread",
                     referenceAssignments(endpoints, 150.0, sphereDistance, seeds),
@@ -307,7 +308,7 @@ class PlaceClustererTest {
                 inside / (degreeM * cos(Math.toRadians(lat))) / sqrt(2.0),
             )
             val clusters = PlaceClusterer.cluster(
-                listOf(east, north, diagonal),
+                listOf(east, north, diagonal).asEnds(),
                 radiusM = 150.0,
                 distance = sphereDistance,
                 seeds = listOf(PlaceClusterer.Seed(pin, radius)),
@@ -320,24 +321,24 @@ class PlaceClustererTest {
 
     @Test fun `an end stated here is taken at any radius, and one stated elsewhere at none`() {
         val candidates = listOf(at(0.0), at(900.0), at(50.0), at(50.0))
-        val stated = PlaceClusterer.Stated(here = listOf(at(900.0), at(2000.0)), elsewhere = listOf(at(50.0)))
-        val scan = PlaceClusterer.scanCapture(candidates, at(0.0), 500.0, PlaceClusterer.Contest(emptyList(), stated), flatDistance)
+        val stated = PlaceClusterer.Stated(here = listOf(at(900.0), at(2000.0)).asEnds(), elsewhere = listOf(at(50.0)).asEnds())
+        val scan = PlaceClusterer.scanCapture(candidates.asEnds(), at(0.0), 500.0, PlaceClusterer.Contest(emptyList(), stated), flatDistance)
 
-        assertEquals(listOf(at(900.0)), scan.held.map { it.location })
-        assertEquals(listOf(at(50.0)), scan.heldElsewhere)
+        assertEquals(listOf(at(900.0)), scan.held.map { it.end.at })
+        assertEquals(listOf(at(50.0)).asEnds(), scan.heldElsewhere)
         assertTrue(scan.conceded.isEmpty())
-        assertEquals(listOf(at(0.0), at(50.0)), scan.winnable.map { it.location })
+        assertEquals(listOf(at(0.0), at(50.0)), scan.winnable.map { it.end.at })
         assertEquals(2, scan.countWithin(25.0))
         assertEquals(at(0.0), scan.centroidWithin(25.0))
         assertEquals(at(950.0 / 3).lon, checkNotNull(scan.centroidWithin(900.0)).lon, 1e-9)
     }
 
     @Test fun `an end is split out as stated here once per statement`() {
-        val stated = PlaceClusterer.Stated(here = listOf(at(50.0), at(900.0), at(2000.0)), elsewhere = listOf(at(0.0)))
-        val (here, rest) = stated.partitionHere(listOf(at(0.0), at(50.0), at(50.0), at(900.0)))
+        val stated = PlaceClusterer.Stated(here = listOf(at(50.0), at(900.0), at(2000.0)).asEnds(), elsewhere = listOf(at(0.0)).asEnds())
+        val (here, rest) = stated.partitionHere(listOf(at(0.0), at(50.0), at(50.0), at(900.0)).asEnds())
 
-        assertEquals(listOf(at(50.0), at(900.0)), here)
-        assertEquals(listOf(at(0.0), at(50.0)), rest)
+        assertEquals(listOf(at(50.0), at(900.0)).asEnds(), here)
+        assertEquals(listOf(at(0.0), at(50.0)).asEnds(), rest)
     }
 
     private fun wouldCapture(
@@ -346,12 +347,12 @@ class PlaceClustererTest {
         vararg candidates: Coordinate,
         named: Boolean = false,
     ) = PlaceClusterer.wouldCapture(
-        candidates.toList(), at(0.0), radiusM, PlaceClusterer.Contest(rivals, named = named), flatDistance,
+        candidates.toList().asEnds(), at(0.0), radiusM, PlaceClusterer.Contest(rivals, named = named), flatDistance,
     )
 
     @Test fun `takes the candidates inside the radius and no others`() {
         val taken = wouldCapture(150.0, candidates = arrayOf(at(0.0), at(100.0), at(300.0)))
-        assertEquals(listOf(at(0.0), at(100.0)), taken)
+        assertEquals(listOf(at(0.0), at(100.0)).asEnds(), taken)
     }
 
     @Test fun `a wider radius takes more — the slider's whole point`() {
@@ -374,31 +375,31 @@ class PlaceClustererTest {
 
     @Test fun `a named place keeps a candidate a nearer unnamed rival covers`() {
         val rival = PlaceClusterer.Seed(at(300.0), 150.0)
-        assertEquals(listOf(at(250.0)), wouldCapture(400.0, listOf(rival), at(250.0), named = true))
+        assertEquals(listOf(at(250.0)).asEnds(), wouldCapture(400.0, listOf(rival), at(250.0), named = true))
     }
 
     @Test fun `a farther rival does not block it`() {
         val rival = PlaceClusterer.Seed(at(500.0), 300.0)
-        assertEquals(listOf(at(200.0)), wouldCapture(400.0, listOf(rival), at(200.0)))
+        assertEquals(listOf(at(200.0)).asEnds(), wouldCapture(400.0, listOf(rival), at(200.0)))
     }
 
     @Test fun `a rival too tight to cover it does not block it`() {
         // Nearer in absolute terms, but its own radius does not reach the candidate, so it never
         // qualifies as an anchor for it.
         val rival = PlaceClusterer.Seed(at(210.0), 5.0)
-        assertEquals(listOf(at(200.0)), wouldCapture(400.0, listOf(rival), at(200.0)))
+        assertEquals(listOf(at(200.0)).asEnds(), wouldCapture(400.0, listOf(rival), at(200.0)))
     }
 
     @Test fun `the scan partitions every candidate exactly once`() {
         // winnable and conceded are what the screen draws; between them they must account for the
         // whole input, or dots vanish off the map.
         val candidates = listOf(at(0.0), at(120.0), at(250.0), at(900.0))
-        val scan = PlaceClusterer.scanCapture(candidates, at(0.0), 500.0, PlaceClusterer.Contest(emptyList()), flatDistance)
+        val scan = PlaceClusterer.scanCapture(candidates.asEnds(), at(0.0), 500.0, PlaceClusterer.Contest(emptyList()), flatDistance)
 
         assertEquals(candidates.size, scan.winnable.size + scan.conceded.size)
         assertEquals(
             candidates.toSet(),
-            (scan.winnable.map { it.location } + scan.conceded).toSet(),
+            (scan.winnable.map { it.end.at } + scan.conceded.map { it.at }).toSet(),
         )
     }
 
@@ -406,17 +407,17 @@ class PlaceClustererTest {
         // The pruning the scan's cost depends on: at 900 m it can never be reached by a slider
         // that stops at 500, so it is settled up front rather than compared on every step.
         val scan = PlaceClusterer
-            .scanCapture(listOf(at(900.0)), at(0.0), 500.0, PlaceClusterer.Contest(emptyList()), flatDistance)
+            .scanCapture(listOf(at(900.0)).asEnds(), at(0.0), 500.0, PlaceClusterer.Contest(emptyList()), flatDistance)
 
         assertTrue(scan.winnable.isEmpty())
-        assertEquals(listOf(at(900.0)), scan.conceded)
+        assertEquals(listOf(at(900.0)).asEnds(), scan.conceded)
     }
 
     @Test fun `the count follows the radius across the prepared distances`() {
         // What the edit screen's subtitle reads while the slider moves. One scan, then a count per
         // step — so it has to agree with the dots at every radius, boundary included.
         val candidates = listOf(at(0.0), at(120.0), at(120.0), at(250.0), at(900.0))
-        val scan = PlaceClusterer.scanCapture(candidates, at(0.0), 500.0, PlaceClusterer.Contest(emptyList()), flatDistance)
+        val scan = PlaceClusterer.scanCapture(candidates.asEnds(), at(0.0), 500.0, PlaceClusterer.Contest(emptyList()), flatDistance)
 
         // The one exact distance the fixture has — the endpoint on the pin — pins inclusivity;
         // the rest are compared either side of themselves, since a projected meter offset does
@@ -432,7 +433,7 @@ class PlaceClustererTest {
         // Where re-centering would put the pin while the circle is being dragged — so it has to
         // move as the circle does, and describe the same set the count reports.
         val candidates = listOf(at(0.0), at(100.0), at(400.0))
-        val scan = PlaceClusterer.scanCapture(candidates, at(0.0), 500.0, PlaceClusterer.Contest(emptyList()), flatDistance)
+        val scan = PlaceClusterer.scanCapture(candidates.asEnds(), at(0.0), 500.0, PlaceClusterer.Contest(emptyList()), flatDistance)
 
         assertEquals(at(50.0).lon, scan.centroidWithin(200.0)!!.lon, 1e-9)   // the first two
         assertEquals(at(166.666).lon, scan.centroidWithin(500.0)!!.lon, 1e-8) // all three
@@ -441,7 +442,7 @@ class PlaceClustererTest {
     @Test fun `a radius that takes nothing has no middle`() {
         // Null rather than the anchor: a pin is not evidence of where visits fell.
         val scan = PlaceClusterer
-            .scanCapture(listOf(at(300.0)), at(0.0), 500.0, PlaceClusterer.Contest(emptyList()), flatDistance)
+            .scanCapture(listOf(at(300.0)).asEnds(), at(0.0), 500.0, PlaceClusterer.Contest(emptyList()), flatDistance)
 
         assertNull(scan.centroidWithin(100.0))
         assertEquals(0, scan.countWithin(100.0))
@@ -452,7 +453,7 @@ class PlaceClustererTest {
         // mean "this place's", the same as the dots that stay gray.
         val rival = PlaceClusterer.Seed(at(210.0), 100.0)
         val scan = PlaceClusterer
-            .scanCapture(listOf(at(0.0), at(200.0)), at(0.0), 500.0, PlaceClusterer.Contest(listOf(rival)), flatDistance)
+            .scanCapture(listOf(at(0.0), at(200.0)).asEnds(), at(0.0), 500.0, PlaceClusterer.Contest(listOf(rival)), flatDistance)
 
         assertEquals(1, scan.countWithin(500.0))
     }
@@ -462,7 +463,7 @@ class PlaceClustererTest {
         // so it is not a rival a radius has to beat — it simply stops forming.
         val locations = listOf(at(0.0), at(300.0), at(320.0))
         fun seededWith(radiusM: Double) = PlaceClusterer
-            .cluster(locations, distance = flatDistance, seeds = listOf(PlaceClusterer.Seed(at(0.0), radiusM)))
+            .cluster(locations.asEnds(), distance = flatDistance, seeds = listOf(PlaceClusterer.Seed(at(0.0), radiusM)))
             .first { it.seedIndex == 0 }
 
         assertEquals(1, seededWith(100.0).members.size)
@@ -477,10 +478,10 @@ class PlaceClustererTest {
         val seed = PlaceClusterer.Seed(at(0.0), 400.0)
 
         assertEquals(
-            PlaceClusterer.cluster(locations, distance = flatDistance, seeds = listOf(seed))
+            PlaceClusterer.cluster(locations.asEnds(), distance = flatDistance, seeds = listOf(seed))
                 .first { it.seedIndex == 0 }
                 .members,
-            PlaceClusterer.wouldCapture(locations, seed.anchor, seed.radiusM, PlaceClusterer.Contest(emptyList()), flatDistance),
+            PlaceClusterer.wouldCapture(locations.asEnds(), seed.anchor, seed.radiusM, PlaceClusterer.Contest(emptyList()), flatDistance),
         )
     }
 
@@ -492,14 +493,14 @@ class PlaceClustererTest {
         val candidates = listOf(at(50.0), at(200.0), at(250.0), at(900.0))
 
         val real = PlaceClusterer
-            .cluster(candidates, distance = flatDistance, seeds = listOf(subject, rival))
+            .cluster(candidates.asEnds(), distance = flatDistance, seeds = listOf(subject, rival))
             .first { it.seedIndex == 0 }
             .members
 
         assertEquals(
             real,
             PlaceClusterer.wouldCapture(
-                candidates, subject.anchor, subject.radiusM, PlaceClusterer.Contest(listOf(rival)), flatDistance,
+                candidates.asEnds(), subject.anchor, subject.radiusM, PlaceClusterer.Contest(listOf(rival)), flatDistance,
             ),
         )
     }

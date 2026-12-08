@@ -91,8 +91,8 @@ class AddTripStateTest {
 
     @Test
     fun `takeTouching accepts only the track matching the end being picked`() {
-        val before = TouchingTrack(emptyList(), ActivityType.WALKING.name, a, t0, placeId = null)
-        val after = TouchingTrack(emptyList(), ActivityType.WALKING.name, b, t0 + hourMs, placeId = null)
+        val before = TouchingTrack(emptyList(), ActivityType.WALKING.name, a, t0, placeId = null, precedes = true)
+        val after = TouchingTrack(emptyList(), ActivityType.WALKING.name, b, t0 + hourMs, placeId = null, precedes = false)
         val touching = before to after
 
         val state = AddTripState(TripDraft(day = day))

@@ -4,6 +4,7 @@ import androidx.test.core.app.ApplicationProvider
 import io.github.valeronm.breadcrumb.data.db.AppDatabase
 import io.github.valeronm.breadcrumb.data.db.DerivedInterval
 import io.github.valeronm.breadcrumb.domain.Coordinate
+import io.github.valeronm.breadcrumb.domain.places.EndpointFix
 import io.github.valeronm.breadcrumb.domain.places.PlaceClusterer
 import io.github.valeronm.breadcrumb.domain.timeline.StayDeriver
 import io.github.valeronm.breadcrumb.domain.timeline.toTrackEnd
@@ -143,8 +144,8 @@ class DerivedReadModelTest {
 
         assertNull("the trailing stay is the open one", tail.end)
         assertEquals(
-            "it sits where that track ended",
-            Coordinate(endedIn.lat, endedIn.lon),
+            "it sits where that track ended, as its end",
+            EndpointFix(Coordinate(endedIn.lat, endedIn.lon), isStart = false),
             read.clusters[(tail as StayDeriver.Stay).clusterId].members.last(),
         )
     }

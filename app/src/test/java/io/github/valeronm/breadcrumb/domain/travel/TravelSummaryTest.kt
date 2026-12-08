@@ -2,6 +2,7 @@ package io.github.valeronm.breadcrumb.domain.travel
 
 import io.github.valeronm.breadcrumb.data.db.Place
 import io.github.valeronm.breadcrumb.domain.Coordinate
+import io.github.valeronm.breadcrumb.domain.asEnds
 import io.github.valeronm.breadcrumb.domain.atlas.CityAtlas
 import io.github.valeronm.breadcrumb.domain.atlas.TestCity
 import io.github.valeronm.breadcrumb.domain.atlas.TwinTowns
@@ -70,7 +71,7 @@ class TravelSummaryTest {
     ): TravelNaming.Summary {
         val derivation = StayDeriver.Derivation(
             emptyList(),
-            PlaceClusterer.cluster(clusters, distance = flatDistance, seeds = PlaceClusterer.seedsOf(places)),
+            PlaceClusterer.cluster(clusters.asEnds(), distance = flatDistance, seeds = PlaceClusterer.seedsOf(places)),
         )
         return TravelNaming.summarize(
             listOf(travel),

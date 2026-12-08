@@ -1,5 +1,6 @@
 package io.github.valeronm.breadcrumb.ui.map
 
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import io.github.valeronm.breadcrumb.data.JourneyLine
@@ -36,6 +37,9 @@ internal fun MapLibreDayMap(
     mutedLiveLines: List<JourneyLine> = emptyList(),
     unmutedPlaces: Set<String>? = null,
     subject: SubjectTrack? = null,
+    /** The stay opened over the day, drawn as its page's map draws it. */
+    stay: StayOverlay? = null,
+    topStart: (@Composable ColumnScope.() -> Unit)? = null,
     corner: @Composable () -> Unit = {},
 ) {
     MapLibreStyledMap(
@@ -44,6 +48,7 @@ internal fun MapLibreDayMap(
         kept = kept,
         obscured = obscured,
         corner = corner,
+        topStart = topStart,
         legend = subject?.let { { SubjectTrackLegend(it) } },
         overMap = { map -> if (subject != null) SubjectTrackMarker(map, subject) },
         frame = { map -> frameUpdate(map, frame.map { it.toLatLng() }, singlePointZoom = 13.0, shown = covered(map, obscured().copy(bottom = coveredPx))) },
@@ -59,12 +64,13 @@ internal fun MapLibreDayMap(
         onUserMove = onUserMove,
         onClick = { map, at -> overviewPlaceKeyNear(map, at)?.also(onOpenPlace) != null },
         onStyleLoaded = { ctx, style, dark ->
-            addJourneyLayers(ctx, style, dark, muting = true, underLines = ::addSubjectStops)
+            addJourneyLayers(ctx, style, dark, muting = true, JourneyExtras(under = ::addSubjectStops, over = { addStayLayers(ctx, it) }))
             addUserLocationLayer(ctx, style)
         },
         styled = {
             MutedJourneyFeeds(mutedLines, mutedLiveLines)
-            JourneyFeeds(lines, liveLines, places, unmutedPlaces, subject)
+            JourneyFeeds(lines, liveLines, places, unmutedPlaces, subject, stay?.highlighted?.key)
+            StayFeeds(stay)
             SubjectStopsFeed(subject)
             UserLocationFeed(mark)
         },

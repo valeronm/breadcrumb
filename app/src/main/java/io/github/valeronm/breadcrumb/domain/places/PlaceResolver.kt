@@ -195,7 +195,7 @@ object PlaceResolver {
         /** The cluster's capture radius (meters). */
         val radiusM: Double,
         /** Every track endpoint captured by the cluster, for showing the scatter on a map. */
-        val endpoints: List<Coordinate>,
+        val endpoints: List<EndpointFix>,
         /**
          * Where the visits actually landed — the mean of the [endpoints] inside the circle, as
          * against [anchor], where the pin was dropped; null when none lies inside it. The
@@ -298,8 +298,8 @@ object PlaceResolver {
          * Every endpoint a radius here could take: [subject]'s own plus the loose ones around it.
          * Lazy, building it being a copy of every endpoint in reach.
          */
-        val candidates: List<Coordinate> by lazy {
-            ArrayList<Coordinate>(subject.endpoints.size + nearby.sumOf { it.endpoints.size })
+        val candidates: List<EndpointFix> by lazy {
+            ArrayList<EndpointFix>(subject.endpoints.size + nearby.sumOf { it.endpoints.size })
                 .apply {
                     addAll(subject.endpoints)
                     for (other in nearby) addAll(other.endpoints)

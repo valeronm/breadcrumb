@@ -6,6 +6,7 @@ import io.github.valeronm.breadcrumb.domain.MIN
 import io.github.valeronm.breadcrumb.domain.at
 import io.github.valeronm.breadcrumb.domain.flatDistance
 import io.github.valeronm.breadcrumb.domain.pin
+import io.github.valeronm.breadcrumb.domain.places.EndpointFix
 import io.github.valeronm.breadcrumb.domain.places.PlaceClusterer
 import io.github.valeronm.breadcrumb.domain.timeline.StayDeriver.Gap
 import io.github.valeronm.breadcrumb.domain.timeline.StayDeriver.GapReason
@@ -99,8 +100,8 @@ class StayDeriverTest {
         // The disagreement that made this a gap: the sides sit in different clusters,
         // and each id indexes a real cluster containing its endpoint.
         assertNotEquals(gap.from?.clusterId, gap.to?.clusterId)
-        assertTrue(derivation.clusters[gap.from!!.clusterId].members.contains(home))
-        assertTrue(derivation.clusters[gap.to!!.clusterId].members.contains(office))
+        assertTrue(derivation.clusters[gap.from!!.clusterId].members.contains(EndpointFix(home, isStart = false)))
+        assertTrue(derivation.clusters[gap.to!!.clusterId].members.contains(EndpointFix(office, isStart = true)))
         // And the coordinates themselves, beside the clusters they fell into: the gap runs from
         // where the recording stopped to where it started again, which is what a trip entered to
         // fill it runs between.
@@ -656,7 +657,7 @@ class StayDeriverTest {
             StayDeriver.clusteredEndpointsOf(tracks).map { it.key },
         )
         assertEquals(
-            listOf(listOf(office, office)),
+            listOf(listOf(EndpointFix(office, isStart = true), EndpointFix(office, isStart = false))),
             StayDeriver.derive(tracks, StayDeriver.Params(), flatDistance).clusters.map { it.members },
         )
     }
@@ -700,7 +701,7 @@ class StayDeriverTest {
             StayDeriver.clusteredEndpointsOf(hiddenPair()).map { it.key },
         )
         assertEquals(
-            listOf(listOf(office, office)),
+            listOf(listOf(EndpointFix(office, isStart = true), EndpointFix(office, isStart = false))),
             StayDeriver.derive(hiddenPair(), StayDeriver.Params(), flatDistance).clusters.map { it.members },
         )
     }

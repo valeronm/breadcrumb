@@ -48,6 +48,7 @@ import io.github.valeronm.breadcrumb.data.db.Place
 import io.github.valeronm.breadcrumb.domain.Coordinate
 import io.github.valeronm.breadcrumb.domain.DistanceFn
 import io.github.valeronm.breadcrumb.domain.isNamed
+import io.github.valeronm.breadcrumb.domain.places.EndpointFix
 import io.github.valeronm.breadcrumb.domain.places.PlaceCircle
 import io.github.valeronm.breadcrumb.domain.places.PlaceClusterer
 import io.github.valeronm.breadcrumb.domain.places.PlaceResolver
@@ -120,7 +121,7 @@ private val LINE_BREAK_RUN = Regex("[ \\t]*[\\r\\n]+[ \\t]*")
 internal fun PlaceEditScreen(
     summary: PlaceResolver.PlaceSummary,
     neighbors: List<PlaceMarker>,
-    candidates: List<Coordinate>,
+    candidates: List<EndpointFix>,
     rivals: List<PlaceClusterer.Seed>,
     viewModel: TrackListViewModel,
     snackbarHostState: SnackbarHostState,

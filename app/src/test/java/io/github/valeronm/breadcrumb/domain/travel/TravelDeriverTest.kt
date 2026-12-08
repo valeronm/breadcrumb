@@ -2,6 +2,7 @@ package io.github.valeronm.breadcrumb.domain.travel
 
 import io.github.valeronm.breadcrumb.data.db.Place
 import io.github.valeronm.breadcrumb.domain.Coordinate
+import io.github.valeronm.breadcrumb.domain.asEnds
 import io.github.valeronm.breadcrumb.domain.at
 import io.github.valeronm.breadcrumb.domain.flatDistance
 import io.github.valeronm.breadcrumb.domain.places.PlaceCategory
@@ -39,7 +40,7 @@ class TravelDeriverTest {
 
     /** Cluster per location, in this order — a stay's and a gap's cluster ids index into it. */
     private val known = listOf(home, nearbyHotel, abroad, enRoute, farAbroad, otherHome)
-    private val clusters = PlaceClusterer.cluster(known, distance = flatDistance)
+    private val clusters = PlaceClusterer.cluster(known.asEnds(), distance = flatDistance)
 
     private val offset = TravelDeriver.solarOffsetOf(home.lon)
 
@@ -435,7 +436,7 @@ class TravelDeriverTest {
     }
 
     private fun seededClusters(places: List<Place>) = PlaceClusterer.cluster(
-        known, distance = flatDistance,
+        known.asEnds(), distance = flatDistance,
         seeds = PlaceClusterer.seedsOf(places),
     )
 

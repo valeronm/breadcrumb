@@ -11,6 +11,12 @@ import io.github.valeronm.breadcrumb.domain.timeline.TimelineItem
 import io.github.valeronm.breadcrumb.domain.timeline.Trip
 import io.github.valeronm.breadcrumb.domain.timeline.TripFocus
 import io.github.valeronm.breadcrumb.ui.map.MapInsets
+import io.github.valeronm.breadcrumb.ui.map.OverviewPlace
+import io.github.valeronm.breadcrumb.ui.map.PlaceMarker
+import io.github.valeronm.breadcrumb.ui.map.StayOverlay
+import io.github.valeronm.breadcrumb.ui.map.StayTouching
+import io.github.valeronm.breadcrumb.ui.map.stayFrame
+import io.github.valeronm.breadcrumb.ui.tracks.TouchingTrack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
@@ -61,39 +67,76 @@ class MapTabContentTest {
 
     @Test fun `a trip opened whole emphasizes every part and the places at both its ends`() {
         val emphasis = tripEmphasis(TripFocus.Whole(CHAIN), DAY_ROWS)
-        assertEquals(TripEmphasis(setOf(2L, 3L), setOf(MIDDAY.key, EVENING.key)), emphasis)
+        assertEquals(DayEmphasis(setOf(2L, 3L), setOf(MIDDAY.key, EVENING.key)), emphasis)
     }
 
     @Test fun `a trip's first part keeps the place it left and not the one the trip reaches`() {
         val emphasis = tripEmphasis(TripFocus.Part(CHAIN, CHAIN.parts.first()), DAY_ROWS)
-        assertEquals(TripEmphasis(setOf(2L), setOf(MIDDAY.key)), emphasis)
+        assertEquals(DayEmphasis(setOf(2L), setOf(MIDDAY.key)), emphasis)
     }
 
     @Test fun `a trip's last part keeps the place the trip reaches`() {
         val emphasis = tripEmphasis(TripFocus.Part(CHAIN, CHAIN.parts.last()), DAY_ROWS)
-        assertEquals(TripEmphasis(setOf(3L), setOf(EVENING.key)), emphasis)
+        assertEquals(DayEmphasis(setOf(3L), setOf(EVENING.key)), emphasis)
     }
 
     @Test fun `a trip with a stay at one end alone emphasizes that place alone`() {
         val lone = Trip(track(1))
         val emphasis = tripEmphasis(TripFocus.Part(lone, lone.main), DAY_ROWS)
-        assertEquals(TripEmphasis(setOf(1L), setOf(MIDDAY.key)), emphasis)
+        assertEquals(DayEmphasis(setOf(1L), setOf(MIDDAY.key)), emphasis)
     }
 
     @Test fun `opening a trip frames it, and closing it frames the day again`() {
         val day = MapFraming().framed(DAY, 0)
-        val opened = day.framed(DAY, 0, emphasized = setOf(2L))
-        assertEquals(MapFraming(DAY, pastOpening = false, emphasized = setOf(2L)), opened)
+        val trip = DayEmphasis(setOf(2L), emptySet())
+        val opened = day.framed(DAY, 0, emphasized = trip)
+        assertEquals(MapFraming(DAY, pastOpening = false, emphasized = trip), opened)
         assertEquals(day, opened.framed(DAY, 0))
+    }
+
+    @Test fun `a stay opened with no track beside it on the day frames its place`() {
+        val day = MapFraming().framed(DAY, 0)
+
+        assertNotEquals(day, day.framed(DAY, 0, emphasized = DayEmphasis(emptySet(), setOf(EVENING.key))))
+    }
+
+    @Test fun `a stay keeps its map's places and mutes every track of the day`() {
+        val places = listOf(overview("p:1", visits = 0), overview("p:2", visits = 0))
+
+        val emphasis = stayEmphasis(stayOverlay(highlighted = null), places)
+
+        assertEquals(emptySet<Long>(), emphasis.trackIds)
+        assertEquals(setOf("p:1", "p:2"), emphasis.placeKeys)
+    }
+
+    @Test fun `a stay is framed alone, as its page frames it`() {
+        val place = OverviewPlace(PlaceMarker(Coordinate(1.0, -2.0)), "p:1", visits = 0, radiusM = 80.0)
+        val other = OverviewPlace(PlaceMarker(Coordinate(1.1, -2.0)), "p:2", visits = 0, radiusM = 80.0)
+        val overlay = stayOverlay(highlighted = place, ends = listOf(A))
+
+        assertEquals(stayFrame(listOf(A), listOf(place)), stayEmphasis(overlay, listOf(place, other)).framed)
+    }
+
+    @Test fun `an open stay's places stand in for the day's copies of them, beside the day's others`() {
+        val day = listOf(overview("p:1", visits = 4), overview("p:2", visits = 2))
+        val stay = listOf(overview("p:2", visits = 0), overview("p:3", visits = 0))
+
+        assertEquals(listOf(day[0]) + stay, stayDayPlaces(day, stay))
+    }
+
+    @Test fun `a stay's touching trips leave the day's muted lines, drawn whole over them`() {
+        val touching = TouchingTrack(listOf(line(2)), activityType = "walking", touching = A, boundMs = 0, placeId = null, precedes = true)
+
+        assertEquals(listOf(1L), mutedUnderStay(LINES, listOf(touching)).map { it.trackId })
     }
 
     @Test fun `the credit keeps the day sheet's lowered edge under a trip's taller peek`() {
         val line = CreditLine()
         val day = MapInsets(top = 48, bottom = 100, lowered = 100)
-        assertEquals(day, line.insets(day, tripOpen = false))
+        assertEquals(day, line.insets(day, opened = false))
 
         val trip = MapInsets(top = 48, bottom = 600, lowered = 600)
-        assertEquals(MapInsets(top = 48, bottom = 600, lowered = 100), line.insets(trip, tripOpen = true))
+        assertEquals(MapInsets(top = 48, bottom = 600, lowered = 100), line.insets(trip, opened = true))
     }
 
     @Test fun `a day with nothing opened shows and frames every line`() {
@@ -102,12 +145,12 @@ class MapTabContentTest {
     }
 
     @Test fun `a trip opened over the day mutes the other lines and frames its own`() {
-        val split = dayLineSplit(LINES, TripEmphasis(setOf(2L), emptySet()), drawnFromFixes = false)
+        val split = dayLineSplit(LINES, DayEmphasis(setOf(2L), emptySet()), drawnFromFixes = false)
         assertEquals(listOf(listOf(LINES[1]), listOf(LINES[0]), listOf(LINES[1])), listOf(split.shown, split.muted, split.framed))
     }
 
     @Test fun `a trip drawn from its fixes leaves its day line framed and not drawn`() {
-        val split = dayLineSplit(LINES, TripEmphasis(setOf(2L), emptySet()), drawnFromFixes = true)
+        val split = dayLineSplit(LINES, DayEmphasis(setOf(2L), emptySet()), drawnFromFixes = true)
         assertEquals(listOf(emptyList(), listOf(LINES[0]), listOf(LINES[1])), listOf(split.shown, split.muted, split.framed))
     }
 
@@ -169,7 +212,7 @@ class MapTabContentTest {
 
         val emphasis = tripEmphasis(TripFocus.Part(Trip(live), live), listOf(RECORDING, stay(afterTrackId = 3, EVENING)) + DAY_ROWS.drop(1))
 
-        assertEquals(TripEmphasis(setOf(9L), setOf(EVENING.key)), emphasis)
+        assertEquals(DayEmphasis(setOf(9L), setOf(EVENING.key)), emphasis)
     }
 
     @Test fun `the trip being recorded left the place of the stay its row follows`() {
@@ -208,6 +251,11 @@ class MapTabContentTest {
         )
 
         val LINES = listOf(line(1), line(2))
+
+        fun stayOverlay(highlighted: OverviewPlace?, ends: List<Coordinate> = emptyList()) =
+            StayOverlay(ends.getOrNull(0), ends.getOrNull(1), highlighted, StayTouching(emptyList(), fade = null), endpoints = emptyList(), statedEndpoints = emptyList())
+
+        fun overview(key: String, visits: Int) = OverviewPlace(PlaceMarker(Coordinate(1.0, -2.0)), key, visits)
 
         fun track(id: Long) = TrackSummary(
             id = id, activityType = "walking", startedAt = id * 600_000, endedAt = id * 600_000 + 60_000,

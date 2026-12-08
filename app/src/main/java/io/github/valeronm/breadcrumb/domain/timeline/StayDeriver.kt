@@ -3,6 +3,7 @@ package io.github.valeronm.breadcrumb.domain.timeline
 import io.github.valeronm.breadcrumb.data.db.TrackEndpoints
 import io.github.valeronm.breadcrumb.domain.Coordinate
 import io.github.valeronm.breadcrumb.domain.DistanceFn
+import io.github.valeronm.breadcrumb.domain.places.EndpointFix
 import io.github.valeronm.breadcrumb.domain.places.PlaceClusterer
 import io.github.valeronm.breadcrumb.domain.places.PlaceResolver
 import io.github.valeronm.breadcrumb.domain.recording.EdgeStayDetector
@@ -188,7 +189,7 @@ object StayDeriver {
         val clusterOfEndpoint: Map<Coordinate, Int> by lazy {
             buildMap {
                 clusters.forEachIndexed { index, cluster ->
-                    for (member in cluster.members) put(member, index)
+                    for (member in cluster.members) put(member.at, index)
                 }
             }
         }
@@ -394,7 +395,7 @@ object StayDeriver {
     ): Pair<List<PlaceClusterer.Cluster>, Map<Endpoint, Int>> {
         val endpoints = clusteredEndpointsOf(tracks)
         val clusters = PlaceClusterer.cluster(
-            endpoints.map { it.at },
+            endpoints.map { EndpointFix(it.at, it.isStart) },
             params.placeRadiusM,
             distance,
             seeds = placePins,

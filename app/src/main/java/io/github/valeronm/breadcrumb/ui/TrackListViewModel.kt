@@ -741,6 +741,7 @@ class TrackListViewModel @JvmOverloads constructor(
             touching = Coordinate(lat, lon),
             boundMs = boundMs,
             placeId = placeId,
+            precedes = precedes,
         )
     }
 

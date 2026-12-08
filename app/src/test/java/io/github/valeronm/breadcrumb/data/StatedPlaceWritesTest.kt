@@ -2,6 +2,7 @@ package io.github.valeronm.breadcrumb.data
 
 import io.github.valeronm.breadcrumb.domain.ActivityType
 import io.github.valeronm.breadcrumb.domain.Coordinate
+import io.github.valeronm.breadcrumb.domain.places.EndpointFix
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -98,9 +99,12 @@ class StatedPlaceWritesTest {
         val stated = repository.statedEnds(here = a, elsewhere = listOf(b))
 
         assertEquals(
-            listOf(Coordinate(rows[0].startLat!!, rows[0].startLon!!), Coordinate(rows[1].endLat!!, rows[1].endLon!!)),
+            listOf(
+                EndpointFix(Coordinate(rows[0].startLat!!, rows[0].startLon!!), isStart = true),
+                EndpointFix(Coordinate(rows[1].endLat!!, rows[1].endLon!!), isStart = false),
+            ),
             stated.here,
         )
-        assertEquals(listOf(Coordinate(rows[0].endLat!!, rows[0].endLon!!)), stated.elsewhere)
+        assertEquals(listOf(EndpointFix(Coordinate(rows[0].endLat!!, rows[0].endLon!!), isStart = false)), stated.elsewhere)
     }
 }

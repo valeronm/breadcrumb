@@ -206,10 +206,10 @@ export function deriveStays({
   const endpoints = [];
   tracks.forEach((track, i) => {
     if (track.start && !(i > 0 && noStopBetween(tracks[i - 1], track))) {
-      endpoints.push({ key: endpointKey(track.trackId, true), at: track.start, placeId: track.startPlaceId });
+      endpoints.push({ key: endpointKey(track.trackId, true), at: track.start, isStart: true, placeId: track.startPlaceId });
     }
     if (track.end && !(i + 1 < tracks.length && noStopBetween(track, tracks[i + 1]))) {
-      endpoints.push({ key: endpointKey(track.trackId, false), at: track.end, placeId: track.endPlaceId });
+      endpoints.push({ key: endpointKey(track.trackId, false), at: track.end, isStart: false, placeId: track.endPlaceId });
     }
   });
   const clusters = clusterEndpoints(
@@ -222,6 +222,8 @@ export function deriveStays({
   const clusterOf = new Map();
   clusters.forEach((cluster, ci) => {
     for (const index of cluster.memberIndices) clusterOf.set(endpoints[index].key, ci);
+    // Parallel to members: whether each is a track's start, which the place maps color by.
+    cluster.memberStarts = cluster.memberIndices.map((index) => endpoints[index].isStart);
   });
 
   // Built on the first pair nothing cheaper settles.
@@ -464,7 +466,9 @@ export function resolveClusters(stays, clusters, places) {
       visitCount: visits.get(clusterId) ?? 0,
       anchor: cluster.anchor,
       radiusM: cluster.radiusM,
-      endpoints: cluster.members.map((at, k) => ({ lat: at.lat, lon: at.lon, stated: cluster.memberStated[k] })),
+      endpoints: cluster.members.map((at, k) => ({
+        lat: at.lat, lon: at.lon, isStart: cluster.memberStarts[k], stated: cluster.memberStated[k],
+      })),
     };
   });
 }

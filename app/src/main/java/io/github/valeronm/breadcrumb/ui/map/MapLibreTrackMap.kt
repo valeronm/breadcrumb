@@ -138,7 +138,7 @@ internal fun MapLibreTrackMap(
             addEndPlaceAreas(style, dark)
             style.addSource(GeoJsonSource(END_LINK_SOURCE))
             addConnectorLayer(style, dark, END_LINK_LAYER, END_LINK_SOURCE)
-            addContextLines(style, PART_LINES, dark)
+            addCasedLines(style, PART_LINES)
             addSubjectStops(style)
             addCasedLines(style, TRACK_LINE)
             addEdgeStayLayer(style, dark) // over the line, off its ends
@@ -155,8 +155,8 @@ internal fun MapLibreTrackMap(
                 style.getSourceAs<GeoJsonSource>(END_PLACE_SOURCE)?.setGeoJson(endPlaceCollection(endPlaces))
             }
             SourceFeed(END_LINK_SOURCE, endLinks) { endLinkCollection(endLinks) }
-            ContextLineBuild(PART_LINES, contextParts, partArgb, activity, smoothed) {
-                partLines(contextParts, partArgb, activity, smoothed)
+            CasedLineBuild(PART_LINES, contextParts, partArgb, activity, smoothed) {
+                partLines(contextParts, partArgb, activity, smoothed).map { it.muted(mutedKeep(dark), landArgb(dark)) }
             }
             SubjectStopsFeed(subject)
             val colors = subjectTrackColors(subject)

@@ -2,6 +2,7 @@ package io.github.valeronm.breadcrumb.domain.timeline
 
 import io.github.valeronm.breadcrumb.domain.ActivityType
 import io.github.valeronm.breadcrumb.domain.Coordinate
+import io.github.valeronm.breadcrumb.domain.asEnds
 import io.github.valeronm.breadcrumb.domain.at
 import io.github.valeronm.breadcrumb.domain.atlas.CityAtlas
 import io.github.valeronm.breadcrumb.domain.flatDistance
@@ -28,7 +29,7 @@ class HistoryClocksTest {
         CityAtlas.City(name = "Town", country = "XX", zone = zone, population = 1_000, distanceM = 0.0, row = 0)
 
     private fun clustersOver(vararg endpoints: Coordinate, seeds: List<PlaceClusterer.Seed> = emptyList()) =
-        PlaceClusterer.cluster(endpoints.toList(), distance = flatDistance, seeds = seeds)
+        PlaceClusterer.cluster(endpoints.toList().asEnds(), distance = flatDistance, seeds = seeds)
 
     private fun clocks(
         clusters: List<PlaceClusterer.Cluster>,

@@ -13,6 +13,7 @@ import io.github.valeronm.breadcrumb.data.db.TrackSummary
 import io.github.valeronm.breadcrumb.data.export.GpxParser
 import io.github.valeronm.breadcrumb.domain.ActivityType
 import io.github.valeronm.breadcrumb.domain.Coordinate
+import io.github.valeronm.breadcrumb.domain.places.EndpointFix
 import io.github.valeronm.breadcrumb.domain.places.PlaceClusterer
 import io.github.valeronm.breadcrumb.domain.recording.EdgeStayDetector
 import io.github.valeronm.breadcrumb.domain.recording.RecordingFixes
@@ -678,18 +679,18 @@ class TrackRepository(
             for (track in dao.statedTo(chunk)) rows[track.id] = track
         }
         val wanted = elsewhere.toHashSet()
-        val atHere = mutableListOf<Coordinate>()
-        val atElsewhere = mutableListOf<Coordinate>()
-        fun file(placeId: Long?, lat: Double?, lon: Double?) {
+        val atHere = mutableListOf<EndpointFix>()
+        val atElsewhere = mutableListOf<EndpointFix>()
+        fun file(placeId: Long?, lat: Double?, lon: Double?, isStart: Boolean) {
             if (lat == null || lon == null) return
             when (placeId) {
-                here -> atHere += Coordinate(lat, lon)
-                in wanted -> atElsewhere += Coordinate(lat, lon)
+                here -> atHere += EndpointFix(Coordinate(lat, lon), isStart)
+                in wanted -> atElsewhere += EndpointFix(Coordinate(lat, lon), isStart)
             }
         }
         for (track in rows.values) {
-            file(track.startPlaceId, track.startLat, track.startLon)
-            file(track.endPlaceId, track.endLat, track.endLon)
+            file(track.startPlaceId, track.startLat, track.startLon, isStart = true)
+            file(track.endPlaceId, track.endLat, track.endLon, isStart = false)
         }
         return PlaceClusterer.Stated(atHere, atElsewhere)
     }

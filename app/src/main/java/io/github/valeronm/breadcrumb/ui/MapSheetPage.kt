@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,9 +29,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -417,5 +424,28 @@ private fun SlimDragHandle(modifier: Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(width = 32.dp, height = 4.dp).background(MaterialTheme.colorScheme.onSurfaceVariant, CircleShape))
+    }
+}
+
+/**
+ * A map sheet's header, for a page with no top bar: [title] over [span], centered between [leading] and [trailing], and
+ * a close button.
+ */
+@Composable
+internal fun SheetHeader(
+    onClose: () -> Unit,
+    leading: @Composable RowScope.() -> Unit,
+    span: @Composable () -> Unit,
+    trailing: @Composable RowScope.() -> Unit = {},
+    title: @Composable () -> Unit,
+) {
+    Row(Modifier.padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        leading()
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            ProvideTextStyle(MaterialTheme.typography.titleLarge, title)
+            ProvideTextStyle(MaterialTheme.typography.bodyMedium, span)
+        }
+        trailing()
+        IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.common_close)) }
     }
 }

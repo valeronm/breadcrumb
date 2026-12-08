@@ -1,5 +1,6 @@
 package io.github.valeronm.breadcrumb.domain
 
+import io.github.valeronm.breadcrumb.domain.places.EndpointFix
 import io.github.valeronm.breadcrumb.domain.tracks.TrackOrigin
 import kotlin.math.asin
 import kotlin.math.cos
@@ -89,3 +90,6 @@ internal fun trackEndpoints(id: Long, startedAt: Long, endedAt: Long, fromMeters
         hidesStayBefore = false,
         hidesStayAfter = false,
     )
+
+/** These locations as track endpoints, for a suite whose cases a start and an end decide alike. */
+fun List<Coordinate>.asEnds(): List<EndpointFix> = map { EndpointFix(it, isStart = false) }

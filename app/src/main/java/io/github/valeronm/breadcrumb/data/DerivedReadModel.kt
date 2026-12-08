@@ -7,6 +7,7 @@ import io.github.valeronm.breadcrumb.data.db.Place
 import io.github.valeronm.breadcrumb.data.db.TrackEndpoints
 import io.github.valeronm.breadcrumb.data.db.TrackSummary
 import io.github.valeronm.breadcrumb.domain.Coordinate
+import io.github.valeronm.breadcrumb.domain.places.EndpointFix
 import io.github.valeronm.breadcrumb.domain.places.PlaceClusterer
 import io.github.valeronm.breadcrumb.domain.timeline.StayDeriver
 import io.github.valeronm.breadcrumb.util.DebugLog
@@ -67,7 +68,7 @@ internal object DerivedReadModel {
 
         val membersByCluster = stored.members.groupBy { it.clusterId }
         val clusters = ordered.map { row ->
-            val locations = membersByCluster[row.id].orEmpty().map { Coordinate(it.lat, it.lon) }
+            val locations = membersByCluster[row.id].orEmpty().map { EndpointFix(Coordinate(it.lat, it.lon), it.isStart) }
             PlaceClusterer.Cluster(
                 anchor = Coordinate(row.anchorLat, row.anchorLon),
                 placing = PlaceClusterer.Sums(row.sumLat, row.sumLon, row.memberCount),

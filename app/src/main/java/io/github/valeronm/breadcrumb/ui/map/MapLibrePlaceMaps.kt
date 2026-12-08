@@ -12,6 +12,7 @@ import io.github.valeronm.breadcrumb.data.db.Place
 import io.github.valeronm.breadcrumb.domain.Coordinate
 import io.github.valeronm.breadcrumb.domain.isNamed
 import io.github.valeronm.breadcrumb.domain.pin
+import io.github.valeronm.breadcrumb.domain.places.EndpointFix
 import io.github.valeronm.breadcrumb.domain.places.PlaceCategory
 import io.github.valeronm.breadcrumb.domain.places.PlaceClusterer
 import io.github.valeronm.breadcrumb.domain.places.PlaceResolver
@@ -87,7 +88,7 @@ internal fun rememberNeighborhood(
 internal fun MapLibrePlaceMap(
     center: PlaceMarker,
     radiusM: Double,
-    endpoints: List<Coordinate>,
+    endpoints: List<EndpointFix>,
     modifier: Modifier = Modifier,
     neighbors: List<PlaceMarker> = emptyList(),
     // When set, its dots replace [endpoints] and the plain neighbor dots. Only the winnable ones are
@@ -144,13 +145,22 @@ private const val PLACE_CIRCLE_LINE = "place-circle-line"
 private const val PLACE_MARKER_SOURCE = "place-marker-src"
 private const val PLACE_MARKER_LAYER = "place-marker-layer"
 private const val IMG_NEIGHBOR = "marker-neighbor"
-internal const val IMG_ASSIGNED = "marker-assigned"
+private const val IMG_ASSIGNED_START = "marker-assigned-start"
+private const val IMG_ASSIGNED_END = "marker-assigned-end"
 private const val IMG_ASSIGNED_NEIGHBOR = "marker-assigned-neighbor"
 
-internal const val IMG_ENDPOINT = "marker-endpoint"
+private const val IMG_ENDPOINT_START = "marker-endpoint-start"
+private const val IMG_ENDPOINT_END = "marker-endpoint-end"
 
-internal fun addEndpointDotImage(ctx: Context, style: Style) {
-    style.addImage(IMG_ENDPOINT, shadowedBitmap(ctx, R.drawable.ic_marker_endpoint, MarkerShadow.EVIDENCE))
+/** An endpoint's dot: green where a track started, red where one ended, as a trip's own ends are drawn. */
+internal fun endpointIcon(isStart: Boolean): String = if (isStart) IMG_ENDPOINT_START else IMG_ENDPOINT_END
+
+/** An endpoint stated to the place: [endpointIcon]'s color, as a ring. */
+internal fun statedIcon(isStart: Boolean): String = if (isStart) IMG_ASSIGNED_START else IMG_ASSIGNED_END
+
+internal fun addEndpointDotImages(ctx: Context, style: Style) {
+    style.addImage(IMG_ENDPOINT_START, shadowedBitmap(ctx, R.drawable.ic_marker_start, MarkerShadow.EVIDENCE))
+    style.addImage(IMG_ENDPOINT_END, shadowedBitmap(ctx, R.drawable.ic_marker_end, MarkerShadow.EVIDENCE))
 }
 
 internal fun addUnnamedDotImages(ctx: Context, style: Style) {
@@ -159,8 +169,9 @@ internal fun addUnnamedDotImages(ctx: Context, style: Style) {
     style.addImage(IMG_UNNAMED_IMPORTED, shadowedBitmap(ctx, R.drawable.ic_marker_unnamed_imported, MarkerShadow.EVIDENCE))
 }
 
-internal fun addStatedRingImage(ctx: Context, style: Style) {
-    style.addImage(IMG_ASSIGNED, shadowedBitmap(ctx, R.drawable.ic_marker_assigned, MarkerShadow.EVIDENCE))
+internal fun addStatedRingImages(ctx: Context, style: Style) {
+    style.addImage(IMG_ASSIGNED_START, shadowedBitmap(ctx, R.drawable.ic_marker_assigned_start, MarkerShadow.EVIDENCE))
+    style.addImage(IMG_ASSIGNED_END, shadowedBitmap(ctx, R.drawable.ic_marker_assigned_end, MarkerShadow.EVIDENCE))
 }
 
 private fun addPlaceLayers(ctx: Context, style: Style, dark: Boolean) {
@@ -169,9 +180,9 @@ private fun addPlaceLayers(ctx: Context, style: Style, dark: Boolean) {
     addContextCircleLayers(style, dark, PLACE_RIVAL_SOURCE, PLACE_RIVAL_FILL, PLACE_RIVAL_LINE)
     style.addSource(GeoJsonSource(PLACE_CIRCLE_SOURCE))
     addCaptureCircleLayers(style, PLACE_CIRCLE_SOURCE, PLACE_CIRCLE_FILL, PLACE_CIRCLE_LINE)
-    addEndpointDotImage(ctx, style)
+    addEndpointDotImages(ctx, style)
     style.addImage(IMG_NEIGHBOR, shadowedBitmap(ctx, R.drawable.ic_marker_neighbor, MarkerShadow.EVIDENCE))
-    addStatedRingImage(ctx, style)
+    addStatedRingImages(ctx, style)
     style.addImage(
         IMG_ASSIGNED_NEIGHBOR,
         shadowedBitmap(ctx, R.drawable.ic_marker_assigned_neighbor, MarkerShadow.EVIDENCE),
@@ -188,7 +199,7 @@ private fun addPlaceLayers(ctx: Context, style: Style, dark: Boolean) {
  * pin marker last so it draws on top.
  */
 private fun placeMarkerCollection(
-    endpoints: List<Coordinate>,
+    endpoints: List<EndpointFix>,
     neighbors: List<PlaceMarker>,
     capture: PlaceClusterer.CaptureScan?,
     center: PlaceMarker,
@@ -201,12 +212,12 @@ private fun placeMarkerCollection(
         features.add(neighborFeature(n))
     }
     if (capture != null) {
-        capture.winnable.forEach { features.add(endpointFeature(it.location, IMG_NEIGHBOR, distanceM = it.distanceM)) }
-        capture.conceded.forEach { features.add(endpointFeature(it, IMG_NEIGHBOR)) }
-        capture.held.forEach { features.add(endpointFeature(it.location, IMG_ASSIGNED)) }
-        capture.heldElsewhere.forEach { features.add(endpointFeature(it, IMG_ASSIGNED_NEIGHBOR)) }
+        capture.winnable.forEach { features.add(endpointFeature(it.end.at, endpointIcon(it.end.isStart), distanceM = it.distanceM)) }
+        capture.conceded.forEach { features.add(endpointFeature(it.at, IMG_NEIGHBOR)) }
+        capture.held.forEach { features.add(endpointFeature(it.end.at, statedIcon(it.end.isStart))) }
+        capture.heldElsewhere.forEach { features.add(endpointFeature(it.at, IMG_ASSIGNED_NEIGHBOR)) }
     } else {
-        endpoints.forEach { features.add(endpointFeature(it, IMG_ENDPOINT)) }
+        endpoints.forEach { features.add(endpointFeature(it.at, endpointIcon(it.isStart))) }
     }
     // A pin whether or not the row exists yet — this map shows what saving would produce, and saving
     // produces a pin. Said through the rule's own `unnamed` seam rather than around it: an untagged
@@ -232,7 +243,8 @@ private fun neighborFeature(n: PlaceMarker): Feature = endpointFeature(
 
 /**
  * The marker layer's icon property: only features carrying a distance (the scan's winnable dots)
- * resolve against the radius; the rest keep their written icon. Keyed on the property being
+ * resolve against the radius, keeping their written icon inside it and taking a neighbor's dot
+ * outside; the rest keep their written icon. Keyed on the property being
  * *present*, not a sentinel icon name — that shares the image ids' value space (an image id "auto"
  * would break it). A radius change costs only this rebuild; correct with or without a scan, so
  * installed unconditionally.
@@ -242,7 +254,7 @@ private fun markerIconProperty(radiusM: Double) = PropertyFactory.iconImage(
         Expression.has(DISTANCE_KEY),
         Expression.switchCase(
             Expression.lte(Expression.get(DISTANCE_KEY), Expression.literal(radiusM)),
-            Expression.literal(IMG_ENDPOINT),
+            Expression.get(ICON_KEY),
             Expression.literal(IMG_NEIGHBOR),
         ),
         Expression.get(ICON_KEY),

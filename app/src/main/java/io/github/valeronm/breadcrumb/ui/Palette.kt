@@ -9,8 +9,6 @@ import io.github.valeronm.breadcrumb.domain.ActivityType
 import io.github.valeronm.breadcrumb.domain.places.PlaceCategory
 import io.github.valeronm.breadcrumb.domain.places.PlaceCategoryGroup
 
-internal const val INTERVAL_END_ARGB: Int = 0xFF1E88E5.toInt()
-
 /**
  * A color per activity, wherever movement is drawn. The place palette shares its screens and its
  * hues may sit close to these: shape tells a kind of travel from a kind of stop, not color.

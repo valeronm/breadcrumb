@@ -67,11 +67,33 @@ class HomeTabChoiceTest {
     @Test fun `a trip left open on the Map tab closes when the Timeline moved the day`() {
         app()
         tabs.select(HomeTab.MAP)
-        mapTab.selection = TripSelection(trackId = 1, whole = false)
+        mapTab.openTrip(TripSelection(trackId = 1, whole = false))
         tabs.select(HomeTab.TIMELINE)
         shared.list.read = { earlier }
 
         tabs.select(HomeTab.MAP)
+
+        assertNull(mapTab.selection)
+    }
+
+    @Test fun `a stay left open on the Map tab closes when the Timeline moved the day`() {
+        app()
+        tabs.select(HomeTab.MAP)
+        mapTab.openStay(afterTrackId = 1)
+        tabs.select(HomeTab.TIMELINE)
+        shared.list.read = { earlier }
+
+        tabs.select(HomeTab.MAP)
+
+        assertNull(mapTab.opened)
+    }
+
+    @Test fun `opening a stay on the Map tab closes the trip open there`() {
+        app()
+        tabs.select(HomeTab.MAP)
+        mapTab.openTrip(TripSelection(trackId = 1, whole = false))
+
+        mapTab.openStay(afterTrackId = 1)
 
         assertNull(mapTab.selection)
     }

@@ -24,8 +24,8 @@ export const pinImageId = (code, glyphed) =>
 
 export const DIAMOND_IMAGE = "place-diamond";
 export const PIN_ROOM_IMAGE = "place-pin-room";
-export const ENDPOINT_IMAGE = "place-endpoint";
-export const STATED_ENDPOINT_IMAGE = "place-endpoint-stated";
+export const endpointImageId = (isStart, stated) =>
+  `place-endpoint-${isStart ? "start" : "end"}${stated ? "-stated" : ""}`;
 
 let drawn = null;
 
@@ -44,8 +44,11 @@ export function pinImages() {
   // Empty and the size of a full-size pin's halo, the room names give way to.
   const room = Math.max(1, Math.round(2 * PIN_RADIUS * ratio));
   drawn.images.push([PIN_ROOM_IMAGE, new ImageData(room, room)]);
-  drawn.images.push([ENDPOINT_IMAGE, endpointImage(false, ratio)]);
-  drawn.images.push([STATED_ENDPOINT_IMAGE, endpointImage(true, ratio)]);
+  for (const isStart of [true, false]) {
+    for (const stated of [false, true]) {
+      drawn.images.push([endpointImageId(isStart, stated), endpointImage(isStart, stated, ratio)]);
+    }
+  }
   return drawn;
 }
 
@@ -72,17 +75,19 @@ function drawImage(size, ratio, draw) {
   return ctx.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-// A place's track ends as the app draws them (ic_marker_endpoint, ic_marker_assigned): a 12 px
-// image of a 24-unit viewport, a blue dot in a white halo, and an end stated to the place as a ring
-// of that blue. The shadow is the lighter one the app gives evidence, under the subject's.
+// A place's track ends as the app draws them (ic_marker_start, ic_marker_end and their
+// ic_marker_assigned_ rings): a 12 px image of a 24-unit viewport, a dot in a white halo, green where
+// a track started and red where one ended, and an end stated to the place as a ring of that color.
+// The shadow is the lighter one the app gives evidence, under the subject's.
 const ENDPOINT_SIZE = 12;
-const ENDPOINT_BLUE = "#5B9BF0";
+const START_GREEN = "#2E7D32";
+const END_RED = "#C62828";
 const EVIDENCE_BLUR = 1.5;
 const EVIDENCE_DROP = 1;
 const EVIDENCE_ALPHA = 60 / 255;
 const ENDPOINT_PAD = Math.ceil(EVIDENCE_BLUR * 2 + EVIDENCE_DROP);
 
-function endpointImage(stated, ratio) {
+function endpointImage(isStart, stated, ratio) {
   const size = ENDPOINT_SIZE + ENDPOINT_PAD * 2;
   return drawImage(size, ratio, (ctx) => {
     const center = size / 2;
@@ -93,7 +98,7 @@ function endpointImage(stated, ratio) {
     ctx.fillStyle = "white";
     circle(ctx, center, 11 * unit);
     ctx.shadowColor = "transparent";
-    ctx.fillStyle = ENDPOINT_BLUE;
+    ctx.fillStyle = isStart ? START_GREEN : END_RED;
     ctx.beginPath();
     ctx.arc(center, center, 8 * unit, 0, Math.PI * 2);
     if (stated) ctx.arc(center, center, 4 * unit, 0, Math.PI * 2);

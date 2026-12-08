@@ -9,7 +9,7 @@
         android:strokeColor="#FFFFFF"
         android:strokeLineJoin="round"
         android:strokeWidth="5" />
-    <!-- Slate diamond, apart from the round blue endpoint dots it sits among. -->
+    <!-- Slate diamond, apart from the round green and red endpoint dots it sits among. -->
     <path
         android:fillColor="#455A64"
         android:fillType="evenOdd"

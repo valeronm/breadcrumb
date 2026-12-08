@@ -45,7 +45,6 @@ import io.github.valeronm.breadcrumb.domain.tracks.TrackMerge
 import io.github.valeronm.breadcrumb.domain.tracks.TrackOrigin
 import io.github.valeronm.breadcrumb.ui.BackNavIcon
 import io.github.valeronm.breadcrumb.ui.BusyLabel
-import io.github.valeronm.breadcrumb.ui.INTERVAL_END_ARGB
 import io.github.valeronm.breadcrumb.ui.MapSheetPage
 import io.github.valeronm.breadcrumb.ui.PickerTitle
 import io.github.valeronm.breadcrumb.ui.PlaceChoice
@@ -297,7 +296,7 @@ private fun GapMap(
         originPlace = ends[0],
         destinationPlace = ends[1],
         continuing = continuing,
-        continuingArgb = INTERVAL_END_ARGB.takeIf { proposal == null },
+        continuingAsTrackEnds = proposal == null,
         onLongPress = {},
         onPlaceTap = { _, _ -> },
         frameKey = frameKey,

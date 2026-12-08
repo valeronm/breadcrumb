@@ -1,5 +1,6 @@
 package io.github.valeronm.breadcrumb.domain.timeline
 
+import io.github.valeronm.breadcrumb.domain.asEnds
 import io.github.valeronm.breadcrumb.domain.at
 import io.github.valeronm.breadcrumb.domain.atlas.CityAtlas
 import io.github.valeronm.breadcrumb.domain.flatDistance
@@ -18,7 +19,7 @@ class AtlasCitiesTest {
         val pin = at(0.0)
         val visits = at(300.0)
         val cluster = PlaceClusterer.cluster(
-            listOf(visits, visits),
+            listOf(visits, visits).asEnds(),
             distance = flatDistance,
             seeds = listOf(PlaceClusterer.Seed(pin, 400.0, placeId = 1L, named = true)),
         ).single()

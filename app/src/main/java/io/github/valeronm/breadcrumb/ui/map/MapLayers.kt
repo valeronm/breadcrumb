@@ -28,6 +28,7 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
 import org.maplibre.geojson.Polygon
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
 
 /*
@@ -380,17 +381,26 @@ internal fun circleFeature(center: Coordinate, radiusM: Double): Feature {
 
 /** [e] displaced by meters north/east — flat-earth, fine at circle scale. */
 internal fun offsetMeters(e: Coordinate, northM: Double, eastM: Double): Coordinate = Coordinate(
-    lat = e.lat + northM / 111_320.0,
-    lon = e.lon + eastM / (111_320.0 * cos(Math.toRadians(e.lat))),
+    lat = e.lat + northM / M_PER_DEGREE,
+    lon = e.lon + eastM / (M_PER_DEGREE * cos(Math.toRadians(e.lat))),
 )
+
+/** How far [b] lies from [a] on [offsetMeters]'s flat earth. */
+internal fun flatMeters(a: Coordinate, b: Coordinate): Double =
+    hypot((b.lat - a.lat) * M_PER_DEGREE, (b.lon - a.lon) * M_PER_DEGREE * cos(Math.toRadians(a.lat)))
+
+private const val M_PER_DEGREE = 111_320.0
 
 /** Fits the camera to the capture circle [radiusM] around [center] — the ring is the subject. */
 internal fun placeFrame(map: MapLibreMap, center: Coordinate, radiusM: Double): CameraUpdate =
     boundsUpdate(LatLngBounds.Builder().includes(squareAround(center, radiusM)).build(), 64, covered(map))
 
 /** The north-east and south-west corners of the square [radiusM] out from [center] on each side. */
-internal fun squareAround(center: Coordinate, radiusM: Double): List<LatLng> =
-    listOf(offsetMeters(center, radiusM, radiusM), offsetMeters(center, -radiusM, -radiusM)).map(Coordinate::toLatLng)
+internal fun squareAround(center: Coordinate, radiusM: Double): List<LatLng> = squareCorners(center, radiusM).map(Coordinate::toLatLng)
+
+/** [squareAround]'s corners, as coordinates. */
+internal fun squareCorners(center: Coordinate, radiusM: Double): List<Coordinate> =
+    listOf(offsetMeters(center, radiusM, radiusM), offsetMeters(center, -radiusM, -radiusM))
 
 /** One width for every line drawn as a trip's path, so a preview and the saved track match. */
 internal const val TRACK_LINE_WIDTH = 3f

@@ -2,6 +2,7 @@ package io.github.valeronm.breadcrumb.domain.travel
 
 import io.github.valeronm.breadcrumb.data.db.Place
 import io.github.valeronm.breadcrumb.domain.Coordinate
+import io.github.valeronm.breadcrumb.domain.asEnds
 import io.github.valeronm.breadcrumb.domain.atlas.CityAtlas
 import io.github.valeronm.breadcrumb.domain.atlas.TestCity
 import io.github.valeronm.breadcrumb.domain.atlas.TwinTowns
@@ -59,7 +60,7 @@ class VisitedWorldTest {
         nowMs: Long = day1 + 30 * day,
         atlas: CityAtlas = this.atlas,
     ): List<Country> {
-        val clusters = PlaceClusterer.cluster(clusterAt.map(::at), distance = flatDistance, seeds = PlaceClusterer.seedsOf(places))
+        val clusters = PlaceClusterer.cluster(clusterAt.map(::at).asEnds(), distance = flatDistance, seeds = PlaceClusterer.seedsOf(places))
         val names = TravelNaming.ClusterNames(places) { atlas.naming(it.atlasPoint.lat, it.atlasPoint.lon, flatDistance) }
         return VisitedWorld.of(
             TravelDeriver.Timeline(StayDeriver.Derivation(stays, clusters), tracks),

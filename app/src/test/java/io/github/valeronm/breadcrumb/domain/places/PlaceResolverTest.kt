@@ -2,6 +2,7 @@ package io.github.valeronm.breadcrumb.domain.places
 
 import io.github.valeronm.breadcrumb.data.db.Place
 import io.github.valeronm.breadcrumb.domain.Coordinate
+import io.github.valeronm.breadcrumb.domain.asEnds
 import io.github.valeronm.breadcrumb.domain.at
 import io.github.valeronm.breadcrumb.domain.atlas.CityAtlas
 import io.github.valeronm.breadcrumb.domain.flatDistance
@@ -42,7 +43,7 @@ class PlaceResolverTest {
     /** [locations] clustered against [places]' pins — the seeding production does. */
     private fun clusterAt(locations: List<Coordinate>, places: List<Place>) =
         PlaceClusterer.cluster(
-            locations, distance = flatDistance,
+            locations.asEnds(), distance = flatDistance,
             seeds = places.map { PlaceClusterer.Seed(it.pin, PIN_RADIUS) },
         )
 
@@ -254,7 +255,7 @@ class PlaceResolverTest {
         val summaries = PlaceResolver.summarize(StayDeriver.Derivation(stays, clusters), places, NOW)
         val passThrough = summaries.single { !it.isNamed && it.visitCount == 0 }
         assertEquals(at(1200.0), passThrough.pin)
-        assertEquals(listOf(at(1200.0)), passThrough.endpoints)
+        assertEquals(listOf(at(1200.0)), passThrough.endpoints.map { it.at })
         assertNull(passThrough.lastSeenMs)
         assertEquals(0L, passThrough.totalMs)
     }
@@ -432,7 +433,7 @@ class PlaceResolverTest {
         // enough to take the far endpoint has a middle worth moving to, and one that reaches only
         // what is already under the pin does not — same scan, so the radius is what decides.
         val scan = PlaceClusterer.scanCapture(
-            listOf(at(0.0), at(600.0)), at(0.0), 1_000.0, PlaceClusterer.Contest(emptyList()), flatDistance,
+            listOf(at(0.0), at(600.0)).asEnds(), at(0.0), 1_000.0, PlaceClusterer.Contest(emptyList()), flatDistance,
         )
         fun targetAt(radiusM: Double) = PlaceResolver.recenterTarget(at(0.0), scan, radiusM, flatDistance)
 
@@ -492,7 +493,7 @@ class PlaceResolverTest {
     @Test fun `candidates are the subject's own endpoints plus every neighbor's`() {
         // The subject's own are in there: they are what it already holds, and a preview that left
         // them out would show a radius losing what it never had at stake.
-        assertEquals(listOf(at(0.0), at(400.0), at(800.0)), homeNeighborhood().candidates)
+        assertEquals(listOf(at(0.0), at(400.0), at(800.0)).asEnds(), homeNeighborhood().candidates)
     }
 
     // --- reacquire -----------------------------------------------------------

@@ -7,6 +7,11 @@ import io.github.valeronm.breadcrumb.domain.places.PlaceResolver
 import io.github.valeronm.breadcrumb.domain.timeline.TimelineItem
 import io.github.valeronm.breadcrumb.domain.timeline.TripFocus
 import io.github.valeronm.breadcrumb.ui.map.MapInsets
+import io.github.valeronm.breadcrumb.ui.map.OverviewPlace
+import io.github.valeronm.breadcrumb.ui.map.StayOverlay
+import io.github.valeronm.breadcrumb.ui.map.stayFrame
+import io.github.valeronm.breadcrumb.ui.map.stayFramedPlaces
+import io.github.valeronm.breadcrumb.ui.tracks.TouchingTrack
 import java.time.LocalDate
 
 /** The trip opened over the day: the track tapped, and whether as the whole trip it is part of. */
@@ -74,15 +79,15 @@ internal fun mapTabFrame(
 
 /**
  * [home] counts the open tab tapped again, each tap framing the day anew even where it is already shown. [emphasized]
- * are the tracks of the trip opened over the day, framed in the day's place.
+ * is what the trip or stay opened over the day keeps, framed in the day's place.
  */
 internal data class MapFraming(
     val day: LocalDate? = null,
     val pastOpening: Boolean = false,
     val home: Int = 0,
-    val emphasized: Set<Long> = emptySet(),
+    val emphasized: DayEmphasis? = null,
 ) {
-    fun framed(next: LocalDate, home: Int, emphasized: Set<Long> = emptySet()): MapFraming = when {
+    fun framed(next: LocalDate, home: Int, emphasized: DayEmphasis? = null): MapFraming = when {
         next != day -> MapFraming(next, pastOpening = day != null, home = home, emphasized = emphasized)
         home != this.home || emphasized != this.emphasized -> copy(home = home, emphasized = emphasized)
         else -> this
@@ -90,23 +95,45 @@ internal data class MapFraming(
 }
 
 /**
- * A trip opened over its day: the tracks in [trackIds] and the places in [placeKeys] draw as they do with nothing
- * opened, and the rest of the day is muted.
+ * A trip or stay opened over its day: the tracks in [trackIds] and the places in [placeKeys] draw as they do with
+ * nothing opened, and the rest of the day is muted. [framed], if any, is framed in place of what it keeps.
  */
-internal data class TripEmphasis(val trackIds: Set<Long>, val placeKeys: Set<String>)
+internal data class DayEmphasis(val trackIds: Set<Long>, val placeKeys: Set<String>, val framed: List<Coordinate>? = null)
 
 /**
  * What [focus] emphasizes among the day's rows: the tracks it shows, and the places of the stays beside the trip's row
  * at the ends it shows. A part inside a trip has no stay at the end where the trip goes on.
  */
-internal fun tripEmphasis(focus: TripFocus, newestFirst: List<TimelineItem>): TripEmphasis {
+internal fun tripEmphasis(focus: TripFocus, newestFirst: List<TimelineItem>): DayEmphasis {
     val shown = focus.shownTrip.parts
     val row = rowOf(focus.trip.main.id, newestFirst)
 
     fun placeBeside(offset: Int) = newestFirst.getOrNull(row + offset)?.stayedPlace?.key
     val left = if (row >= 0 && shown.first().id == focus.trip.parts.first().id) placeBeside(1) else null
     val reached = if (row >= 0 && shown.last().id == focus.trip.parts.last().id) placeBeside(-1) else null
-    return TripEmphasis(shown.mapTo(HashSet()) { it.id }, setOfNotNull(left, reached))
+    return DayEmphasis(shown.mapTo(HashSet()) { it.id }, setOfNotNull(left, reached))
+}
+
+/**
+ * What a stay drawn as [overlay] among its map's [places] emphasizes: those places, framed as its page frames them.
+ * Every track of the day is muted, the stay's map drawing the ones that arrive and leave.
+ */
+internal fun stayEmphasis(overlay: StayOverlay, places: List<OverviewPlace>): DayEmphasis = DayEmphasis(
+    emptySet(),
+    places.mapTo(HashSet()) { it.key },
+    stayFrame(overlay.ends, stayFramedPlaces(places, overlay.highlighted?.key)),
+)
+
+/** The places drawn with a stay open over the day: the stay's [stayPlaces], and the day's places it has no copy of. */
+internal fun stayDayPlaces(dayPlaces: List<OverviewPlace>, stayPlaces: List<OverviewPlace>): List<OverviewPlace> {
+    val stayKeys = stayPlaces.mapTo(HashSet()) { it.key }
+    return dayPlaces.filter { it.key !in stayKeys } + stayPlaces
+}
+
+/** The day's [muted] lines but the [touching] trips', which a stay draws whole over the day. */
+internal fun mutedUnderStay(muted: List<JourneyLine>, touching: List<TouchingTrack>): List<JourneyLine> {
+    val touchingIds = touching.flatMapTo(HashSet()) { track -> track.lines.map { it.trackId } }
+    return muted.filter { it.trackId !in touchingIds }
 }
 
 /** The place the trip [trackId] is part of left, from the stay beside its row among [newestFirst]. */
@@ -127,14 +154,14 @@ private fun rowOf(trackId: Long, newestFirst: List<TimelineItem>): Int = newestF
 }
 
 /**
- * Where the map's credit sits on the tab: at the day sheet's lowered edge, which it keeps while a trip's taller peek
- * stands in the day's place and covers it.
+ * Where the map's credit sits on the tab: at the day sheet's lowered edge, which it keeps while a trip's or stay's
+ * taller peek stands in the day's place and covers it.
  */
 internal class CreditLine {
     private var dayLowered = 0
 
-    fun insets(actual: MapInsets, tripOpen: Boolean): MapInsets =
-        if (tripOpen) actual.copy(lowered = dayLowered) else actual.also { dayLowered = it.lowered }
+    fun insets(actual: MapInsets, opened: Boolean): MapInsets =
+        if (opened) actual.copy(lowered = dayLowered) else actual.also { dayLowered = it.lowered }
 }
 
 /**
@@ -147,7 +174,7 @@ internal class DayLineSplit(val shown: List<JourneyLine>, val muted: List<Journe
  * With no [emphasis] the whole day is shown and framed. A trip opened over the day mutes the rest; where its track is
  * [drawnFromFixes], the map's subject line stands in for the day's line for it, which is only framed.
  */
-internal fun dayLineSplit(lines: List<JourneyLine>, emphasis: TripEmphasis?, drawnFromFixes: Boolean): DayLineSplit =
+internal fun dayLineSplit(lines: List<JourneyLine>, emphasis: DayEmphasis?, drawnFromFixes: Boolean): DayLineSplit =
     if (emphasis == null) {
         DayLineSplit(lines, emptyList(), lines)
     } else {

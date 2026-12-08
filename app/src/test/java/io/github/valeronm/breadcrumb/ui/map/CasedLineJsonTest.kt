@@ -3,7 +3,10 @@ package io.github.valeronm.breadcrumb.ui.map
 import io.github.valeronm.breadcrumb.domain.Coordinate
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.LineString
 import java.io.StringWriter
 
 class CasedLineJsonTest {
@@ -42,6 +45,19 @@ class CasedLineJsonTest {
         )
         assertEquals(features.joinToString(",", """{"type":"FeatureCollection","features":[""", "]}"), written)
     }
+
+    @Test fun `a great-circle line is drawn along its arcs`() = runTest {
+        val line = CasedLine(listOf(Coordinate(10.0, 0.0), Coordinate(50.0, 40.0)), intArrayOf(RED), BooleanArray(2), unmeasured = false, greatCircleLegs = true)
+
+        val written = StringWriter().also { casedLineJson(listOf(line), zoom = 0, it) }.toString()
+
+        val drawn = (FeatureCollection.fromJson(written).features().orEmpty().last().geometry() as LineString).coordinates()
+        assertTrue(drawn.size > 2)
+        assertEquals(0.0 to 10.0, drawn.first().longitude().rounded() to drawn.first().latitude().rounded())
+        assertEquals(40.0 to 50.0, drawn.last().longitude().rounded() to drawn.last().latitude().rounded())
+    }
+
+    private fun Double.rounded() = Math.round(this * 1e7) / 1e7
 
     private fun feature(coordinates: String, properties: String) =
         """{"type":"Feature","geometry":{"type":"LineString","coordinates":$coordinates},"properties":{"color":$properties}}"""

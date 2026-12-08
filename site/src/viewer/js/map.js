@@ -12,8 +12,7 @@ import {
 import { greatCircleArc, metersBetween } from "./geo.js";
 import { activityColor } from "./discs.js";
 import {
-  addPinImages, addDiamondImage, pinImageId, pinImages, DIAMOND_IMAGE, PIN_ROOM_IMAGE, ENDPOINT_IMAGE,
-  STATED_ENDPOINT_IMAGE,
+  addPinImages, addDiamondImage, pinImageId, pinImages, DIAMOND_IMAGE, PIN_ROOM_IMAGE, endpointImageId,
 } from "./pins.js";
 import { revealZooms, PIN_SCALE, DOT_SCALE, GLYPH_ZOOM, dotScaleAt, speckScale } from "./reveal.js";
 import { casedLine, casedStrokes, bandLine, CASED_ZOOMS } from "./cased.js";
@@ -207,7 +206,8 @@ function overlayLayers(theme) {
       filter: ["==", ["geometry-type"], "Polygon"],
       paint: { "line-color": CAPTURE_COLOR, "line-width": 1.2, "line-opacity": 0.6 },
     },
-    // An end stated to the place is a ring, an end it captured by distance a dot.
+    // An end stated to the place is a ring, an end it captured by distance a dot, each green at a
+    // track's start and red at its end.
     {
       id: "focus-endpoints",
       type: "symbol",
@@ -215,7 +215,7 @@ function overlayLayers(theme) {
       filter: ["==", ["geometry-type"], "Point"],
       layout: {
         ...MARKER_LAYOUT,
-        "icon-image": ["case", ["get", "stated"], STATED_ENDPOINT_IMAGE, ENDPOINT_IMAGE],
+        "icon-image": ["get", "icon"],
       },
       paint: {},
     },
@@ -533,7 +533,9 @@ export function focusPlaces(map, places) {
       const ring = circleRing(place.anchor, place.radiusM);
       features.push(polygonFeature([ring]));
       for (const [lon, lat] of ring) bounds.extend([lon, lat]);
-      for (const e of place.endpoints ?? []) features.push(pointFeature([e.lon, e.lat], { stated: e.stated }));
+      for (const e of place.endpoints ?? []) {
+        features.push(pointFeature([e.lon, e.lat], { icon: endpointImageId(e.isStart, e.stated) }));
+      }
     }
     // Whatever was drawn belongs to the previous selection.
     clearSelectionSources(map);

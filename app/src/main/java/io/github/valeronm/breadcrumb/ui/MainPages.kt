@@ -272,7 +272,7 @@ internal fun PlaceEditPage(
         val neighbors = remember(neighborhood) {
             buildList(neighborhood.candidates.size) {
                 for (other in neighborhood.nearby) {
-                    for (endpoint in other.endpoints) add(PlaceMarker(endpoint))
+                    for (endpoint in other.endpoints) add(PlaceMarker(endpoint.at))
                     other.place?.let { add(PlaceMarker(other.anchor, it)) }
                 }
             }
