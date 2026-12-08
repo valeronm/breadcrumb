@@ -85,4 +85,6 @@
 
     <string name="timeline_show_parts">Show parts</string>
     <string name="timeline_hide_parts">Hide parts</string>
+    <string name="timeline_day_figures_all">Show all of the day\'s figures</string>
+    <string name="timeline_day_figures_line">Show the day\'s figures on one line</string>
 </resources>

@@ -126,11 +126,10 @@ class TimelineTotalsBuilder {
 }
 
 /**
- * Distance per activity over some tracks, furthest first — a timeline day header's top line, and the
- * Record tab's per-period summary. Takes summaries rather than rows because that is all it reads,
- * and one of its two callers has nothing else.
+ * Distance per activity over some tracks, furthest first. Takes summaries rather than rows because
+ * that is all it reads.
  *
- * **No floor here, deliberately**, where the category line below has one: a trip is an entity the
+ * **No floor here, deliberately**, where [dayCategoryTotals] has one: a trip is an entity the
  * reader owns and can delete, so a metre of GPS jitter that earned a row is theirs to remove. A stay
  * is derived — nothing creates or destroys one directly, and the only lever on a short one is
  * merging the trips around it, which [TrackMerge.plan] refuses across differing activity or writer.
@@ -157,8 +156,7 @@ fun activityTotals(tracks: List<TrackSummary>, nowMs: Long): List<ActivityTotal>
 private const val REPORTED_TOTAL_FLOOR_MS = 5 * 60_000L
 
 /**
- * Time per category over one day's stays, longest first — what a timeline day header reports under
- * the distances. The stays arrive already sliced at midnight ([TimelineRows.slicePerDay]), so a
+ * Time per category over one day's stays, longest first. The stays arrive already sliced at midnight ([TimelineRows.slicePerDay]), so a
  * stay's bounds here are its share of *this* day and summing them is the day's total. Two rules
  * differ from a stay row's on purpose — the difference between describing one stop and a day: a
  * midnight-sliced bound doesn't suppress the duration (the row hides one because it would merely
@@ -168,14 +166,38 @@ private const val REPORTED_TOTAL_FLOOR_MS = 5 * 60_000L
  * stays). What is dropped is a *category* under [REPORTED_TOTAL_FLOOR_MS], once summed — so these
  * totals deliberately don't add up to the day, and are a summary rather than a ledger.
  *
- * The floor is this function's alone, and the reason the day and the month are separate entry points
+ * The floor belongs to the day, and is the reason the day and the month are separate entry points
  * onto one rule: a month is the scale at which a handful of short errands is exactly the thing worth
  * seeing (see `MonthlyTotals`, which applies none).
  */
 fun dayCategoryTotals(items: List<TimelineItem>, nowMs: Long): List<CategoryTotal> =
-    TimelineTotalsBuilder().apply { addAll(items, nowMs) }.build().categories.values
-        .filter { it.durationMs >= REPORTED_TOTAL_FLOOR_MS }
-        .sortedByDescending { it.durationMs }
+    TimelineTotalsBuilder().apply { addAll(items, nowMs) }.build().dayCategories()
+
+private fun TimelineTotals.dayCategories() =
+    categories.values.filter { it.durationMs >= REPORTED_TOTAL_FLOOR_MS }.sortedByDescending { it.durationMs }
+
+/** One figure of a day's summary line: the time an activity took or a place category held. */
+sealed interface DayFigure {
+    val durationMs: Long
+
+    class Moved(val total: ActivityTotal) : DayFigure {
+        override val durationMs get() = total.durationMs
+    }
+
+    class Stayed(val total: CategoryTotal) : DayFigure {
+        override val durationMs get() = total.durationMs
+    }
+}
+
+/**
+ * A day's summary line: its activities and its place categories in one order, longest first, since the
+ * line holds as many as fit and the longest say most about the day.
+ */
+fun dayFigures(items: List<TimelineItem>, nowMs: Long): List<DayFigure> {
+    val totals = TimelineTotalsBuilder().apply { addAll(items, nowMs) }.build()
+    val activities = totals.activities.values.sortedByDescending { it.meters }
+    return (activities.map(DayFigure::Moved) + totals.dayCategories().map(DayFigure::Stayed)).sortedByDescending { it.durationMs }
+}
 
 /** A journey's two tables, each sorted by its own measure — see [journeyTotals]. */
 class JourneyTotals(val activities: List<ActivityTotal>, val categories: List<CategoryTotal>)

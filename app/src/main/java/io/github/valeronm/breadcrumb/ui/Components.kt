@@ -73,7 +73,6 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChangedIgnoreConsumed
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -536,13 +535,6 @@ internal suspend fun AwaitPointerEventScope.holdDrag(pointerId: PointerId, onMov
             onMove(change)
         }
     }
-}
-
-/** Content with no height gets no [gap]. */
-internal fun Modifier.gapBelowContent(gap: Dp) = layout { measurable, constraints ->
-    val placeable = measurable.measure(constraints)
-    val height = if (placeable.height > 0) placeable.height + gap.roundToPx() else 0
-    layout(placeable.width, height) { placeable.place(0, 0) }
 }
 
 @Composable

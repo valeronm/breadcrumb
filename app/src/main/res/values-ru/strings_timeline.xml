@@ -72,4 +72,6 @@
 
     <string name="timeline_show_parts">Показать части</string>
     <string name="timeline_hide_parts">Скрыть части</string>
+    <string name="timeline_day_figures_all">Показать все показатели дня</string>
+    <string name="timeline_day_figures_line">Показать показатели дня в одну строку</string>
 </resources>

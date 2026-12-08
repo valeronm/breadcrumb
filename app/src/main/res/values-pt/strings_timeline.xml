@@ -68,4 +68,6 @@
 
     <string name="timeline_show_parts">Mostrar partes</string>
     <string name="timeline_hide_parts">Ocultar partes</string>
+    <string name="timeline_day_figures_all">Mostrar todos os números do dia</string>
+    <string name="timeline_day_figures_line">Mostrar os números do dia numa linha</string>
 </resources>

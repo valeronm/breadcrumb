@@ -1,6 +1,13 @@
 package io.github.valeronm.breadcrumb.ui.timeline
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.scrollBy
@@ -23,9 +30,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Luggage
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
@@ -40,6 +50,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -48,25 +59,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.offset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.valeronm.breadcrumb.R
 import io.github.valeronm.breadcrumb.data.JourneyLine
 import io.github.valeronm.breadcrumb.data.db.TrackPoint
 import io.github.valeronm.breadcrumb.data.db.TrackSummary
+import io.github.valeronm.breadcrumb.domain.timeline.DayFigure
 import io.github.valeronm.breadcrumb.domain.timeline.StayDeriver
 import io.github.valeronm.breadcrumb.domain.timeline.TimelineItem
 import io.github.valeronm.breadcrumb.domain.timeline.Trip
-import io.github.valeronm.breadcrumb.domain.timeline.activityTotals
-import io.github.valeronm.breadcrumb.domain.timeline.dayCategoryTotals
+import io.github.valeronm.breadcrumb.domain.timeline.dayFigures
 import io.github.valeronm.breadcrumb.domain.travel.TravelDeriver
 import io.github.valeronm.breadcrumb.domain.travel.TravelNaming
 import io.github.valeronm.breadcrumb.ui.DayHeading
@@ -89,8 +99,6 @@ import io.github.valeronm.breadcrumb.ui.format.durationText
 import io.github.valeronm.breadcrumb.ui.format.labelRes
 import io.github.valeronm.breadcrumb.ui.format.rememberDayLabel
 import io.github.valeronm.breadcrumb.ui.format.toLocalDate
-import io.github.valeronm.breadcrumb.ui.gapBelowContent
-import io.github.valeronm.breadcrumb.ui.groupedRowShape
 import io.github.valeronm.breadcrumb.ui.headingScrollStops
 import io.github.valeronm.breadcrumb.ui.icon
 import io.github.valeronm.breadcrumb.ui.map.JourneyLineLoad
@@ -609,7 +617,8 @@ private fun TimelineMapPage(
     Column(Modifier.fillMaxSize()) {
         DaySelector(day, remember(itemsByDay) { historyDays(itemsByDay) }, onSelect = onSelectDay)
         // Draws nothing on an empty day, whose message below says all there is to say.
-        DaySummary(away, dayTracks, dayItems, onOpenJourney)
+        // Keyed, so a card opened on one day is not open on the next.
+        key(day) { DaySummary(away, dayItems, onOpenJourney) }
         // Read off the drawn day, so a day loading after an empty one opens its map whole rather than gliding in from nowhere.
         if (drawn.value.empty) {
             // The day, not the history, is empty — a bare basemap would read as a broken map.
@@ -730,6 +739,14 @@ private fun TravelHeading(away: AwayDay, onOpen: () -> Unit) {
             color = MaterialTheme.colorScheme.tertiary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            // Unfilled, so a long name gives way to the chevron rather than pushing it off the line.
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.tertiary,
+            modifier = Modifier.size(16.dp),
         )
     }
 }
@@ -763,7 +780,7 @@ internal fun ColumnScope.DayHeader(
             }
         }
     }
-    DaySummary(away, dayTracks, dayItems, onOpenJourney)
+    DaySummary(away, dayItems, onOpenJourney)
 }
 
 private val SHARE_BUTTON_SIZE = 48.dp
@@ -779,95 +796,98 @@ private fun DayBar(content: @Composable RowScope.() -> Unit) {
 }
 
 /**
- * Spans the width the rows give to the gutter and the rail, so it shares no edge with them.
- * Nothing is drawn for a day with nothing to state.
+ * The journey line, then the day's figures in a card trimmed to them. Nothing is drawn for a day with
+ * neither.
  */
 @Composable
 internal fun DaySummary(
     away: AwayDay?,
-    dayTracks: List<TrackSummary>,
     dayItems: List<TimelineItem>,
     onOpenJourney: (TravelNaming.Summary) -> Unit,
 ) {
-    Layout(
-        content = {
-            Column {
-                away?.let { TravelHeading(it) { onOpenJourney(it.summary) } }
-                DayTotals(dayTracks = dayTracks, dayItems = dayItems)
-            }
-        },
-        modifier = Modifier
-            .gapBelowContent(10.dp)
-            .padding(horizontal = 16.dp)
-            .background(rowCardColors(outlined = false).containerColor, groupedRowShape(0, 1)),
-    ) { measurables, constraints ->
-        val across = 12.dp.roundToPx()
-        val along = 8.dp.roundToPx()
-        val placeable = measurables.single().measure(constraints.offset(-2 * across, -2 * along).copy(minWidth = 0, minHeight = 0))
-        if (placeable.height == 0) {
-            layout(0, 0) {}
-        } else {
-            layout(constraints.maxWidth, placeable.height + 2 * along) { placeable.placeRelative(across, along) }
-        }
-    }
-}
-
-/** A day's totals: per-activity movement, then per-category time. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun DayTotals(
-    dayTracks: List<TrackSummary>,
-    dayItems: List<TimelineItem>,
-) {
-    val totals = remember(dayTracks) { activityTotals(dayTracks, System.currentTimeMillis()) }
-    val categoryTotals = remember(dayItems) {
-        dayCategoryTotals(dayItems, System.currentTimeMillis())
-    }
-    Column {
-        // Day totals per recorded activity, in the row style: tinted glyph + distance · duration.
-        // Wrapping, whole figures at a time: a travel day holds a flight, a train, a walk and a
-        // drive at once, and a row would crush whatever doesn't fit into a one-character column.
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            val context = LocalContext.current
-            for (total in totals) {
-                DayTotal(
-                    icon = activityIcon(total.type),
-                    description = activityLabel(context, total.activityType),
-                    tint = activityColor(total.type),
-                    text = "${distanceText(total.meters)} · ${durationText(total.durationMs)}",
-                )
-            }
-        }
-        // Where the day went, under what it covered — its own line rather than more of the one
-        // above, so places and movement never interleave when either wraps.
-        if (categoryTotals.isNotEmpty()) {
-            FlowRow(
-                modifier = Modifier.padding(top = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                for (total in categoryTotals) {
-                    DayTotal(
-                        icon = total.category.icon,
-                        description = stringResource(total.category.labelRes),
-                        // Group color, as the rows below wear it — the totals line then reads as the
-                        // same palette the day's stays were drawn in.
-                        tint = categoryColor(total.category),
-                        text = durationText(total.durationMs),
-                    )
-                }
-            }
-        }
+    val figures = remember(dayItems) { dayFigures(dayItems, System.currentTimeMillis()) }
+    if (away == null && figures.isEmpty()) return
+    Column(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        away?.let { TravelHeading(it) { onOpenJourney(it.summary) } }
+        if (figures.isNotEmpty()) DayFigures(figures)
     }
 }
 
 /**
- * One figure in a day header's totals: a small tinted glyph and its number. Both lines are built from
- * this, so the glyph size, the gap and the type scale can't drift between them — they have to read as
- * one block, which is the whole reason the second line sits under the first.
+ * One line of the day's figures, longest first, holding those that fit whole: a figure cut short would
+ * read as a different time. A tap opens every figure, each trip's distance beside its time.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DayFigures(figures: List<DayFigure>) {
+    // Not saved: the card goes back to its line once its day scrolls away or is turned from.
+    var expanded by remember { mutableStateOf(false) }
+    // A corner is drawn at most half the card's height, so the folded card's ends are half circles.
+    val corner by animateDpAsState(if (expanded) 16.dp else 100.dp, tween(FIGURES_ANIMATION_MS), label = "day figures corner")
+    AnimatedContent(
+        targetState = expanded,
+        modifier = Modifier
+            .clip(RoundedCornerShape(corner))
+            .background(rowCardColors(outlined = false).containerColor)
+            .clickable(onClickLabel = stringResource(if (expanded) R.string.timeline_day_figures_line else R.string.timeline_day_figures_all)) {
+                expanded = !expanded
+            },
+        transitionSpec = {
+            fadeIn(tween(FIGURES_ANIMATION_MS)) togetherWith fadeOut(tween(FIGURES_ANIMATION_MS)) using
+                SizeTransform(clip = false) { _, _ -> tween(FIGURES_ANIMATION_MS) }
+        },
+        contentAlignment = Alignment.Center,
+        label = "day figures",
+    ) { open ->
+        Row(Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(
+                Modifier.weight(1f, fill = false),
+                horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                maxLines = if (open) Int.MAX_VALUE else 1,
+            ) {
+                for (figure in figures) DayFigureEntry(figure, withDistance = open)
+            }
+            Icon(
+                if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 6.dp).size(16.dp),
+            )
+        }
+    }
+}
+
+// One length for the resize, the fade and the corners, so they start and end together.
+private const val FIGURES_ANIMATION_MS = 300
+
+@Composable
+private fun DayFigureEntry(figure: DayFigure, withDistance: Boolean) {
+    when (figure) {
+        is DayFigure.Moved -> DayTotal(
+            icon = activityIcon(figure.total.type),
+            description = activityLabel(LocalContext.current, figure.total.activityType),
+            tint = activityColor(figure.total.type),
+            text = if (withDistance) "${distanceText(figure.total.meters)} · ${durationText(figure.durationMs)}" else durationText(figure.durationMs),
+        )
+
+        is DayFigure.Stayed -> DayTotal(
+            icon = figure.total.category.icon,
+            description = stringResource(figure.total.category.labelRes),
+            // Group color, as the rows below wear it.
+            tint = categoryColor(figure.total.category),
+            text = durationText(figure.durationMs),
+        )
+    }
+}
+
+/**
+ * One figure in a day's line: a small tinted glyph and its time, alike for an activity and a place
+ * category so the line reads as one.
  */
 @Composable
 private fun DayTotal(icon: ImageVector, description: String?, tint: Color, text: String) {

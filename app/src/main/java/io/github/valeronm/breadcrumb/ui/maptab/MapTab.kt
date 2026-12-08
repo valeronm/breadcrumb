@@ -328,7 +328,7 @@ private fun DayPages(
             Column((if (pageDay == shownDay) sheet.peek else Modifier).padding(bottom = LoweredBarGap)) {
                 DaySelector(pageDay, history) { state.day = it }
             }
-            DaySummary(awayDays[pageDay], remember(pageItems) { pageItems.trackParts() }, pageItems, onOpenJourney)
+            DaySummary(awayDays[pageDay], pageItems, onOpenJourney)
             DayRows(pageItems, today = pageDay == LocalDate.now(timelineZone()), actions, sheet.endPadding)
         }
     }

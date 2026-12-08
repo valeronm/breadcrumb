@@ -3,9 +3,12 @@ package io.github.valeronm.breadcrumb.ui.timeline
 import android.content.Context
 import android.content.res.Configuration
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -30,6 +33,7 @@ import io.github.valeronm.breadcrumb.domain.timeline.StayDeriver
 import io.github.valeronm.breadcrumb.domain.timeline.StaySwipe
 import io.github.valeronm.breadcrumb.domain.timeline.TimelineItem
 import io.github.valeronm.breadcrumb.domain.timeline.Trip
+import io.github.valeronm.breadcrumb.domain.trackSummary
 import io.github.valeronm.breadcrumb.domain.tracks.TrackMerge
 import io.github.valeronm.breadcrumb.domain.tracks.TrackOrigin
 import io.github.valeronm.breadcrumb.domain.travel.TravelDeriver
@@ -447,6 +451,34 @@ class TimelineRowTest {
     }
 
     private fun dayOf(away: AwayDay) = context.getString(R.string.timeline_away_day_of, away.ordinal, away.dayCount)
+
+    private fun dayTrips() = listOf(ActivityType.WALKING to 2 * HOUR, ActivityType.DRIVING to 3 * HOUR, ActivityType.CYCLING to HOUR)
+        .mapIndexed { i, (activity, length) ->
+            TimelineItem.TrackItem(trackSummary(i + 1L, activity.name, noon + i * 4 * HOUR, noon + i * 4 * HOUR + length, 5_000.0))
+        }
+
+    private fun dayHeaderIn(items: List<TimelineItem>) = row {
+        Box(Modifier.width(400.dp)) { Column { DayHeader(DATE_LABEL, items.trackParts(), items, null, {}, {}) } }
+    }
+
+    @Test fun `a day header's line holds each figure's time, longest first`() {
+        dayHeaderIn(dayTrips())
+
+        val times = listOf(3 * HOUR, 2 * HOUR, HOUR).map { compose.onNodeWithText(durationOf(it)).getBoundsInRoot().left }
+        assertEquals(times.sorted(), times)
+    }
+
+    @Test fun `a tap on a day's line shows each trip's distance, and a second tap hides it`() {
+        dayHeaderIn(dayTrips())
+        val longest = durationOf(3 * HOUR)
+
+        compose.onNodeWithText(longest).performClick()
+        compose.onNodeWithText(longest).assertDoesNotExist()
+        compose.onNodeWithText("· $longest", substring = true).assertIsDisplayed()
+
+        compose.onNodeWithText("· $longest", substring = true).performClick()
+        compose.onNodeWithText(longest).assertIsDisplayed()
+    }
 
     @Test fun `a journey band leads with which day of the journey this is`() {
         val away = awayDay(listOf("Seaside", "Hill town"))
