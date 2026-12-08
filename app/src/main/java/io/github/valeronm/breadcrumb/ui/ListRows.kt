@@ -30,7 +30,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -241,12 +240,7 @@ internal val LIST_ROW_TEXT_INDENT = ROW_PADDING + DISC_SIZE + DISC_GAP
 /** Between a [ListRowCard]'s edge and whatever ends its row. */
 internal val LIST_ROW_END_PADDING = ROW_PADDING
 
-@Composable
-internal fun ListRowExpandToggle(expanded: Boolean, contentDescription: String, onToggle: () -> Unit) {
-    FilledTonalIconButton(onClick = onToggle) { ExpandArrow(expanded, contentDescription) }
-}
-
-/** A [ListRowExpandToggle]'s look with nothing to press and no label. */
+/** A filled tonal icon button's look, with nothing to press and no label. */
 @Composable
 internal fun ListRowExpandMark(expanded: Boolean) {
     val colors = IconButtonDefaults.filledTonalIconButtonColors()

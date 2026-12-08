@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMerge
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.UnfoldLess
 import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
@@ -64,11 +65,11 @@ import io.github.valeronm.breadcrumb.domain.places.PlaceResolver
 import io.github.valeronm.breadcrumb.domain.timeline.HiddenStay
 import io.github.valeronm.breadcrumb.domain.timeline.StaySwipe
 import io.github.valeronm.breadcrumb.domain.timeline.TimelineItem
+import io.github.valeronm.breadcrumb.domain.timeline.Trip
 import io.github.valeronm.breadcrumb.domain.tracks.TrackMerge
 import io.github.valeronm.breadcrumb.domain.tracks.TrackOrigin
 import io.github.valeronm.breadcrumb.location.TrackingStatus
 import io.github.valeronm.breadcrumb.ui.IconDisc
-import io.github.valeronm.breadcrumb.ui.ListRowExpandToggle
 import io.github.valeronm.breadcrumb.ui.OriginGlyph
 import io.github.valeronm.breadcrumb.ui.SwipeActionRow
 import io.github.valeronm.breadcrumb.ui.activityColor
@@ -151,23 +152,41 @@ private fun TripDeleteSwipe(onDelete: () -> Unit, content: @Composable () -> Uni
     )
 }
 
-private val HIDDEN_STAY_MARK_SIZE = 22.dp
+private val SPINE_MARK_RING = 2.dp
+private val SPINE_MARK_SIZE = 22.dp + SPINE_MARK_RING * 2
+private val SPINE_MARK_ICON = 18.dp
 
+/** Centers a mark on the bar. */
 @Composable
-private fun HiddenStayMark(onShow: () -> Unit, modifier: Modifier) {
+private fun spineMarkX(): Dp = railX(gutterWidth()) - SPINE_MARK_SIZE / 2
+
+/** A ring of [background] separates the mark from the bar behind it. */
+@Composable
+private fun SpineMark(
+    icon: ImageVector,
+    description: String,
+    background: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.secondaryContainer,
+    arrows: Color = MaterialTheme.colorScheme.onSurface,
+) {
     Box(
         modifier
-            .size(HIDDEN_STAY_MARK_SIZE)
+            .size(SPINE_MARK_SIZE)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.secondaryContainer)
-            .clickable(role = Role.Button, onClick = onShow),
+            .clickable(role = Role.Button, onClick = onClick)
+            .background(background)
+            .padding(SPINE_MARK_RING)
+            .clip(CircleShape)
+            .background(color),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            Icons.Filled.UnfoldMore,
-            contentDescription = stringResource(R.string.timeline_show_hidden_stay),
-            modifier = Modifier.size(14.dp),
-            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            icon,
+            contentDescription = description,
+            modifier = Modifier.size(SPINE_MARK_ICON),
+            tint = arrows,
         )
     }
 }
@@ -232,11 +251,14 @@ private fun IntervalSwipeRow(
 @Composable
 private fun HiddenStaySeam(hidden: HiddenStay, actions: TimelineRowActions, background: Color) {
     Box(Modifier.fillMaxWidth().background(background).height(HIDDEN_STAY_SEAM)) {
-        HiddenStayMark(
+        SpineMark(
+            Icons.Filled.UnfoldMore,
+            stringResource(R.string.timeline_show_hidden_stay),
+            background,
             { actions.onShowStay(hidden) },
             Modifier
                 .align(Alignment.CenterStart)
-                .offset(x = railX(gutterWidth()) - HIDDEN_STAY_MARK_SIZE / 2),
+                .offset(x = spineMarkX()),
         )
     }
 }
@@ -309,63 +331,85 @@ private fun SpineTrip(item: TimelineItem.TrackItem, look: SpineLook, actions: Ti
     val name = activityLabel(LocalContext.current, main.activityType)
     val color = activityColor(ActivityType.ofName(main.activityType))
     val dash = rememberTripDash()
+    val open = runsOn?.let { if ((it == RunsOn.LATER) == look.newestOnTop) Rail.Open.UP else Rail.Open.DOWN }
     var unfolded by rememberSaveable(main.id) { mutableStateOf(false) }
-    Column {
-        SpineRow(
-            time = null,
-            // Unfolded, the trip's bar runs on through its parts.
-            rail = Rail.Bar(
-                color,
-                dash.takeIf { main.unmeasured },
-                open = runsOn?.let { if ((it == RunsOn.LATER) == look.newestOnTop) Rail.Open.UP else Rail.Open.DOWN },
-                joinsBelow = trip.chained && unfolded,
-            ),
-            background = background,
-            modifier = Modifier.combinedClickable(
-                onClick = { if (trip.chained) actions.onOpenTrip(main.id) else actions.onOpen(main.id) },
-                onLongClick = actions.onReplay?.let { replay -> { replay(main) } },
-            ),
-            trailing = if (trip.chained && look.unfolds) {
-                {
-                    ListRowExpandToggle(
-                        unfolded,
-                        stringResource(if (unfolded) R.string.timeline_hide_parts else R.string.timeline_show_parts),
-                    ) { unfolded = !unfolded }
-                }
-            } else {
-                null
-            },
-        ) {
-            TitleLine(trackRowTitle(name, trip.distanceMeters), MaterialTheme.colorScheme.onSurface)
-            SubtitleLine(AnnotatedString(durationText(trip.startedAt, trip.endedAt)))
-        }
-        if (trip.chained && unfolded) {
-            val parts = if (look.newestOnTop) trip.parts.asReversed() else trip.parts
-            parts.forEachIndexed { at, part ->
-                val bar = Rail.Bar(color, dash.takeIf { part.unmeasured }, joinsAbove = true, joinsBelow = at < parts.lastIndex)
-                SpinePart(part, bar, background) {
-                    actions.onOpen(part.id)
-                }
+    if (trip.chained && unfolded) {
+        SpineParts(trip, look.newestOnTop, color, open, dash, background, actions) { unfolded = false }
+        return
+    }
+    SpineRow(
+        time = null,
+        rail = Rail.Bar(color, dash.takeIf { main.unmeasured }, open = open),
+        background = background,
+        modifier = Modifier.combinedClickable(
+            onClick = { if (trip.chained) actions.onOpenTrip(main.id) else actions.onOpen(main.id) },
+            onLongClick = actions.onReplay?.let { replay -> { replay(main) } },
+        ),
+        node = if (trip.chained && look.unfolds) {
+            {
+                SpineMark(
+                    Icons.Filled.UnfoldMore,
+                    stringResource(R.string.timeline_show_parts),
+                    background,
+                    { unfolded = true },
+                    color = color,
+                    arrows = Color.White,
+                )
             }
-        }
+        } else {
+            null
+        },
+    ) {
+        TitleLine(trackRowTitle(name, trip.distanceMeters), MaterialTheme.colorScheme.onSurface)
+        SubtitleLine(AnnotatedString(durationText(trip.startedAt, trip.endedAt)))
     }
 }
 
+/** A fold mark at every join keeps one near wherever the reader is. */
 @Composable
-private fun SpinePart(part: TrackSummary, bar: Rail.Bar, background: Color, onClick: () -> Unit) {
-    val name = activityLabel(LocalContext.current, part.activityType)
-    SpineRow(time = null, rail = bar, background = background, onClick = onClick, minHeight = PART_MIN_HEIGHT) {
-        Text(
-            trackRowTitle(name, part.distanceMeters),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-        )
-        Text(
-            durationText(part.startedAt, part.endedAt),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+private fun SpineParts(
+    trip: Trip,
+    newestOnTop: Boolean,
+    color: Color,
+    open: Rail.Open?,
+    dash: PathEffect,
+    background: Color,
+    actions: TimelineRowActions,
+    onFold: () -> Unit,
+) {
+    val parts = if (newestOnTop) trip.parts.asReversed() else trip.parts
+    val fold = stringResource(R.string.timeline_hide_parts)
+    val markX = spineMarkX()
+    Column {
+        parts.forEachIndexed { at, part ->
+            val first = at == 0
+            val last = at == parts.lastIndex
+            val bar = Rail.Bar(
+                color,
+                dash.takeIf { part.unmeasured },
+                open.takeIf { (it == Rail.Open.UP && first) || (it == Rail.Open.DOWN && last) },
+                joinsAbove = !first,
+                joinsBelow = !last,
+            )
+            Box {
+                SpineRow(time = null, rail = bar, background = background, onClick = { actions.onOpen(part.id) }) {
+                    TitleLine(trackRowTitle(activityLabel(LocalContext.current, part.activityType), part.distanceMeters), MaterialTheme.colorScheme.onSurface)
+                    SubtitleLine(AnnotatedString(durationText(part.startedAt, part.endedAt)))
+                }
+                // Drawn after the previous part's row, so its half over that row stays on top.
+                if (!first) {
+                    SpineMark(
+                        Icons.Filled.UnfoldLess,
+                        fold,
+                        background,
+                        onFold,
+                        Modifier.offset(x = markX, y = -SPINE_MARK_SIZE / 2),
+                        color = color,
+                        arrows = Color.White,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -500,9 +544,7 @@ private fun SpineRow(
     background: Color,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
-    minHeight: Dp = ROW_MIN_HEIGHT,
     node: (@Composable () -> Unit)? = null,
-    trailing: (@Composable () -> Unit)? = null,
     head: @Composable ColumnScope.() -> Unit,
 ) {
     val gutter = gutterWidth()
@@ -512,7 +554,7 @@ private fun SpineRow(
             .background(background)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .then(if (rail != null) Modifier.drawBehind { drawRail(rail, gutter) } else Modifier)
-            .heightIn(min = minHeight)
+            .heightIn(min = ROW_MIN_HEIGHT)
             .padding(top = ROW_PADDING, bottom = ROW_PADDING, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -520,7 +562,6 @@ private fun SpineRow(
         Box(Modifier.width(RAIL_WIDTH), contentAlignment = Alignment.Center) { node?.invoke() }
         Spacer(Modifier.width(TEXT_GAP))
         Column(Modifier.weight(1f), content = head)
-        trailing?.invoke()
     }
 }
 
@@ -669,7 +710,6 @@ private val TEXT_GAP = 12.dp
 
 private val ROW_PADDING = 10.dp
 private val ROW_MIN_HEIGHT = 64.dp
-private val PART_MIN_HEIGHT = 44.dp
 
 private val HIDDEN_STAY_SEAM = 30.dp
 

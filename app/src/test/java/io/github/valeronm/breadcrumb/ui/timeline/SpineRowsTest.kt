@@ -104,16 +104,38 @@ class SpineRowsTest {
     }
 
     @Test
-    fun `a trip of several parts unfolds them as rows, each opening as its own track`() {
+    fun `a trip of several parts unfolds them in place of its row, each opening as its own track`() {
         entry(chained(), SpineLook(Color.Black))
         compose.onAllNodesWithText(durationOf(LAST_PART_MS)).assertCountEquals(0)
+        compose.onNodeWithText(durationOf(WHOLE_MS)).assertExists()
 
         described(R.string.timeline_show_parts)[0].performClick()
 
-        described(R.string.timeline_hide_parts).assertCountEquals(1)
+        compose.onAllNodesWithText(durationOf(WHOLE_MS)).assertCountEquals(0)
+        described(R.string.timeline_show_parts).assertCountEquals(0)
         compose.onNodeWithText(durationOf(LAST_PART_MS)).performClick()
         assertEquals(LAST_PART_ID, opened)
         assertEquals(null, openedWhole)
+    }
+
+    @Test
+    fun `an unfolded trip holds a fold mark where each two of its parts meet, any of them folding it back`() {
+        entry(chained(), SpineLook(Color.Black))
+        described(R.string.timeline_show_parts)[0].performClick()
+
+        val marks = described(R.string.timeline_hide_parts)
+        marks.assertCountEquals(2)
+        val first = compose.onNodeWithText(durationOf(FIRST_PART_MS), useUnmergedTree = true).getBoundsInRoot()
+        val second = compose.onNodeWithText(durationOf(2 * HOUR), useUnmergedTree = true).getBoundsInRoot()
+        val mark = marks[0].getBoundsInRoot()
+        val middle = (mark.top + mark.bottom) / 2
+        assertTrue("the mark at $middle sits between ${first.bottom} and ${second.top}", middle in first.bottom..second.top)
+
+        marks[1].performClick()
+
+        compose.onNodeWithText(durationOf(WHOLE_MS)).assertExists()
+        compose.onAllNodesWithText(durationOf(LAST_PART_MS)).assertCountEquals(0)
+        described(R.string.timeline_hide_parts).assertCountEquals(0)
     }
 
     @Test
@@ -243,5 +265,6 @@ class SpineRowsTest {
         const val LAST_PART_ID = 3L
         const val FIRST_PART_MS = HOUR / 4
         const val LAST_PART_MS = HOUR / 2
+        const val WHOLE_MS = 3 * HOUR + LAST_PART_MS
     }
 }
