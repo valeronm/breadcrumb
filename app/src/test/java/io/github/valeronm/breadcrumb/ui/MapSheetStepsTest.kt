@@ -43,6 +43,30 @@ class MapSheetStepsTest {
     }
 
     @Test
+    fun `a sheet wrapping in steps with no middle stop opens at its peek and rests there`() {
+        var resting = 0
+        compose.setContent {
+            AppTheme {
+                MapSheetPage(
+                    topBar = {},
+                    subject = "stay",
+                    size = SheetSize.WrapsInSteps,
+                    hasMiddle = false,
+                    onRestingHeight = { resting = it },
+                    map = { _, _, _ -> },
+                ) { shown, sheet ->
+                    Column(sheet.middle) { Column(sheet.peek) { Text("peek of $shown") } }
+                    Box(Modifier.height(400.dp))
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        assertEquals(pageHeight(), peekBottom(), 1f)
+        assertTrue("reported $resting", resting > 0)
+    }
+
+    @Test
     fun `a sheet given the peek as its rest opens at its peek alone`() {
         steppedPage(SheetRest().apply { this[SheetSize.WrapsInSteps] = SheetStop.Lowered })
         compose.waitForIdle()

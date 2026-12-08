@@ -35,6 +35,7 @@ import io.github.valeronm.breadcrumb.domain.timeline.TimelineItem
 import io.github.valeronm.breadcrumb.domain.tracks.KeepRule
 import io.github.valeronm.breadcrumb.domain.travel.TravelNaming
 import io.github.valeronm.breadcrumb.ui.EmptyState
+import io.github.valeronm.breadcrumb.ui.LoweredBarGap
 import io.github.valeronm.breadcrumb.ui.MapSheetPage
 import io.github.valeronm.breadcrumb.ui.SheetRest
 import io.github.valeronm.breadcrumb.ui.SheetSize
@@ -60,9 +61,8 @@ import io.github.valeronm.breadcrumb.ui.timeline.DaySelector
 import io.github.valeronm.breadcrumb.ui.timeline.DaySummary
 import io.github.valeronm.breadcrumb.ui.timeline.SharedDay
 import io.github.valeronm.breadcrumb.ui.timeline.StayDetail
+import io.github.valeronm.breadcrumb.ui.timeline.StayPageRows
 import io.github.valeronm.breadcrumb.ui.timeline.StaySheetDialogs
-import io.github.valeronm.breadcrumb.ui.timeline.StaySheetPeek
-import io.github.valeronm.breadcrumb.ui.timeline.StaySheetRaised
 import io.github.valeronm.breadcrumb.ui.timeline.StaySheetState
 import io.github.valeronm.breadcrumb.ui.timeline.StayState
 import io.github.valeronm.breadcrumb.ui.timeline.StayWrites
@@ -74,6 +74,7 @@ import io.github.valeronm.breadcrumb.ui.timeline.rememberDayLines
 import io.github.valeronm.breadcrumb.ui.timeline.rememberItemsByDay
 import io.github.valeronm.breadcrumb.ui.timeline.rememberStayMapContent
 import io.github.valeronm.breadcrumb.ui.timeline.shownTimeline
+import io.github.valeronm.breadcrumb.ui.timeline.stayHasMiddle
 import io.github.valeronm.breadcrumb.ui.timeline.timelineRowActions
 import io.github.valeronm.breadcrumb.ui.timeline.timelineZone
 import io.github.valeronm.breadcrumb.ui.timeline.trackParts
@@ -284,10 +285,10 @@ internal fun MapTab(
         bottomInset = WindowInsets(0, 0, 0, 0),
         topInset = WindowInsets.statusBars,
         size = when {
-            tripShown -> SheetSize.WrapsInSteps
-            stayShown -> SheetSize.Wraps
+            openShown -> SheetSize.WrapsInSteps
             else -> SheetSize.Stops(halfShare = 0.5f)
         },
+        hasMiddle = stayHasMiddle(openStay),
         onRestingHeight = {
             restingPx = it
             restedFor = restKey
@@ -341,12 +342,9 @@ internal fun MapTab(
                     },
                 )
 
-                is Shown.OpenStay -> {
-                    Column(sheet.peek) { StaySheetPeek(open.detail, viewModel, stayWrites, onOpenPlace, onClose = { state.close() }) }
-                    StaySheetRaised(open.detail, staySheet, stayWrites, sheet.endPadding) { stay ->
-                        state.close()
-                        onShowOnTimeline(TimelineJump.Visit(stay))
-                    }
+                is Shown.OpenStay -> StayPageRows(open.detail, sheet, viewModel, stayWrites, staySheet, onOpenPlace, onClose = { state.close() }) { stay ->
+                    state.close()
+                    onShowOnTimeline(TimelineJump.Visit(stay))
                 }
             }
         }
@@ -402,9 +400,6 @@ private fun DayPages(
         }
     }
 }
-
-/** Below the bar a lowered sheet shows, as the handle is above it, centering the bar between the sheet's top and the tab bar or navigation bar below it. */
-internal val LoweredBarGap = 8.dp
 
 private data class DayDrawing(
     val lines: List<JourneyLine>,

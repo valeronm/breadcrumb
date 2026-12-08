@@ -135,7 +135,8 @@ private val SheetEndPadding = 16.dp
  * from the moment it is let go or sent there, so the map moves with the sheet, and again under a new
  * [size] or [restKey]; a raised sheet leaves too little map to frame, so it reports its half or middle
  * stop's height, and one wrapping with no middle its lowered height. A sheet given a [rest] opens at the
- * stop it holds for its [size] and keeps it up to date.
+ * stop it holds for its [size] and keeps it up to date. A sheet wrapping in steps whose content has nothing for its
+ * middle stop is given [hasMiddle] false, and opens lowered.
  */
 @Composable
 internal fun <T : Any> MapSheetPage(
@@ -151,10 +152,13 @@ internal fun <T : Any> MapSheetPage(
     peek: @Composable ColumnScope.(T) -> Unit,
     raised: @Composable ColumnScope.(T, endPadding: Dp) -> Unit,
     map: @Composable BoxScope.(peekKey: Int, lowered: Int, obscured: () -> MapInsets) -> Unit,
-) = MapSheetPage(topBar, subject, lowerKey, bottomInset, topInset, size, onRestingHeight, restKey, rest, map) { shown, sheet ->
+) = MapSheetPage(topBar, subject, lowerKey, bottomInset, topInset, size, onRestingHeight, restKey, rest, map = map) { shown, sheet ->
     Column(sheet.peek) { peek(shown) }
     raised(shown, sheet.endPadding)
 }
+
+/** Below the bar a lowered sheet shows, as the handle is above it, centering the bar between the sheet's top and the tab bar or navigation bar below it. */
+internal val LoweredBarGap = 8.dp
 
 /**
  * For content holding its peek and raised rows together, such as pages side by side: the sheet
@@ -174,6 +178,7 @@ internal fun <T : Any> MapSheetPage(
     onRestingHeight: (Int) -> Unit = {},
     restKey: Any? = null,
     rest: SheetRest? = null,
+    hasMiddle: Boolean = true,
     map: @Composable BoxScope.(peekKey: Int, lowered: Int, obscured: () -> MapInsets) -> Unit,
     content: @Composable ColumnScope.(T, SheetSlots) -> Unit,
 ) {
@@ -243,6 +248,8 @@ internal fun <T : Any> MapSheetPage(
                     wanted = rest?.get(size).takeIf { size is SheetSize.Stops } ?: size.home
                     sizedAs = size
                 }
+                // A middle stop that will never be measured is not waited for.
+                if (!hasMiddle && wanted == SheetStop.Half) wanted = SheetStop.Lowered
                 val pending = wanted
                 val target = (pending ?: sheet.targetValue).takeIf(stops::hasPositionFor) ?: SheetStop.Lowered
                 if (pending == target) wanted = null

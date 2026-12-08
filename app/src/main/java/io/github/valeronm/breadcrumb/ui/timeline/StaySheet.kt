@@ -1,5 +1,6 @@
 package io.github.valeronm.breadcrumb.ui.timeline
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,9 +41,11 @@ import io.github.valeronm.breadcrumb.domain.timeline.StayDeriver
 import io.github.valeronm.breadcrumb.domain.tracks.TrackMerge
 import io.github.valeronm.breadcrumb.ui.BusyLabel
 import io.github.valeronm.breadcrumb.ui.ConfirmDialog
+import io.github.valeronm.breadcrumb.ui.LoweredBarGap
 import io.github.valeronm.breadcrumb.ui.PickerSheet
 import io.github.valeronm.breadcrumb.ui.SheetHeader
 import io.github.valeronm.breadcrumb.ui.SheetHeading
+import io.github.valeronm.breadcrumb.ui.SheetSlots
 import io.github.valeronm.breadcrumb.ui.TrackListViewModel
 import io.github.valeronm.breadcrumb.ui.format.fineDistanceText
 import io.github.valeronm.breadcrumb.ui.groupedRowShape
@@ -69,19 +72,32 @@ internal class StaySheetState {
 }
 
 /**
- * A stay's sheet, on the stay page and opened over the Map tab's day: lowered, it shows [StaySheetPeek], and raised,
- * [StaySheetRaised] follows.
+ * Lowered, the sheet shows the header and the stay's place; its middle stop adds an unnamed spot's naming, and raising
+ * it adds [StaySheetRaised].
  */
 @Composable
-internal fun StaySheetPeek(
+internal fun StayPageRows(
     detail: StayDetail,
+    slots: SheetSlots,
     viewModel: TrackListViewModel,
     writes: StayWrites,
+    state: StaySheetState,
     onOpenPlace: (String) -> Unit,
     onClose: () -> Unit,
+    onShowOnTimeline: (StayDeriver.Stay) -> Unit,
 ) {
-    StayHeader(detail, onClose)
-    val place = detail.resolved.place
+    Column(slots.middle) {
+        Column(slots.peek.padding(bottom = LoweredBarGap)) {
+            StayHeader(detail, onClose)
+            StaySheetLead(detail, onOpenPlace)
+        }
+        stayMiddle(detail)?.let { StaySheetMiddle(it, viewModel, writes) }
+    }
+    StaySheetRaised(detail, state, writes, slots.endPadding, onShowOnTimeline)
+}
+
+@Composable
+private fun StaySheetLead(detail: StayDetail, onOpenPlace: (String) -> Unit) {
     val duration = reportableDurationText(detail.resolved.stay)
     val where = when (detail) {
         // An unnamed spot is no place yet to be measured from, so its visits stand in.
@@ -90,9 +106,8 @@ internal fun StaySheetPeek(
         is StayDetail.Placed -> detail.placeDistanceM?.let { stringResource(R.string.stay_place_distance, fineDistanceText(it)) }
     }
     val subtitle = listOfNotNull(duration, where).joinToString(" · ").takeIf { it.isNotEmpty() }?.let(::AnnotatedString)
-    var findingSpot by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+    val place = detail.resolved.place
+    Box(Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp)) {
         StayRowCard(
             place,
             groupedRowShape(0, 1),
@@ -109,31 +124,41 @@ internal fun StaySheetPeek(
                 }
             },
         )
-        if (detail is StayDetail.Unnamed) {
-            Button(
-                onClick = {
-                    if (!findingSpot) {
-                        findingSpot = true
-                        scope.launch {
-                            try {
-                                viewModel.placeSummary(detail.spot)?.let(writes.onNameSpot)
-                            } finally {
-                                findingSpot = false
-                            }
-                        }
-                    }
-                },
-                enabled = !findingSpot,
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            ) { BusyLabel(stringResource(namingActionRes(detail.spot.place)), findingSpot) }
-        }
     }
-    // In the peek, so a lowered sheet still shows that more options follow.
-    if (detail is StayDetail.Unnamed && detail.showsOtherOptions) SheetHeading(R.string.stay_other_options)
+}
+
+/** A placed stay has no middle stop. */
+internal fun stayMiddle(detail: StayDetail): StayDetail.Unnamed? = detail as? StayDetail.Unnamed
+
+/** A sheet with no stay read yet is taken to have a middle stop. */
+internal fun stayHasMiddle(detail: StayDetail?): Boolean = detail == null || stayMiddle(detail) != null
+
+@Composable
+private fun StaySheetMiddle(unnamed: StayDetail.Unnamed, viewModel: TrackListViewModel, writes: StayWrites) {
+    var findingSpot by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    Button(
+        onClick = {
+            if (!findingSpot) {
+                findingSpot = true
+                scope.launch {
+                    try {
+                        viewModel.placeSummary(unnamed.spot)?.let(writes.onNameSpot)
+                    } finally {
+                        findingSpot = false
+                    }
+                }
+            }
+        },
+        enabled = !findingSpot,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    ) { BusyLabel(stringResource(namingActionRes(unnamed.spot.place)), findingSpot) }
+    // At the middle stop, so the sheet opened there still shows that more options follow.
+    if (unnamed.showsOtherOptions) SheetHeading(R.string.stay_other_options)
 }
 
 @Composable
-internal fun StaySheetRaised(
+private fun StaySheetRaised(
     detail: StayDetail,
     state: StaySheetState,
     writes: StayWrites,

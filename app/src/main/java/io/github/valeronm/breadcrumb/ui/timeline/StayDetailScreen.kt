@@ -28,6 +28,7 @@ import io.github.valeronm.breadcrumb.ui.MapFilterChip
 import io.github.valeronm.breadcrumb.ui.MapSheetPage
 import io.github.valeronm.breadcrumb.ui.PlaceChoice
 import io.github.valeronm.breadcrumb.ui.PlaceChoiceRows
+import io.github.valeronm.breadcrumb.ui.SheetSize
 import io.github.valeronm.breadcrumb.ui.TrackListViewModel
 import io.github.valeronm.breadcrumb.ui.format.fineDistanceText
 import io.github.valeronm.breadcrumb.ui.map.MapInsets
@@ -63,12 +64,14 @@ internal fun StayDetailScreen(
         topBar = {},
         subject = d,
         topInset = WindowInsets.statusBars,
-        peek = { detail -> StaySheetPeek(detail, viewModel, writes, onOpenPlace, onClose = onBack) },
-        raised = { detail, endPadding -> StaySheetRaised(detail, sheet, writes, endPadding, onShowOnTimeline) },
+        size = SheetSize.WrapsInSteps,
+        hasMiddle = stayHasMiddle(d),
         map = { peekKey, _, obscured ->
             if (d != null) StayMap(d, viewModel, peekKey != 0, obscured)
         },
-    )
+    ) { detail, slots ->
+        StayPageRows(detail, slots, viewModel, writes, sheet, onOpenPlace, onBack, onShowOnTimeline)
+    }
 
     StaySheetDialogs(d, sheet, writes)
 }

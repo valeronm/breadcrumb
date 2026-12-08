@@ -104,6 +104,15 @@ class StayDetailTest {
         assertTrue(detailAt(null) is StayDetail.Placed)
     }
 
+    @Test fun `a sheet with no stay read yet waits for its middle stop`() {
+        assertTrue(stayHasMiddle(null))
+    }
+
+    @Test fun `an unnamed spot's sheet has a middle stop and a named place's has none`() {
+        assertTrue(stayHasMiddle(detailAt(unnamedStop)))
+        assertFalse(stayHasMiddle(detailAt(named)))
+    }
+
     private val plan = TrackMerge.Plan(BEFORE, 2)
 
     private val hide = StayAction.Hide(HiddenStay(BEFORE, 2))
