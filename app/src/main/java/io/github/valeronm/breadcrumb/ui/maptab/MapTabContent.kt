@@ -6,11 +6,12 @@ import io.github.valeronm.breadcrumb.domain.Coordinate
 import io.github.valeronm.breadcrumb.domain.places.PlaceResolver
 import io.github.valeronm.breadcrumb.domain.timeline.TimelineItem
 import io.github.valeronm.breadcrumb.domain.timeline.TripFocus
+import io.github.valeronm.breadcrumb.ui.map.GapOverlay
 import io.github.valeronm.breadcrumb.ui.map.MapInsets
 import io.github.valeronm.breadcrumb.ui.map.OverviewPlace
 import io.github.valeronm.breadcrumb.ui.map.StayOverlay
+import io.github.valeronm.breadcrumb.ui.map.gapFrame
 import io.github.valeronm.breadcrumb.ui.map.stayFrame
-import io.github.valeronm.breadcrumb.ui.map.stayFramedPlaces
 import io.github.valeronm.breadcrumb.ui.tracks.TouchingTrack
 import java.time.LocalDate
 
@@ -121,8 +122,11 @@ internal fun tripEmphasis(focus: TripFocus, newestFirst: List<TimelineItem>): Da
 internal fun stayEmphasis(overlay: StayOverlay, places: List<OverviewPlace>): DayEmphasis = DayEmphasis(
     emptySet(),
     places.mapTo(HashSet()) { it.key },
-    stayFrame(overlay.ends, stayFramedPlaces(places, overlay.highlighted?.key)),
+    stayFrame(overlay, places),
 )
+
+/** What a gap drawn as [overlay] emphasizes: its places, framed as its page frames them. Every track of the day is muted. */
+internal fun gapEmphasis(overlay: GapOverlay): DayEmphasis = DayEmphasis(emptySet(), overlay.places.mapTo(HashSet()) { it.key }, gapFrame(overlay))
 
 /** The places drawn with a stay open over the day: the stay's [stayPlaces], and the day's places it has no copy of. */
 internal fun stayDayPlaces(dayPlaces: List<OverviewPlace>, stayPlaces: List<OverviewPlace>): List<OverviewPlace> {

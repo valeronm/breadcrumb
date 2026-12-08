@@ -103,7 +103,7 @@ internal fun MapLibreTrackMap(
     val partArgb = mapActivityArgb(activity, mapDark)
     val frameWhole = { map: MapLibreMap ->
         val track = framePositions(points, noisyPoints, subject?.path?.greatCircleLegs == true, endLinks)
-        val shown = covered(map, coveredPx?.let { obscured().copy(bottom = it) })
+        val shown = coveredAbove(map, obscured, coveredPx)
         val positions = partPositions(subjectParts, activity) + track
         frameUpdate(map, positions.ifEmpty { endPlaces.map { LatLng(it.lat, it.lon) } }, singlePointZoom = 15.0, shown = shown)
     }

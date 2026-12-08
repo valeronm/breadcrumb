@@ -91,16 +91,30 @@ import kotlin.time.Duration.Companion.seconds
  * How a list draws its spine rows. Each row paints [background] under itself, which covers anything the row above
  * draws past its own bottom. [newestOnTop] is the order the rows run down the page: a row that spans time, a gap or
  * an unfolded trip, lays its later end above its earlier one. [swipes] puts each row's one action under a swipe.
+ * [unfolds] lets a trip of several parts show them.
  */
 internal data class SpineLook(
     val background: Color,
     val newestOnTop: Boolean = false,
     val swipes: Boolean = false,
+    val unfolds: Boolean = true,
 )
 
-/** [item]'s row, with the stay hidden after a trip offered on the side of the trip that stay was on. */
+/** The end of its time a trip runs on past the list from, where the list shows only a stretch of the timeline. */
+internal enum class RunsOn { EARLIER, LATER }
+
+/**
+ * [item]'s row, with the stay hidden after a trip offered on the side of the trip that stay was on. A trip that
+ * [runsOn] past the list fades out at that end, as a recording does.
+ */
 @Composable
-internal fun SpineEntry(item: TimelineItem, look: SpineLook, actions: TimelineRowActions, highlighted: Boolean = false) {
+internal fun SpineEntry(
+    item: TimelineItem,
+    look: SpineLook,
+    actions: TimelineRowActions,
+    highlighted: Boolean = false,
+    runsOn: RunsOn? = null,
+) {
     val hidden = (item as? TimelineItem.TrackItem)?.hiddenStayAfter
     val background by animateColorAsState(
         if (highlighted) MaterialTheme.colorScheme.primaryContainer else look.background,
@@ -108,7 +122,7 @@ internal fun SpineEntry(item: TimelineItem, look: SpineLook, actions: TimelineRo
     )
     Column {
         if (look.newestOnTop) hidden?.let { HiddenStaySeam(it, actions, look.background) }
-        SpineSwipe(item, look, actions) { SpineItem(item, look, actions, background) }
+        SpineSwipe(item, look, actions) { SpineItem(item, look, actions, background, runsOn) }
         if (!look.newestOnTop) hidden?.let { HiddenStaySeam(it, actions, look.background) }
     }
 }
@@ -228,10 +242,10 @@ private fun HiddenStaySeam(hidden: HiddenStay, actions: TimelineRowActions, back
 }
 
 @Composable
-private fun SpineItem(item: TimelineItem, look: SpineLook, actions: TimelineRowActions, background: Color) {
+private fun SpineItem(item: TimelineItem, look: SpineLook, actions: TimelineRowActions, background: Color, runsOn: RunsOn?) {
     when (item) {
         is TimelineItem.StayItem -> SpineStay(item, background) { actions.onOpenStay(item.stay.afterTrackId) }
-        is TimelineItem.TrackItem -> SpineTrip(item, look, actions, background)
+        is TimelineItem.TrackItem -> SpineTrip(item, look, actions, background, runsOn)
         is TimelineItem.RecordingItem -> SpineRecording(item, look.newestOnTop, background) { actions.onOpen(item.trackId) }
         is TimelineItem.GapItem -> SpineGap(item, look.newestOnTop, background) { actions.onOpenGap(item.gap.afterTrackId) }
         is TimelineItem.HeadItem -> SpineHead(item, look.newestOnTop, background)
@@ -289,7 +303,7 @@ private fun SpineStay(item: TimelineItem.StayItem, background: Color, onClick: (
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SpineTrip(item: TimelineItem.TrackItem, look: SpineLook, actions: TimelineRowActions, background: Color) {
+private fun SpineTrip(item: TimelineItem.TrackItem, look: SpineLook, actions: TimelineRowActions, background: Color, runsOn: RunsOn?) {
     val trip = item.trip
     val main = trip.main
     val name = activityLabel(LocalContext.current, main.activityType)
@@ -300,13 +314,18 @@ private fun SpineTrip(item: TimelineItem.TrackItem, look: SpineLook, actions: Ti
         SpineRow(
             time = null,
             // Unfolded, the trip's bar runs on through its parts.
-            rail = Rail.Bar(color, dash.takeIf { main.unmeasured }, joinsBelow = trip.chained && unfolded),
+            rail = Rail.Bar(
+                color,
+                dash.takeIf { main.unmeasured },
+                open = runsOn?.let { if ((it == RunsOn.LATER) == look.newestOnTop) Rail.Open.UP else Rail.Open.DOWN },
+                joinsBelow = trip.chained && unfolded,
+            ),
             background = background,
             modifier = Modifier.combinedClickable(
                 onClick = { if (trip.chained) actions.onOpenTrip(main.id) else actions.onOpen(main.id) },
                 onLongClick = actions.onReplay?.let { replay -> { replay(main) } },
             ),
-            trailing = if (trip.chained) {
+            trailing = if (trip.chained && look.unfolds) {
                 {
                     ListRowExpandToggle(
                         unfolded,
@@ -534,12 +553,12 @@ private fun DrawScope.drawRail(rail: Rail, gutter: Dp) {
             when (rail.open) {
                 Rail.Open.DOWN -> {
                     val brush = Brush.verticalGradient(listOf(rail.color, clear), startY = top, endY = size.height)
-                    drawLine(brush, Offset(x, top), Offset(x, size.height), stroke, StrokeCap.Round)
+                    drawLine(brush, Offset(x, top), Offset(x, size.height), stroke, StrokeCap.Round, pathEffect = rail.dash)
                 }
 
                 Rail.Open.UP -> {
                     val brush = Brush.verticalGradient(listOf(clear, rail.color), startY = 0f, endY = bottom)
-                    drawLine(brush, Offset(x, 0f), Offset(x, bottom), stroke, StrokeCap.Round)
+                    drawLine(brush, Offset(x, 0f), Offset(x, bottom), stroke, StrokeCap.Round, pathEffect = rail.dash)
                 }
 
                 null -> if (bottom > top) drawLine(rail.color, Offset(x, top), Offset(x, bottom), stroke, StrokeCap.Round, rail.dash)

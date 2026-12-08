@@ -2,7 +2,6 @@ package io.github.valeronm.breadcrumb.ui.map
 
 import android.content.Context
 import android.graphics.Color
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -42,6 +41,11 @@ private const val TRIP_MARKER_LAYER = "trip-marker-layer"
 private const val TOUCHING_LINES = "touching-lines"
 private const val ARRIVING_LINES = "arriving-lines"
 private const val LEAVING_LINES = "leaving-lines"
+private const val GAP_ROAD_LINE = "gap-road-line"
+private const val GAP_ROAD_DIRECTION_SOURCE = "gap-road-direction-src"
+private const val GAP_ROAD_DIRECTION_LAYER = "gap-road-direction-layer"
+private const val GAP_ROAD_MARKER_SOURCE = "gap-road-marker-src"
+private const val GAP_ROAD_MARKER_LAYER = "gap-road-marker-layer"
 private const val TOUCHING_END_SOURCE = "touching-end-src"
 private const val TRACK_END_SOURCE = "track-end-src"
 private const val TRACK_END_LAYER = "track-end-layer"
@@ -85,11 +89,6 @@ internal fun MapLibreTripMap(
     originPlace: TripPlaces.Outcome = TripPlaces.Outcome.None,
     destinationPlace: TripPlaces.Outcome = TripPlaces.Outcome.None,
     continuing: Set<ManualPath.End> = emptySet(),
-    /**
-     * Whether [continuing] ends are drawn as the tracks' own ends ([trackEndMarks]), for a map with no trip between
-     * them; otherwise they draw in the trip's color.
-     */
-    continuingAsTrackEnds: Boolean = false,
     center: MapCenterRequest? = null,
     onCenterSettled: (Coordinate) -> Unit = {},
 ) {
@@ -145,21 +144,10 @@ internal fun MapLibreTripMap(
             // Under the pins, so the ends stay readable where the line meets them.
             addCasedLines(style, TRIP_LINE)
             // The line's points run origin to destination, which a line-placed symbol faces along.
-            style.addSource(GeoJsonSource(TRIP_DIRECTION_SOURCE))
-            style.addImage(TRIP_DIRECTION_IMG, drawableBitmap(ctx, R.drawable.ic_trip_direction))
-            style.addLayer(
-                SymbolLayer(TRIP_DIRECTION_LAYER, TRIP_DIRECTION_SOURCE).withProperties(
-                    PropertyFactory.symbolPlacement(Property.SYMBOL_PLACEMENT_LINE),
-                    PropertyFactory.symbolSpacing(TRIP_DIRECTION_SPACING),
-                    PropertyFactory.iconImage(TRIP_DIRECTION_IMG),
-                    PropertyFactory.iconAllowOverlap(true),
-                    PropertyFactory.iconIgnorePlacement(true),
-                ),
-            )
+            addDirectionLayer(ctx, style, TRIP_DIRECTION_LAYER, TRIP_DIRECTION_SOURCE)
             // Over the trip's line, which would otherwise cover the point where it joins a track.
             addTouchingEndLayer(style)
             addEndpointDotImages(ctx, style)
-            addTrackEndLayer(style)
             // The place pins are added after the tracks and endpoints so they draw over them.
             addOverviewLayers(ctx, style, dark)
             addSpotPinImage(ctx, style)
@@ -176,11 +164,10 @@ internal fun MapLibreTripMap(
                 listOfNotNull(path?.let { tripLine(it, arcs, lineArgb) })
             }
             SourceFeed(TRIP_DIRECTION_SOURCE, line) { lineCollection(line) }
-            val inTripColor = continuingEnds.takeUnless { continuingAsTrackEnds }.orEmpty()
+            val inTripColor = continuingEnds
             SourceFeed(TOUCHING_END_SOURCE, touching, inTripColor, lineArgb) {
                 touchingEndCollection(touching, dark, inTripColor, lineArgb)
             }
-            TrackEndFeed(if (continuingAsTrackEnds) trackEndMarks(originPoint, destinationPoint) else emptyList())
             SourceFeed(
                 TRIP_MARKER_SOURCE,
                 origin,
@@ -200,6 +187,21 @@ internal fun MapLibreTripMap(
                 )
             }
         },
+    )
+}
+
+/** Arrows along a line drawn from [source], its points running the way they face. */
+private fun addDirectionLayer(ctx: Context, style: Style, id: String, source: String) {
+    style.addSource(GeoJsonSource(source))
+    style.addImage(TRIP_DIRECTION_IMG, drawableBitmap(ctx, R.drawable.ic_trip_direction))
+    style.addLayer(
+        SymbolLayer(id, source).withProperties(
+            PropertyFactory.symbolPlacement(Property.SYMBOL_PLACEMENT_LINE),
+            PropertyFactory.symbolSpacing(TRIP_DIRECTION_SPACING),
+            PropertyFactory.iconImage(TRIP_DIRECTION_IMG),
+            PropertyFactory.iconAllowOverlap(true),
+            PropertyFactory.iconIgnorePlacement(true),
+        ),
     )
 }
 
@@ -223,12 +225,16 @@ private fun colorProps(argb: Int) = JsonObject().apply {
 internal data class TravelFade(val fromM: Double, val toM: Double)
 
 /**
- * Fading over the radius of the stay's frame ([stayFrame]) around its place, or its [middle] with none, once the
- * touching tracks have gone as far.
+ * Fading over the radius of the frame ([stayFrame]) around one end of a stay or a gap and its [place], or around the
+ * [end] with none, once a track meeting it there has gone as far.
  */
-internal fun stayFade(ends: List<Coordinate>, middle: Coordinate?, framed: List<OverviewPlace>): TravelFade? {
-    val center = framed.firstOrNull()?.marker?.location ?: middle ?: return null
-    val fromM = stayFrame(ends, framed).maxOfOrNull { flatMeters(center, it) }?.takeIf { it > 0 } ?: return null
+private fun endFade(end: Coordinate?, place: OverviewPlace?): TravelFade? {
+    val center = place?.marker?.location ?: end ?: return null
+    return frameFade(center, stayFrame(listOfNotNull(end), listOfNotNull(place)))
+}
+
+private fun frameFade(center: Coordinate, frame: List<Coordinate>): TravelFade? {
+    val fromM = frame.maxOfOrNull { flatMeters(center, it) }?.takeIf { it > 0 } ?: return null
     return TravelFade(fromM, 2 * fromM)
 }
 
@@ -268,21 +274,62 @@ internal fun touchingLines(touching: List<TouchingTrack>, dark: Boolean, fade: T
  * half of the fade past it, the line blends down to the muted look ([mutedKeep] over [landArgb]), opaque so its
  * stretches show no seam where they meet.
  * Over the second, it turns see-through and ends, in a few steps, since each step's meeting shows as a dot.
+ *
+ * A leg is drawn in one shade, so the line is cut where the shade steps ([fadeSteps]).
  */
 private fun fadingAway(line: JourneyLine, argb: Int, fade: TravelFade, along: DoubleArray, dark: Boolean): CasedLine {
+    val (cut, cutAlong) = if (line.greatCircle) line to along else cutAtSteps(line, along, fadeSteps(fade))
     val mutedKeep = mutedKeep(dark)
     val rgb = argb and 0xFFFFFF
-    val keeps = FloatArray(along.size)
-    val colors = IntArray(along.size) { fix ->
-        val past = (along[fix] - fade.fromM) / (fade.toM - fade.fromM)
+    val keeps = FloatArray(cutAlong.size)
+    // A fix carries its arriving leg's shade, taken mid-leg, where no step falls once the line is cut.
+    val colors = IntArray(cutAlong.size) { fix ->
+        val at = if (fix == 0) cutAlong[0] else (cutAlong[fix - 1] + cutAlong[fix]) / 2
+        val past = (at - fade.fromM) / (fade.toM - fade.fromM)
         val color = stepped(1 - 2 * past, BLEND_STEPS)
         keeps[fix] = (mutedKeep + (1 - mutedKeep) * color).toFloat()
         (stepped(2 - 2 * past, SEE_THROUGH_STEPS) * 255).roundToInt() shl 24 or rgb
     }
-    return CasedLine(line, colors, keeps, landArgb(dark))
+    return CasedLine(cut, colors, keeps, landArgb(dark))
 }
 
-/** [share], between 0 and 1, to the nearest of [steps], so a fade's runs are few rather than one per fix. */
+/** The distances from the stay at which [stepped]'s rounding moves a [TravelFade]'s shade to its next step. */
+private fun fadeSteps(fade: TravelFade): DoubleArray {
+    val span = fade.toM - fade.fromM
+    // Blending, 1 - 2p crosses each half step; turning see-through, 2 - 2p does.
+    val blend = (0 until BLEND_STEPS).map { k -> (1 - (k + 0.5) / BLEND_STEPS) / 2 }
+    val seeThrough = (0 until SEE_THROUGH_STEPS).map { k -> (2 - (k + 0.5) / SEE_THROUGH_STEPS) / 2 }
+    return (blend + seeThrough).map { fade.fromM + it * span }.sorted().toDoubleArray()
+}
+
+/** [line] with a fix added on each leg wherever it passes one of [steps] [along] the way, and how far along each lies. */
+private fun cutAtSteps(line: JourneyLine, along: DoubleArray, steps: DoubleArray): Pair<JourneyLine, DoubleArray> {
+    val lonLat = line.lonLat
+    val cutAlong = ArrayList<Double>(along.size)
+    val segments = line.stretchFixes.map { fixes ->
+        val out = ArrayList<Double>(fixes.count() * 2)
+        for (fix in fixes) {
+            if (fix > fixes.first) {
+                val a = along[fix - 1]
+                val b = along[fix]
+                val crossed = steps.filter { it > minOf(a, b) && it < maxOf(a, b) }
+                for (d in if (b > a) crossed else crossed.asReversed()) {
+                    val t = (d - a) / (b - a)
+                    out += lonLat[2 * fix - 2] + t * (lonLat[2 * fix] - lonLat[2 * fix - 2])
+                    out += lonLat[2 * fix - 1] + t * (lonLat[2 * fix + 1] - lonLat[2 * fix - 1])
+                    cutAlong += d
+                }
+            }
+            out += lonLat[2 * fix]
+            out += lonLat[2 * fix + 1]
+            cutAlong += along[fix]
+        }
+        out.toDoubleArray()
+    }
+    val cut = JourneyLine(line.trackId, line.activityType, line.greatCircle, segments, line.unmeasured, line.startedAt)
+    return cut to cutAlong.toDoubleArray()
+}
+
 private fun stepped(share: Double, steps: Int): Double = (share.coerceIn(0.0, 1.0) * steps).roundToInt().toDouble() / steps
 
 private const val BLEND_STEPS = 12
@@ -371,42 +418,6 @@ private const val STAY_ENDPOINT_LAYER = "stay-endpoint-layer"
 // Ends a few meters apart frame at the map's closest zoom unless a circle joins the frame.
 private const val STAY_END_PAD_M = 50.0
 
-@Composable
-internal fun MapLibreStayMap(
-    stay: StayOverlay,
-    places: List<OverviewPlace>,
-    /** Re-fits the camera when this differs from the value last applied. */
-    frameKey: Any,
-    obscured: () -> MapInsets,
-    modifier: Modifier = Modifier,
-    topStart: (@Composable ColumnScope.() -> Unit)? = null,
-) {
-    val ends = stay.ends
-    val highlightKey = stay.highlighted?.key
-    val others = remember(places, highlightKey) { places.filter { it.key != highlightKey } }
-    val framedPlaces = stayFramedPlaces(places, highlightKey)
-    MapLibreStyledMap(
-        modifier = modifier,
-        obscured = obscured,
-        frame = { map -> stayMapFrame(map, ends, framedPlaces, force = true) },
-        frameKey = frameKey,
-        keepInView = { map -> stayMapFrame(map, ends, framedPlaces, force = false)?.let(map::moveCamera) },
-        keepInViewKey = ends,
-        topStart = topStart,
-        onStyleLoaded = { ctx, style, dark ->
-            addOverviewCircles(style, dark, minZoom = 0f)
-            addStayLayers(ctx, style)
-            // The place pins are added last so they draw over the tracks and endpoints.
-            addOverviewLayers(ctx, style, dark, highlights = true)
-        },
-        styled = {
-            OverviewCirclesFeed(others)
-            OverviewPlacesFeed(places, highlightKey)
-            StayFeeds(stay)
-        },
-    )
-}
-
 /**
  * What a stay draws over a map beside its places: its [highlighted] place's circle, the place highlighted as the stay's
  * and framed alone, the [touching] tracks that arrive and leave, its [arrival] and [departure] marked as a trip's ends
@@ -414,15 +425,46 @@ internal fun MapLibreStayMap(
  * framed.
  */
 internal class StayOverlay(
-    val arrival: Coordinate?,
-    val departure: Coordinate?,
+    override val arrival: Coordinate?,
+    override val departure: Coordinate?,
     val highlighted: OverviewPlace?,
-    val touching: StayTouching,
+    override val touching: StayTouching,
     val endpoints: List<EndpointFix>,
     val statedEndpoints: List<EndpointFix>,
-) {
-    val ends: List<Coordinate> = listOfNotNull(arrival, departure)
+) : OpenOverlay
+
+/**
+ * A stay or a gap opened over a map: the [touching] trips fading from where the one before reached it, its [arrival],
+ * and where the one after left, its [departure], both marked as a trip's ends.
+ */
+internal sealed interface OpenOverlay {
+    val arrival: Coordinate?
+    val departure: Coordinate?
+    val touching: StayTouching
+    val ends: List<Coordinate> get() = listOfNotNull(arrival, departure)
 }
+
+/** A gap drawn over a map: the [places] at its two ends, and the [line] across it, null where an end is unknown. */
+internal class GapOverlay(
+    override val arrival: Coordinate?,
+    override val departure: Coordinate?,
+    val places: List<OverviewPlace>,
+    override val touching: StayTouching,
+    val line: GapLine?,
+) : OpenOverlay
+
+/**
+ * The line drawn across a gap: straight between its ends, or along the road proposed, in its [activity]'s color with
+ * arrows the way it goes, and a pin at each end that carries on no track, for the place [originPlace] or
+ * [destinationPlace] it would reach.
+ */
+internal class GapLine(
+    val path: List<Coordinate>,
+    val activity: ActivityType?,
+    val originPlace: TripPlaces.Outcome,
+    val destinationPlace: TripPlaces.Outcome,
+    val continuing: Set<ManualPath.End>,
+)
 
 /** Where a track [ended] and where one [started], each with its icon as a trip's own ends are drawn. */
 internal fun trackEndMarks(ended: Coordinate?, started: Coordinate?): List<Pair<Coordinate, String>> = listOfNotNull(
@@ -443,15 +485,32 @@ private fun StyledMap.TrackEndFeed(marks: List<Pair<Coordinate, String>>) {
     }
 }
 
-/** The [tracks] that arrive at a stay and leave it, faded along the way from it by [fade]. */
-internal class StayTouching(val tracks: List<TouchingTrack>, val fade: TravelFade?)
+/**
+ * The [tracks] that arrive at a stay or a gap and leave it, each side faded along the way from the end it meets: the
+ * arriving ones from [arrivedAt] and its place, the leaving ones from [leftFrom] and its.
+ */
+internal class StayTouching(
+    val tracks: List<TouchingTrack>,
+    arrivedAt: Coordinate?,
+    arrivedPlace: OverviewPlace?,
+    leftFrom: Coordinate?,
+    leftPlace: OverviewPlace?,
+) {
+    val arriving: TravelFade? = endFade(arrivedAt, arrivedPlace)
+    val leaving: TravelFade? = endFade(leftFrom, leftPlace)
+}
 
-/** The layers [StayFeeds] fills, added over a map's lines and under its place pins. */
-internal fun addStayLayers(ctx: Context, style: Style) {
+/** The layers [OpenFeeds] fills, added over a map's lines and under its place pins. */
+internal fun addOpenLayers(ctx: Context, style: Style, dark: Boolean) {
     style.addSource(GeoJsonSource(STAY_HIGHLIGHT_SOURCE))
     addCaptureCircleLayers(style, STAY_HIGHLIGHT_SOURCE, STAY_HIGHLIGHT_FILL, STAY_HIGHLIGHT_LINE)
     addCasedLines(style, ARRIVING_LINES)
     addCasedLines(style, LEAVING_LINES)
+    addCasedLines(style, GAP_ROAD_LINE)
+    addDirectionLayer(ctx, style, GAP_ROAD_DIRECTION_LAYER, GAP_ROAD_DIRECTION_SOURCE)
+    addSpotPinImage(ctx, style)
+    style.addSource(GeoJsonSource(GAP_ROAD_MARKER_SOURCE))
+    style.addLayer(labeledSymbolLayer(dark, GAP_ROAD_MARKER_LAYER, GAP_ROAD_MARKER_SOURCE))
     style.addSource(GeoJsonSource(STAY_ENDPOINT_SOURCE))
     addEndpointDotImages(ctx, style)
     style.addLayer(markerSymbolLayer(STAY_ENDPOINT_LAYER, STAY_ENDPOINT_SOURCE))
@@ -459,14 +518,16 @@ internal fun addStayLayers(ctx: Context, style: Style) {
     addTrackEndLayer(style)
 }
 
-/** Null draws no stay. */
+/** Null draws nothing opened. */
 @Composable
-internal fun StyledMap.StayFeeds(stay: StayOverlay?) {
+internal fun StyledMap.OpenFeeds(opened: OpenOverlay?) {
+    val stay = opened as? StayOverlay
     val highlighted = listOfNotNull(stay?.highlighted)
     val endpoints = stay?.endpoints.orEmpty()
     val stated = stay?.statedEndpoints.orEmpty()
-    val touching = stay?.touching?.tracks.orEmpty()
-    val away = stay?.touching?.fade
+    val touching = opened?.touching?.tracks.orEmpty()
+    val arrivingFade = opened?.touching?.arriving
+    val leavingFade = opened?.touching?.leaving
     SourceFeed(STAY_HIGHLIGHT_SOURCE, highlighted) { overviewCircles(highlighted) }
     BackgroundSourceFeed(STAY_ENDPOINT_SOURCE, endpoints, stated) {
         FeatureCollection.fromFeatures(
@@ -475,9 +536,33 @@ internal fun StyledMap.StayFeeds(stay: StayOverlay?) {
         )
     }
     val (arriving, leaving) = touching.partition { it.precedes }
-    CasedLineBuild(ARRIVING_LINES, arriving, away) { touchingLines(arriving, dark, away) }
-    CasedLineBuild(LEAVING_LINES, leaving, away) { touchingLines(leaving, dark, away) }
-    TrackEndFeed(trackEndMarks(stay?.arrival, stay?.departure))
+    CasedLineBuild(ARRIVING_LINES, arriving, arrivingFade) { touchingLines(arriving, dark, arrivingFade) }
+    CasedLineBuild(LEAVING_LINES, leaving, leavingFade) { touchingLines(leaving, dark, leavingFade) }
+    RoadFeeds((opened as? GapOverlay)?.line)
+    TrackEndFeed(trackEndMarks(opened?.arrival, opened?.departure))
+}
+
+@Composable
+private fun StyledMap.RoadFeeds(road: GapLine?) {
+    val arcs = road != null && GreatCircle.drawsPath(road.path.size, road.activity)
+    val line = remember(road, arcs) { road?.let { drawnLine(it.path, arcs) } }
+    CasedLineBuild(GAP_ROAD_LINE, road, arcs, dark) {
+        listOfNotNull(road?.let { tripLine(it.path, arcs, mapActivityArgb(it.activity, dark)) })
+    }
+    SourceFeed(GAP_ROAD_DIRECTION_SOURCE, line) { lineCollection(line) }
+    val originLabel = stringResource(R.string.addtrip_origin)
+    val destinationLabel = stringResource(R.string.addtrip_destination)
+    SourceFeed(GAP_ROAD_MARKER_SOURCE, road, originLabel, destinationLabel) {
+        val pins = road?.let {
+            fun pin(at: Coordinate, place: TripPlaces.Outcome, end: ManualPath.End, label: String) =
+                endPin(at, place, TripPlaces.markerOf(place, end in it.continuing), label)
+            listOfNotNull(
+                pin(it.path.first(), it.originPlace, ManualPath.End.ORIGIN, originLabel),
+                pin(it.path.last(), it.destinationPlace, ManualPath.End.DESTINATION, destinationLabel),
+            )
+        }
+        FeatureCollection.fromFeatures(pins.orEmpty())
+    }
 }
 
 /**
@@ -487,15 +572,13 @@ internal fun StyledMap.StayFeeds(stay: StayOverlay?) {
 internal fun stayFrame(ends: List<Coordinate>, places: List<OverviewPlace>): List<Coordinate> =
     ends.flatMap { squareCorners(it, STAY_END_PAD_M) } + circleCorners(places)
 
-/** The places a stay's map frames: the one [highlightKey] highlights as the stay's, every one with none highlighted. */
-internal fun stayFramedPlaces(places: List<OverviewPlace>, highlightKey: String?): List<OverviewPlace> =
-    if (highlightKey == null) places else places.filter { it.key == highlightKey }
+/** What a stay's map frames among its map's [places]: its ends and its own place, or every place with none highlighted. */
+internal fun stayFrame(stay: StayOverlay, places: List<OverviewPlace>): List<Coordinate> =
+    stayFrame(stay.ends, stayFramedPlaces(places, stay.highlighted?.key))
 
-private fun stayMapFrame(map: MapLibreMap, ends: List<Coordinate>, places: List<OverviewPlace>, force: Boolean): CameraUpdate? {
-    val positions = ends.map { it.toLatLng() }
-    return when {
-        positions.isEmpty() -> if (force) allPlacesFrame(map, places) else null
-        !force && showsWell(map, positions) -> null
-        else -> frameUpdate(map, stayFrame(ends, places).map(Coordinate::toLatLng), singlePointZoom = 9.0)
-    }
-}
+/** What a gap's map frames: its ends, its places, and the line across it, which a road bows outside its ends. */
+internal fun gapFrame(gap: GapOverlay): List<Coordinate> = stayFrame(gap.ends, gap.places) + gap.line?.path.orEmpty()
+
+/** The places a stay's map frames: the one [highlightKey] highlights as the stay's, every one with none highlighted. */
+private fun stayFramedPlaces(places: List<OverviewPlace>, highlightKey: String?): List<OverviewPlace> =
+    if (highlightKey == null) places else places.filter { it.key == highlightKey }

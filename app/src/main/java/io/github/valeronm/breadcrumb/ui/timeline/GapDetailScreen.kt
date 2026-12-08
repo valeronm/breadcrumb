@@ -4,92 +4,64 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.valeronm.breadcrumb.R
-import io.github.valeronm.breadcrumb.data.OnlineRouting
-import io.github.valeronm.breadcrumb.data.TrackRepository
 import io.github.valeronm.breadcrumb.data.db.Place
+import io.github.valeronm.breadcrumb.domain.places.PlaceResolver
 import io.github.valeronm.breadcrumb.domain.places.TripPlaces
 import io.github.valeronm.breadcrumb.domain.timeline.GapDiagnosis
 import io.github.valeronm.breadcrumb.domain.timeline.StayDeriver
-import io.github.valeronm.breadcrumb.domain.timeline.TimelineItem
 import io.github.valeronm.breadcrumb.domain.tracks.ManualPath
-import io.github.valeronm.breadcrumb.domain.tracks.Speed
-import io.github.valeronm.breadcrumb.domain.tracks.TrackMerge
-import io.github.valeronm.breadcrumb.domain.tracks.TrackOrigin
-import io.github.valeronm.breadcrumb.ui.BackNavIcon
 import io.github.valeronm.breadcrumb.ui.BusyLabel
 import io.github.valeronm.breadcrumb.ui.MapSheetPage
 import io.github.valeronm.breadcrumb.ui.PickerTitle
 import io.github.valeronm.breadcrumb.ui.PlaceChoice
 import io.github.valeronm.breadcrumb.ui.PlaceChoiceRows
-import io.github.valeronm.breadcrumb.ui.SheetHeading
-import io.github.valeronm.breadcrumb.ui.ShowOnTimelineAction
+import io.github.valeronm.breadcrumb.ui.SheetSize
 import io.github.valeronm.breadcrumb.ui.TrackListViewModel
-import io.github.valeronm.breadcrumb.ui.TripRowCard
-import io.github.valeronm.breadcrumb.ui.canvasTopBarColors
 import io.github.valeronm.breadcrumb.ui.format.LocalReaderClock
-import io.github.valeronm.breadcrumb.ui.format.durationText
-import io.github.valeronm.breadcrumb.ui.format.fineDistanceText
 import io.github.valeronm.breadcrumb.ui.format.labelRes
 import io.github.valeronm.breadcrumb.ui.format.rememberDayLabel
-import io.github.valeronm.breadcrumb.ui.format.speedText
 import io.github.valeronm.breadcrumb.ui.format.toLocalDate
-import io.github.valeronm.breadcrumb.ui.groupedRowShape
+import io.github.valeronm.breadcrumb.ui.map.GapLine
+import io.github.valeronm.breadcrumb.ui.map.GapOverlay
 import io.github.valeronm.breadcrumb.ui.map.MapInsets
-import io.github.valeronm.breadcrumb.ui.map.MapLibreTripMap
+import io.github.valeronm.breadcrumb.ui.map.MapLibreDayMap
 import io.github.valeronm.breadcrumb.ui.map.OverviewPlace
 import io.github.valeronm.breadcrumb.ui.map.PlaceMarker
+import io.github.valeronm.breadcrumb.ui.map.StayTouching
 import io.github.valeronm.breadcrumb.ui.map.UnnamedDot
-import io.github.valeronm.breadcrumb.ui.mark
-import io.github.valeronm.breadcrumb.ui.trackRowSpan
-import io.github.valeronm.breadcrumb.ui.tracks.TripDraft
+import io.github.valeronm.breadcrumb.ui.map.gapFrame
 import io.github.valeronm.breadcrumb.ui.tracks.previewTripPlaces
 import io.github.valeronm.breadcrumb.ui.tracks.rememberTouchingTracks
-import kotlinx.coroutines.launch
-import io.github.valeronm.breadcrumb.data.Settings as AppSettings
-
-/** What the page's sheet is given over to in place of the fixes: one decision on screen at a time. */
-private sealed interface GapDecision {
-    data class Proposing(val proposal: RoadProposal) : GapDecision
-
-    data object AskingWhere : GapDecision
-}
 
 @Composable
 internal fun GapDetailScreen(
     afterTrackId: Long,
     viewModel: TrackListViewModel,
+    writes: GapWrites,
     onBack: () -> Unit,
-    onAddTrip: (TripDraft) -> Unit,
-    onStayedHere: (StayClaim, placeId: Long) -> Unit,
-    onMerge: (TrackMerge.Plan) -> Unit,
     onShowOnTimeline: (StayDeriver.Gap) -> Unit,
     onOpenPlace: (String) -> Unit,
 ) {
@@ -100,145 +72,24 @@ internal fun GapDetailScreen(
         if (state == GapState.Gone) back()
     }
     val d = state as? GapDetail
-    var decision by remember(afterTrackId) { mutableStateOf<GapDecision?>(null) }
-    val proposal = (decision as? GapDecision.Proposing)?.proposal
-    var fetching by remember(afterTrackId) { mutableStateOf<GapDiagnosis.Fix?>(null) }
+    val sheet = remember(afterTrackId) { GapSheetState() }
+    val actions = rememberGapSheetActions(d, sheet, viewModel, writes)
     val saving by viewModel.savingManualTrack.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    val routingOn = remember { AppSettings.isOnlineRouting(context) }
-    val scope = rememberCoroutineScope()
-    // Resolved here: the save callback runs outside the composition.
-    val overlapsMessage = stringResource(R.string.addtrip_overlaps)
-
-    // The tap is the ask that sends the two ends to the router.
-    fun propose(fix: GapDiagnosis.Fix, draft: TripDraft, notBeforeMs: Long) {
-        val profile = draft.activity?.let(OnlineRouting.Profile::of)?.takeIf { routingOn } ?: return onAddTrip(draft)
-        val from = draft.origin?.at ?: return onAddTrip(draft)
-        val to = draft.destination?.at ?: return onAddTrip(draft)
-        fetching = fix
-        scope.launch {
-            val route = viewModel.routeOnline(profile, from, to)
-            fetching = null
-            val whole = route?.let { GapDrafts.withRoad(draft, it, notBeforeMs) }
-            if (whole == null) onAddTrip(draft) else decision = GapDecision.Proposing(whole)
-        }
-    }
-
-    fun save(proposed: RoadProposal) {
-        // Saved, the gap is gone and the page closes on its own.
-        viewModel.saveManualTrack(null, proposed.trip) { result ->
-            if (result !is TrackRepository.ManualTrackResult.Saved) viewModel.say(overlapsMessage)
-        }
-    }
-
-    fun stayedHere(detail: GapDetail, place: Place) {
-        onStayedHere(StayClaim(detail.before.id, detail.after.id), place.id)
-    }
-
-    fun onFix(chosen: GapDiagnosis.Fix) {
-        val detail = d ?: return
-        if (fetching != null) return
-        when (val action = gapAction(chosen, detail)) {
-            is GapAction.AddTrip -> onAddTrip(action.draft)
-            is GapAction.ProposeStart -> propose(chosen, action.draft, detail.gap.start)
-            is GapAction.Merge -> onMerge(action.plan)
-            is StayedHereChoice.Direct -> stayedHere(detail, action.place)
-            is StayedHereChoice.Ask -> decision = GapDecision.AskingWhere
-        }
-    }
-
-    // Asked of the gap as it stands, so the places and the stay ids come from one reading.
-    val choice = d?.takeIf { decision == GapDecision.AskingWhere && GapDiagnosis.Fix.STAYED_HERE !in it.verdict.blocked }
-        ?.let { gapAction(GapDiagnosis.Fix.STAYED_HERE, it) as? StayedHereChoice.Ask }
-    LaunchedEffect(choice == null) {
-        if (choice == null && decision == GapDecision.AskingWhere) decision = null
-    }
-
-    var proposalKey by remember { mutableIntStateOf(0) }
-    LaunchedEffect(proposal) { if (proposal != null) proposalKey++ }
+    var restingPx by remember { mutableIntStateOf(0) }
 
     MapSheetPage(
-        topBar = {
-            TopAppBar(
-                colors = canvasTopBarColors(),
-                title = { Text(stringResource(R.string.gap_title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                subtitle = {
-                    if (d != null) Text(gapDays(d), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                },
-                navigationIcon = { BackNavIcon(onBack) },
-                actions = {
-                    if (d != null) ShowOnTimelineAction { onShowOnTimeline(d.gap) }
-                },
-            )
-        },
+        topBar = {},
         subject = d,
-        peek = { detail ->
-            val proposed = proposal
-            when {
-                choice != null -> StayedHereQuestion(
-                    detail,
-                    choice,
-                    onPick = { place -> stayedHere(detail, place) },
-                    onCancel = { decision = null },
-                )
-
-                proposed != null -> GapProposal(
-                    proposed,
-                    detail,
-                    enabled = !saving,
-                    onOpenPlace = onOpenPlace,
-                    onCancel = { decision = null },
-                    onEdit = { onAddTrip(proposed.draft) },
-                    onSave = { save(proposed) },
-                )
-
-                else -> {
-                    GapFacts(detail, onOpenPlace)
-                    GapSuggestion(detail.verdict, busy = fetching == detail.verdict.suggested, ::onFix)
-                    // In the peek, so a lowered sheet still shows that more fixes follow.
-                    if (detail.verdict.availableOthers.isNotEmpty()) SheetHeading(R.string.gap_other_fixes)
-                }
-            }
-        },
-        raised = { detail, endPadding ->
-            val verdict = detail.verdict
-            if (decision == null) {
-                val available = verdict.availableOthers
-                val unavailable = verdict.others - available.toSet()
-                if (available.isNotEmpty()) {
-                    available.forEach { other ->
-                        OutlinedButton(
-                            onClick = { onFix(other) },
-                            enabled = fetching != other,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                        ) {
-                            BusyLabel(stringResource(other.labelRes()), busy = fetching == other)
-                        }
-                    }
-                }
-                if (unavailable.isNotEmpty()) {
-                    SheetHeading(R.string.gap_unavailable_fixes)
-                    unavailable.forEach { other ->
-                        Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                            OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
-                                Text(stringResource(other.labelRes()))
-                            }
-                            Text(
-                                stringResource(verdict.blocked.getValue(other).labelRes()),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(start = 16.dp, top = 4.dp),
-                            )
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(endPadding))
-        },
+        lowerKey = sheet.lowerKey,
+        topInset = WindowInsets.statusBars,
+        size = SheetSize.WrapsInSteps,
+        onRestingHeight = { restingPx = it },
         map = { peekKey, _, obscured ->
-            if (d != null) GapMap(d, proposal, viewModel, (peekKey != 0) to proposalKey, obscured)
+            if (d != null) GapMap(d, sheet.proposal, viewModel, (peekKey != 0) to sheet.proposal, obscured, restingPx.takeIf { it > 0 }, onOpenPlace)
         },
-    )
+    ) { detail, slots ->
+        GapPageRows(detail, slots, sheet, actions, saving, onOpenPlace, onBack, onShowOnTimeline)
+    }
 }
 
 @Composable
@@ -248,84 +99,88 @@ private fun GapMap(
     viewModel: TrackListViewModel,
     frameKey: Any,
     obscured: () -> MapInsets,
+    coveredPx: Int?,
+    onOpenPlace: (String) -> Unit,
 ) {
-    val touching by rememberTouchingTracks(viewModel, detail.before.id, detail.after.id)
-    val continuing = if (proposal == null) {
-        setOf(ManualPath.End.ORIGIN, ManualPath.End.DESTINATION)
-    } else {
-        val trip = proposal.trip
-        ManualPath.continuing(trip.origin.end.timestampMs, trip.destination.end.timestampMs, detail.gap.start, detail.gap.end)
-    }
-    val storedPlaces by viewModel.storedPlaces.collectAsStateWithLifecycle()
-    // Without a proposal both ends carry on a track and are drawn as points, which wear no place.
-    val ends = if (proposal == null) {
-        listOf(TripPlaces.Outcome.None, TripPlaces.Outcome.None)
-    } else {
-        val fromEnd = TripPlaces.End(detail.gap.from?.at, detail.fromPlace?.label)
-        val toEnd = TripPlaces.End(detail.gap.to?.at, detail.toPlace?.label)
-        remember(storedPlaces, fromEnd.at, fromEnd.name, toEnd.at, toEnd.name) {
-            previewTripPlaces(listOf(fromEnd, toEnd), storedPlaces).outcomes
-        }
-    }
-
-    // With a trip proposed, its ends' markers stand for their places.
-    fun shown(end: ManualPath.End, outcome: TripPlaces.Outcome) =
-        proposal == null || TripPlaces.markerOf(outcome, end in continuing) == TripPlaces.Marker.SPOT
-    val sides = listOfNotNull(
-        detail.fromPlace?.takeIf { shown(ManualPath.End.ORIGIN, ends[0]) },
-        detail.toPlace?.takeIf { shown(ManualPath.End.DESTINATION, ends[1]) },
+    val overlay = rememberGapOverlay(detail, proposal, viewModel)
+    MapLibreDayMap(
+        lines = emptyList(),
+        liveLines = emptyList(),
+        places = overlay.places,
+        frame = gapFrame(overlay),
+        frameKey = frameKey,
+        frameComplete = true,
+        coveredPx = coveredPx,
+        obscured = obscured,
+        onOpenPlace = onOpenPlace,
+        modifier = Modifier.fillMaxSize(),
+        opened = overlay,
     )
-    val places = remember(sides) {
-        sides.distinctBy { it.key }.map { side ->
-            OverviewPlace(
-                marker = PlaceMarker(side.pin, side.place),
-                key = side.key,
-                visits = side.visitCount,
-                dot = UnnamedDot.of(side.place, brief = false),
-                radiusM = side.radiusM,
+}
+
+/**
+ * What a gap's maps draw: its trips fading from its ends, the places at both, and [proposal]'s road, whose pins stand
+ * for the places at the ends it reaches without carrying on a track.
+ */
+@Composable
+internal fun rememberGapOverlay(detail: GapDetail, proposal: RoadProposal?, viewModel: TrackListViewModel): GapOverlay {
+    val touching by rememberTouchingTracks(viewModel, detail.before.id, detail.after.id)
+    val storedPlaces by viewModel.storedPlaces.collectAsStateWithLifecycle()
+    val from = detail.gap.from?.at
+    val to = detail.gap.to?.at
+    val fromName = detail.fromPlace?.label
+    val toName = detail.toPlace?.label
+    val outcomes = remember(proposal != null, storedPlaces, from, fromName, to, toName) {
+        if (proposal == null) null else previewTripPlaces(listOf(TripPlaces.End(from, fromName), TripPlaces.End(to, toName)), storedPlaces).outcomes
+    }
+    return remember(detail, touching, proposal, outcomes) {
+        val sides = listOfNotNull(detail.fromPlace, detail.toPlace)
+        val road = gapLine(detail, proposal?.trip, outcomes)
+
+        // With a trip proposed, its ends' pins stand for their places.
+        val shownSides = if (proposal == null || road == null) {
+            sides
+        } else {
+            fun spot(end: ManualPath.End, outcome: TripPlaces.Outcome) = TripPlaces.markerOf(outcome, end in road.continuing) == TripPlaces.Marker.SPOT
+            listOfNotNull(
+                detail.fromPlace?.takeIf { spot(ManualPath.End.ORIGIN, road.originPlace) },
+                detail.toPlace?.takeIf { spot(ManualPath.End.DESTINATION, road.destinationPlace) },
             )
         }
+        // The trip before the gap arrives at its departure end, and the trip after leaves its arrival end.
+        val meeting = StayTouching(
+            touching,
+            arrivedAt = from,
+            arrivedPlace = detail.fromPlace?.let(::overviewPlace),
+            leftFrom = to,
+            leftPlace = detail.toPlace?.let(::overviewPlace),
+        )
+        GapOverlay(from, to, sidePlaces(shownSides), meeting, road)
     }
-    MapLibreTripMap(
-        origin = detail.gap.from?.at,
-        destination = detail.gap.to?.at,
-        places = places,
-        shape = proposal?.trip?.path.orEmpty(),
-        activity = proposal?.trip?.activityType,
-        touching = touching,
-        originPlace = ends[0],
-        destinationPlace = ends[1],
-        continuing = continuing,
-        continuingAsTrackEnds = proposal == null,
-        onLongPress = {},
-        onPlaceTap = { _, _ -> },
-        frameKey = frameKey,
-        obscured = obscured,
-        modifier = Modifier.fillMaxSize(),
-    )
 }
 
-@Composable
-internal fun GapFacts(detail: GapDetail, onOpenPlace: (String) -> Unit) {
-    val gap = detail.gap
-    val verdict = detail.verdict
-    val reader = timelineZone()
-    val shiftColor = zoneShiftColor
-    val readerClock = LocalReaderClock.current
-    val line = listOfNotNull(
-        StayDeriver.reportable(gap.end - gap.start)?.let { durationText(it) },
-        verdict.apartMeters?.let { fineDistanceText(it) },
-        verdict.atLeastMps?.let { stringResource(R.string.gap_at_least_speed, speedText(Speed.mps(it).kmh)) },
-    ).joinToString(" · ")
-    SpanEnds(
-        from = detail.fromPlace,
-        fromAt = markedTime(gap.start, detail.departureZone, reader, shiftColor, readerClock),
-        figures = line,
-        to = detail.toPlace,
-        toAt = markedTime(gap.end, detail.arrivalZone, reader, shiftColor, readerClock),
-        onOpenPlace = onOpenPlace,
-    )
+private val BOTH_ENDS = setOf(ManualPath.End.ORIGIN, ManualPath.End.DESTINATION)
+
+/** Straight between the gap's ends, each carrying on its track, until [trip] is proposed across it. */
+internal fun gapLine(detail: GapDetail, trip: TrackListViewModel.ManualTrip?, outcomes: List<TripPlaces.Outcome>?): GapLine? {
+    val from = detail.gap.from?.at ?: return null
+    val to = detail.gap.to?.at ?: return null
+    if (trip == null || outcomes == null) {
+        return GapLine(listOf(from, to), activity = null, TripPlaces.Outcome.None, TripPlaces.Outcome.None, BOTH_ENDS)
+    }
+    val continuing = ManualPath.continuing(trip.origin.end.timestampMs, trip.destination.end.timestampMs, detail.gap.start, detail.gap.end)
+    return GapLine(ManualPath.line(from, to, trip.path), trip.activityType, outcomes[0], outcomes[1], continuing)
 }
+
+private fun sidePlaces(sides: List<PlaceResolver.ResolvedStay>): List<OverviewPlace> = sides.distinctBy { it.key }.map(::overviewPlace)
+
+private fun overviewPlace(side: PlaceResolver.ResolvedStay) = OverviewPlace(
+    marker = PlaceMarker(side.pin, side.place),
+    key = side.key,
+    visits = side.visitCount,
+    dot = UnnamedDot.of(side.place, brief = false),
+    radiusM = side.radiusM,
+)
 
 @Composable
 internal fun GapSuggestion(verdict: GapDiagnosis.Verdict, busy: Boolean = false, onFix: (GapDiagnosis.Fix) -> Unit) {
@@ -338,64 +193,20 @@ internal fun GapSuggestion(verdict: GapDiagnosis.Verdict, busy: Boolean = false,
     }
 }
 
-/** The rows the timeline will show once [proposal] is saved: the stay it leaves, then the trip. */
 @Composable
-internal fun GapProposal(
-    proposal: RoadProposal,
-    detail: GapDetail,
-    enabled: Boolean,
-    onOpenPlace: (String) -> Unit,
-    onCancel: () -> Unit,
-    onEdit: () -> Unit,
-    onSave: () -> Unit,
-) {
-    val trip = proposal.trip
-    val departMs = trip.origin.end.timestampMs
-    val arriveMs = trip.destination.end.timestampMs
-    val place = detail.fromPlace
-    // No cluster exists until the trip is saved, and the row reads only the bounds and [place].
-    val stay = TimelineItem.StayItem(
-        stay = StayDeriver.Stay(detail.gap.start, departMs, detail.gap.afterTrackId, clusterId = -1),
-        place = place,
-        zone = detail.departureZone,
-    )
-    Column(
-        Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+internal fun ProposalButtons(enabled: Boolean, onCancel: () -> Unit, onEdit: () -> Unit, onSave: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
     ) {
-        StayCard(
-            stay,
-            groupedRowShape(0, 2),
-            zone = detail.departureZone,
-            onClick = { place?.let { onOpenPlace(it.key) } },
-        )
-        TripRowCard(
-            shape = groupedRowShape(1, 2),
-            activity = trip.activityType,
-            name = stringResource(trip.activityType.labelRes),
-            marks = listOfNotNull(TrackOrigin.MANUAL.mark),
-            lengthM = proposal.lengthM,
-            span = trackRowSpan(
-                departMs,
-                detail.departureZone,
-                arriveMs,
-                detail.arrivalZone,
-                durationText(departMs, arriveMs),
-            ),
-        )
-        Row(
-            Modifier.fillMaxWidth().padding(top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-        ) {
-            TextButton(onClick = onCancel, enabled = enabled) {
-                Text(stringResource(R.string.common_cancel))
-            }
-            OutlinedButton(onClick = onEdit, enabled = enabled) {
-                Text(stringResource(R.string.gap_proposal_edit))
-            }
-            Button(onClick = onSave, enabled = enabled) {
-                Text(stringResource(R.string.common_save))
-            }
+        TextButton(onClick = onCancel, enabled = enabled) {
+            Text(stringResource(R.string.common_cancel))
+        }
+        OutlinedButton(onClick = onEdit, enabled = enabled) {
+            Text(stringResource(R.string.gap_proposal_edit))
+        }
+        Button(onClick = onSave, enabled = enabled) {
+            Text(stringResource(R.string.common_save))
         }
     }
 }
@@ -411,7 +222,6 @@ internal fun StayedHereQuestion(
     val reader = timelineZone()
     val shiftColor = zoneShiftColor
     val readerClock = LocalReaderClock.current
-    // Departure first, as the facts list them.
     val arrived = markedTime(detail.gap.start, detail.departureZone, reader, shiftColor, readerClock)
     val left = markedTime(detail.gap.end, detail.arrivalZone, reader, shiftColor, readerClock)
     val choices = listOf(
@@ -459,5 +269,3 @@ internal fun GapDiagnosis.Block.labelRes(): Int = when (this) {
     GapDiagnosis.Block.STAY_TOO_FAR -> R.string.gap_blocked_stay_too_far
     GapDiagnosis.Block.STAY_NO_NAMED_PLACE -> R.string.gap_blocked_stay_no_named_place
 }
-
-private val GapDiagnosis.Verdict.availableOthers: List<GapDiagnosis.Fix> get() = others.filter { it !in blocked }

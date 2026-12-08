@@ -6,10 +6,13 @@ import io.github.valeronm.breadcrumb.data.db.TrackSummary
 import io.github.valeronm.breadcrumb.domain.ActivityType
 import io.github.valeronm.breadcrumb.domain.Coordinate
 import io.github.valeronm.breadcrumb.domain.places.PlaceResolver
+import io.github.valeronm.breadcrumb.domain.places.TripPlaces
 import io.github.valeronm.breadcrumb.domain.timeline.StayDeriver
 import io.github.valeronm.breadcrumb.domain.timeline.TimelineItem
 import io.github.valeronm.breadcrumb.domain.timeline.Trip
 import io.github.valeronm.breadcrumb.domain.timeline.TripFocus
+import io.github.valeronm.breadcrumb.ui.map.GapLine
+import io.github.valeronm.breadcrumb.ui.map.GapOverlay
 import io.github.valeronm.breadcrumb.ui.map.MapInsets
 import io.github.valeronm.breadcrumb.ui.map.OverviewPlace
 import io.github.valeronm.breadcrumb.ui.map.PlaceMarker
@@ -21,6 +24,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
@@ -115,6 +119,26 @@ class MapTabContentTest {
         val overlay = stayOverlay(highlighted = place, ends = listOf(A))
 
         assertEquals(stayFrame(listOf(A), listOf(place)), stayEmphasis(overlay, listOf(place, other)).framed)
+    }
+
+    @Test fun `a gap keeps both its places, frames them with its ends, and mutes every track of the day`() {
+        val from = OverviewPlace(PlaceMarker(Coordinate(1.0, -2.0)), "p:1", visits = 0, radiusM = 80.0)
+        val to = OverviewPlace(PlaceMarker(Coordinate(1.1, -2.0)), "p:2", visits = 0, radiusM = 80.0)
+        val overlay = GapOverlay(A, B, listOf(from, to), StayTouching(emptyList(), arrivedAt = null, arrivedPlace = null, leftFrom = null, leftPlace = null), line = null)
+
+        val emphasis = gapEmphasis(overlay)
+
+        assertEquals(emptySet<Long>(), emphasis.trackIds)
+        assertEquals(setOf("p:1", "p:2"), emphasis.placeKeys)
+        assertEquals(stayFrame(listOf(A, B), listOf(from, to)), emphasis.framed)
+    }
+
+    @Test fun `a gap frames the line drawn across it, which a road bows outside its ends`() {
+        val bow = Coordinate(1.05, -1.9)
+        val line = GapLine(listOf(A, bow, B), ActivityType.DRIVING, TripPlaces.Outcome.None, TripPlaces.Outcome.None, continuing = emptySet())
+        val overlay = GapOverlay(A, B, emptyList(), StayTouching(emptyList(), arrivedAt = null, arrivedPlace = null, leftFrom = null, leftPlace = null), line)
+
+        assertTrue(bow in gapEmphasis(overlay).framed.orEmpty())
     }
 
     @Test fun `an open stay's places stand in for the day's copies of them, beside the day's others`() {
@@ -265,7 +289,7 @@ class MapTabContentTest {
         val LINES = listOf(line(1), line(2))
 
         fun stayOverlay(highlighted: OverviewPlace?, ends: List<Coordinate> = emptyList()) =
-            StayOverlay(ends.getOrNull(0), ends.getOrNull(1), highlighted, StayTouching(emptyList(), fade = null), endpoints = emptyList(), statedEndpoints = emptyList())
+            StayOverlay(ends.getOrNull(0), ends.getOrNull(1), highlighted, StayTouching(emptyList(), arrivedAt = null, arrivedPlace = null, leftFrom = null, leftPlace = null), endpoints = emptyList(), statedEndpoints = emptyList())
 
         fun overview(key: String, visits: Int) = OverviewPlace(PlaceMarker(Coordinate(1.0, -2.0)), key, visits)
 

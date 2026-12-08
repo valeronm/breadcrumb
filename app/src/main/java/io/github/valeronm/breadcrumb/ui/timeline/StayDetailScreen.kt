@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -32,14 +33,13 @@ import io.github.valeronm.breadcrumb.ui.SheetSize
 import io.github.valeronm.breadcrumb.ui.TrackListViewModel
 import io.github.valeronm.breadcrumb.ui.format.fineDistanceText
 import io.github.valeronm.breadcrumb.ui.map.MapInsets
-import io.github.valeronm.breadcrumb.ui.map.MapLibreStayMap
+import io.github.valeronm.breadcrumb.ui.map.MapLibreDayMap
 import io.github.valeronm.breadcrumb.ui.map.OverviewPlace
 import io.github.valeronm.breadcrumb.ui.map.PlaceMarker
 import io.github.valeronm.breadcrumb.ui.map.StayOverlay
 import io.github.valeronm.breadcrumb.ui.map.StayTouching
 import io.github.valeronm.breadcrumb.ui.map.UnnamedDot
-import io.github.valeronm.breadcrumb.ui.map.stayFade
-import io.github.valeronm.breadcrumb.ui.map.stayFramedPlaces
+import io.github.valeronm.breadcrumb.ui.map.stayFrame
 import io.github.valeronm.breadcrumb.ui.tracks.rememberTouchingTracks
 
 @Composable
@@ -59,6 +59,7 @@ internal fun StayDetailScreen(
     }
     val d = state as? StayDetail
     val sheet = remember { StaySheetState() }
+    var restingPx by remember { mutableIntStateOf(0) }
 
     MapSheetPage(
         topBar = {},
@@ -66,8 +67,9 @@ internal fun StayDetailScreen(
         topInset = WindowInsets.statusBars,
         size = SheetSize.WrapsInSteps,
         hasMiddle = stayHasMiddle(d),
+        onRestingHeight = { restingPx = it },
         map = { peekKey, _, obscured ->
-            if (d != null) StayMap(d, viewModel, peekKey != 0, obscured)
+            if (d != null) StayMap(d, viewModel, peekKey != 0, obscured, restingPx.takeIf { it > 0 }, onOpenPlace)
         },
     ) { detail, slots ->
         StayPageRows(detail, slots, viewModel, writes, sheet, onOpenPlace, onBack, onShowOnTimeline)
@@ -77,14 +79,27 @@ internal fun StayDetailScreen(
 }
 
 @Composable
-private fun StayMap(detail: StayDetail, viewModel: TrackListViewModel, frameKey: Any, obscured: () -> MapInsets) {
+private fun StayMap(
+    detail: StayDetail,
+    viewModel: TrackListViewModel,
+    frameKey: Any,
+    obscured: () -> MapInsets,
+    coveredPx: Int?,
+    onOpenPlace: (String) -> Unit,
+) {
     val content = rememberStayMapContent(detail, viewModel)
-    MapLibreStayMap(
-        stay = content.overlay,
+    MapLibreDayMap(
+        lines = emptyList(),
+        liveLines = emptyList(),
         places = content.field.places,
+        frame = stayFrame(content.overlay, content.field.places),
         frameKey = frameKey,
+        frameComplete = true,
+        coveredPx = coveredPx,
         obscured = obscured,
+        onOpenPlace = onOpenPlace,
         modifier = Modifier.fillMaxSize(),
+        opened = content.overlay,
         topStart = content.chip,
     )
 }
@@ -115,14 +130,12 @@ internal fun rememberStayMapContent(detail: StayDetail, viewModel: TrackListView
             ?: (emptyList<EndpointFix>() to emptyList())
     }
     val overlay = remember(resolved.arrival, resolved.departure, field, touching, endpoints, statedEndpoints) {
+        val highlighted = field.places.firstOrNull { it.key == field.highlightKey }
         StayOverlay(
             arrival = resolved.arrival,
             departure = resolved.departure,
-            highlighted = field.places.firstOrNull { it.key == field.highlightKey },
-            touching = StayTouching(
-                touching,
-                stayFade(resolved.ends, resolved.middle, stayFramedPlaces(field.places, field.highlightKey)),
-            ),
+            highlighted = highlighted,
+            touching = StayTouching(touching, arrivedAt = resolved.arrival, arrivedPlace = highlighted, leftFrom = resolved.departure, leftPlace = highlighted),
             endpoints = endpoints,
             statedEndpoints = statedEndpoints,
         )

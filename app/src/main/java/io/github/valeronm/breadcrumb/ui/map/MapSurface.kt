@@ -747,6 +747,10 @@ internal fun covered(map: MapLibreMap, controls: MapInsets? = null): MapInsets {
     return obscured.copy(bottom = obscured.aboveCredit(coverage.creditPx) + coverage.legendPx)
 }
 
+/** What covers [map] with a sheet covering [coveredPx] of its bottom; null takes whatever covers it at the time. */
+internal fun coveredAbove(map: MapLibreMap, obscured: () -> MapInsets, coveredPx: Int?): MapInsets =
+    covered(map, coveredPx?.let { obscured().copy(bottom = it) })
+
 /** Whether [map]'s camera was moved, by a gesture or a request, since it was last fitted to its frame. */
 internal fun cameraMoved(map: MapLibreMap): Boolean = coverages[map]?.stand?.value == CameraStand.MOVED
 

@@ -2,10 +2,14 @@ package io.github.valeronm.breadcrumb.ui.timeline
 
 import io.github.valeronm.breadcrumb.data.OnlineRouting
 import io.github.valeronm.breadcrumb.data.TrackRepository
+import io.github.valeronm.breadcrumb.data.db.TrackSummary
 import io.github.valeronm.breadcrumb.domain.ActivityType
 import io.github.valeronm.breadcrumb.domain.Coordinate
 import io.github.valeronm.breadcrumb.domain.places.PlaceResolver
+import io.github.valeronm.breadcrumb.domain.timeline.Trip
+import io.github.valeronm.breadcrumb.domain.timeline.TripChains
 import io.github.valeronm.breadcrumb.domain.tracks.ManualPath
+import io.github.valeronm.breadcrumb.domain.tracks.TrackOrigin
 import io.github.valeronm.breadcrumb.ui.TrackListViewModel
 import io.github.valeronm.breadcrumb.ui.format.toLocalDate
 import io.github.valeronm.breadcrumb.ui.tracks.RoadDeparture
@@ -78,4 +82,29 @@ internal class RoadProposal(
     val trip: TrackListViewModel.ManualTrip,
 ) {
     val lengthM: Double by lazy { storedLineM(trip.origin.end.at, trip.destination.end.at, trip.path) }
+
+    /** [trip] as the timeline will read it once saved; no row holds its id until then. */
+    val track: TrackSummary by lazy {
+        TrackSummary(
+            id = UNSAVED_ID,
+            activityType = trip.activityType.name,
+            startedAt = trip.origin.end.timestampMs,
+            endedAt = trip.destination.end.timestampMs,
+            distanceMeters = lengthM,
+            pointCount = 2,
+            ignoredCount = 0,
+            source = TrackOrigin.MANUAL.code,
+            startPlaceId = null,
+            endPlaceId = null,
+            hidesStayBefore = false,
+            hidesStayAfter = false,
+        )
+    }
+
+    /** The trip the timeline will show once [track] is saved between [detail]'s tracks, joined to either as it joins any. */
+    fun shownTrip(detail: GapDetail): Trip = checkNotNull(TripChains.containing(listOf(detail.after, track, detail.before), UNSAVED_ID))
+
+    private companion object {
+        const val UNSAVED_ID = -1L
+    }
 }

@@ -63,7 +63,7 @@ import io.github.valeronm.breadcrumb.ui.timeline.StayClaim
 import io.github.valeronm.breadcrumb.ui.timeline.StayDetail
 import io.github.valeronm.breadcrumb.ui.timeline.StayState
 import io.github.valeronm.breadcrumb.ui.timeline.groupTimelineByDay
-import io.github.valeronm.breadcrumb.ui.timeline.holdsStays
+import io.github.valeronm.breadcrumb.ui.timeline.spot
 import io.github.valeronm.breadcrumb.ui.timeline.timelineZone
 import io.github.valeronm.breadcrumb.ui.tracks.LiveTrack
 import io.github.valeronm.breadcrumb.ui.tracks.TouchingTrack
@@ -279,8 +279,8 @@ class TrackListViewModel @JvmOverloads constructor(
             arrivalZone = resolved.clocks.end,
             verdict = GapDiagnosis.diagnose(
                 resolved.gap, neighbors,
-                fromNamed = resolved.fromPlace?.holdsStays == true,
-                toNamed = resolved.toPlace?.holdsStays == true,
+                from = resolved.fromPlace?.spot,
+                to = resolved.toPlace?.spot,
                 distance = AndroidDistance,
             ),
         )

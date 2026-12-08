@@ -114,6 +114,7 @@ import io.github.valeronm.breadcrumb.ui.settings.SettingsScreen
 import io.github.valeronm.breadcrumb.ui.settings.watchKeyguard
 import io.github.valeronm.breadcrumb.ui.theme.AppTheme
 import io.github.valeronm.breadcrumb.ui.timeline.GapDetailScreen
+import io.github.valeronm.breadcrumb.ui.timeline.GapWrites
 import io.github.valeronm.breadcrumb.ui.timeline.SharedDay
 import io.github.valeronm.breadcrumb.ui.timeline.StayClaim
 import io.github.valeronm.breadcrumb.ui.timeline.StayDetailScreen
@@ -371,6 +372,14 @@ private fun MainScreen(
         )
     }
 
+    val gapWrites = remember(viewModel, undo, backStack, stayedUndoMessage, mergedUndoMessage) {
+        GapWrites(
+            onAddTrip = openTripForm,
+            onStayedHere = { claim, placeId -> stayedHere(claim, placeId, stayedUndoMessage) },
+            onMerge = { plan -> undo.mergeTracks(viewModel, plan, mergedUndoMessage) },
+        )
+    }
+
     val tabsMapShade = heldWhileCovered(backStack.uncovered, LocalMapShade.current)
     val tabsSmoothTracks = heldWhileCovered(backStack.uncovered, LocalSmoothTracks.current)
 
@@ -549,8 +558,8 @@ private fun MainScreen(
                                 undo = undo,
                                 onOpenPlace = openPlace,
                                 onOpenJourney = openJourney,
-                                onOpenGap = openGap,
                                 stayWrites = stayWrites,
+                                gapWrites = gapWrites,
                                 onReplay = replay,
                                 onOpenData = openData,
                                 onEditTrip = openTripForm,
@@ -610,10 +619,8 @@ private fun MainScreen(
                 is Destination.GapPage -> GapDetailScreen(
                     afterTrackId = page.afterTrackId,
                     viewModel = viewModel,
+                    writes = gapWrites,
                     onBack = close,
-                    onAddTrip = openTripForm,
-                    onStayedHere = { claim, placeId -> stayedHere(claim, placeId, stayedUndoMessage) },
-                    onMerge = { plan -> undo.mergeTracks(viewModel, plan, mergedUndoMessage) },
                     onShowOnTimeline = { gap -> showOnTimeline(TimelineJump.Gap(gap, atDeparture = page.atDeparture)) },
                     onOpenPlace = openPlace,
                 )

@@ -47,8 +47,8 @@ import io.github.valeronm.breadcrumb.ui.map.KeptMap
 import io.github.valeronm.breadcrumb.ui.map.LocalSmoothTracks
 import io.github.valeronm.breadcrumb.ui.map.MapLibreDayMap
 import io.github.valeronm.breadcrumb.ui.map.MyLocationControl
+import io.github.valeronm.breadcrumb.ui.map.OpenOverlay
 import io.github.valeronm.breadcrumb.ui.map.OverviewPlace
-import io.github.valeronm.breadcrumb.ui.map.StayOverlay
 import io.github.valeronm.breadcrumb.ui.map.SubjectTrack
 import io.github.valeronm.breadcrumb.ui.map.liveFixOf
 import io.github.valeronm.breadcrumb.ui.map.rememberDrawnDay
@@ -59,6 +59,11 @@ import io.github.valeronm.breadcrumb.ui.rememberVanished
 import io.github.valeronm.breadcrumb.ui.timeline.AwayDay
 import io.github.valeronm.breadcrumb.ui.timeline.DaySelector
 import io.github.valeronm.breadcrumb.ui.timeline.DaySummary
+import io.github.valeronm.breadcrumb.ui.timeline.GapDetail
+import io.github.valeronm.breadcrumb.ui.timeline.GapPageRows
+import io.github.valeronm.breadcrumb.ui.timeline.GapSheetState
+import io.github.valeronm.breadcrumb.ui.timeline.GapState
+import io.github.valeronm.breadcrumb.ui.timeline.GapWrites
 import io.github.valeronm.breadcrumb.ui.timeline.SharedDay
 import io.github.valeronm.breadcrumb.ui.timeline.StayDetail
 import io.github.valeronm.breadcrumb.ui.timeline.StayPageRows
@@ -71,6 +76,8 @@ import io.github.valeronm.breadcrumb.ui.timeline.TimelineRowActions
 import io.github.valeronm.breadcrumb.ui.timeline.historyDays
 import io.github.valeronm.breadcrumb.ui.timeline.rememberAwayDays
 import io.github.valeronm.breadcrumb.ui.timeline.rememberDayLines
+import io.github.valeronm.breadcrumb.ui.timeline.rememberGapOverlay
+import io.github.valeronm.breadcrumb.ui.timeline.rememberGapSheetActions
 import io.github.valeronm.breadcrumb.ui.timeline.rememberItemsByDay
 import io.github.valeronm.breadcrumb.ui.timeline.rememberStayMapContent
 import io.github.valeronm.breadcrumb.ui.timeline.shownTimeline
@@ -112,6 +119,10 @@ internal class MapTabState(val map: KeptMap, private val shared: SharedDay) {
         opened = Opened.Stay(afterTrackId)
     }
 
+    fun openGap(afterTrackId: Long) {
+        opened = Opened.Gap(afterTrackId)
+    }
+
     fun home() {
         opened = null
         day = LocalDate.now(timelineZone())
@@ -134,11 +145,13 @@ internal class MapTabState(val map: KeptMap, private val shared: SharedDay) {
     }
 }
 
-/** A trip or a stay opened over the Map tab's day, one at a time. */
+/** A trip, a stay or a gap opened over the Map tab's day, one at a time. */
 internal sealed interface Opened {
     data class Trip(val selection: TripSelection) : Opened
 
     data class Stay(val afterTrackId: Long) : Opened
+
+    data class Gap(val afterTrackId: Long) : Opened
 }
 
 @Composable
@@ -149,8 +162,8 @@ internal fun MapTab(
     undo: UndoSnackbar,
     onOpenPlace: (String) -> Unit,
     onOpenJourney: (TravelNaming.Summary) -> Unit,
-    onOpenGap: (afterTrackId: Long) -> Unit,
     stayWrites: StayWrites,
+    gapWrites: GapWrites,
     onReplay: (TrackSummary) -> Unit,
     onOpenData: () -> Unit,
     onEditTrip: (TripDraft) -> Unit,
@@ -185,6 +198,14 @@ internal fun MapTab(
     val stayState by stayFlow.collectAsStateWithLifecycle(initialValue = null)
     LaunchedEffect(stayState == StayState.Gone) { if (stayState == StayState.Gone) state.close() }
     val openStay = stayState as? StayDetail
+    val gapId = (state.opened as? Opened.Gap)?.afterTrackId
+    val gapFlow = remember(gapId) { gapId?.let(viewModel::gapDetail) ?: flowOf(null) }
+    val gapState by gapFlow.collectAsStateWithLifecycle(initialValue = null)
+    LaunchedEffect(gapState == GapState.Gone) { if (gapState == GapState.Gone) state.close() }
+    val openGap = gapState as? GapDetail
+    val gapSheet = remember(gapId) { GapSheetState() }
+    val gapActions = rememberGapSheetActions(openGap, gapSheet, viewModel, gapWrites)
+    val saving by viewModel.savingManualTrack.collectAsStateWithLifecycle()
     BackHandler(enabled = state.opened != null) { state.close() }
     // A part's peek holds its graph, which needs the fixes: the day stays until they are read. A trip turned to from
     // another shows without them, and so does the one the tab is returned to, whose sheet waits below the page for
@@ -197,15 +218,17 @@ internal fun MapTab(
     val openFocus = openTrip?.trip?.focus
     val tripShown = openFocus != null
     SideEffect(tripShown) { tripWasShown = tripShown }
-    val stayShown = openStay != null
-    val openShown = tripShown || stayShown
+    val openShown = tripShown || openStay != null || openGap != null
     val restKey = state.opened.takeIf { openShown }
     // Drawn over the muted day as the stay's page draws it, the touching trips fading into their muted lines here.
     val stayMap = openStay?.let { rememberStayMapContent(it, viewModel) }
-    val stayOverlay = stayMap?.overlay
-    val stayField = stayMap?.field
-    val emphasis = remember(openFocus, dayItems, stayOverlay, stayField) {
-        openFocus?.let { tripEmphasis(it, dayItems) } ?: stayMap?.let { stayEmphasis(it.overlay, it.field.places) }
+    val gapOverlay = openGap?.let { rememberGapOverlay(it, gapSheet.proposal, viewModel) }
+    val openOverlay: OpenOverlay? = stayMap?.overlay ?: gapOverlay
+    val openPlaces = stayMap?.field?.places ?: gapOverlay?.places
+    val emphasis = remember(openFocus, dayItems, stayMap?.overlay, stayMap?.field, gapOverlay) {
+        openFocus?.let { tripEmphasis(it, dayItems) }
+            ?: stayMap?.let { stayEmphasis(it.overlay, it.field.places) }
+            ?: gapOverlay?.let(::gapEmphasis)
     }
     val subject = rememberSubjectTrack(openTrip)?.takeIf { it.points.size >= KeepRule.MIN_LINE_POINTS }
     val split = remember(load.lines, emphasis, subject != null) { dayLineSplit(load.lines, emphasis, drawnFromFixes = subject != null) }
@@ -214,9 +237,9 @@ internal fun MapTab(
     val shownLive = liveSplit.shown
     val mutedLive = liveSplit.muted
     val opening = !state.framing.pastOpening
-    val touching = stayOverlay?.touching?.tracks.orEmpty()
+    val touching = openOverlay?.touching?.tracks.orEmpty()
     val muted = remember(split.muted, mutedLive, touching) { mutedUnderStay(split.muted, mutedLive, touching) }
-    val shownPlaces = remember(places, stayField) { stayField?.let { stayDayPlaces(places, it.places) } ?: places }
+    val shownPlaces = remember(places, openPlaces) { openPlaces?.let { stayDayPlaces(places, it) } ?: places }
     val unmutedPlaces = emphasis?.placeKeys
     val frame = remember(split, liveSplit, places, emphasis, summaries, opening) {
         emphasis?.framed ?: mapTabFrame(
@@ -231,7 +254,7 @@ internal fun MapTab(
     var restingPx by remember { mutableIntStateOf(0) }
     var restedFor by remember { mutableStateOf<Opened?>(null) }
     val ready = summaries != null && load.complete && live.complete && restingPx > 0
-    val drawing = DayDrawing(split.shown, shownLive, muted, mutedLive, subject, shownPlaces, unmutedPlaces, frame, stayOverlay)
+    val drawing = DayDrawing(split.shown, shownLive, muted, mutedLive, subject, shownPlaces, unmutedPlaces, frame, openOverlay)
     val drawn = rememberDrawnDay(drawing, ready)
     val smoothed = LocalSmoothTracks.current
     // After the shown day, so loading ahead never holds it up.
@@ -265,7 +288,7 @@ internal fun MapTab(
         onOpenTrip = { state.openTrip(TripSelection(it, whole = true)) },
         onReplay,
         onOpenStay = state::openStay,
-        onOpenGap,
+        onOpenGap = state::openGap,
     )
     val writes = rememberTripWrites(viewModel, undo, state::close)
     val staySheet = remember { StaySheetState() }
@@ -278,9 +301,10 @@ internal fun MapTab(
             awaited -> null
             turn != null && tripShown -> Shown.OpenTrip(turn, sheets)
             openStay != null -> Shown.OpenStay(openStay)
+            openGap != null -> Shown.OpenGap(openGap)
             else -> Shown.Day(day)
         },
-        lowerKey = lowerKeys.keyFor(selection, openTrip?.trip?.lowerKey),
+        lowerKey = lowerKeys.keyFor(selection, openTrip?.trip?.lowerKey) ?: gapSheet.lowerKey.takeIf { openGap != null },
         // The tabs' own bar takes the navigation bar's inset.
         bottomInset = WindowInsets(0, 0, 0, 0),
         topInset = WindowInsets.statusBars,
@@ -316,7 +340,7 @@ internal fun MapTab(
                 onUserMove = myLocation::onUserMove,
                 onOpenPlace = onOpenPlace,
                 modifier = Modifier.fillMaxSize(),
-                stay = drawn.value.stay,
+                opened = drawn.value.opened,
                 topStart = stayMap?.chip,
                 corner = { MyLocationControl(myLocation) },
             )
@@ -346,6 +370,11 @@ internal fun MapTab(
                     state.close()
                     onShowOnTimeline(TimelineJump.Visit(stay))
                 }
+
+                is Shown.OpenGap -> GapPageRows(open.detail, sheet, gapSheet, gapActions, saving, onOpenPlace, onClose = { state.close() }) { gap ->
+                    state.close()
+                    onShowOnTimeline(TimelineJump.Gap(gap, atDeparture = true))
+                }
             }
         }
     }
@@ -374,6 +403,8 @@ private sealed interface Shown {
     class OpenTrip(val turn: TripTurn, val sheets: Map<TripSelection, TripSheet>) : Open
 
     class OpenStay(val detail: StayDetail) : Open
+
+    class OpenGap(val detail: GapDetail) : Open
 }
 
 @Composable
@@ -410,7 +441,7 @@ private data class DayDrawing(
     val places: List<OverviewPlace>,
     val unmutedPlaces: Set<String>?,
     val frame: List<Coordinate>,
-    val stay: StayOverlay?,
+    val opened: OpenOverlay?,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)

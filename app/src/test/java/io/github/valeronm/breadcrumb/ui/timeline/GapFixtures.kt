@@ -24,9 +24,8 @@ internal object GapFixtures {
         suggested: GapDiagnosis.Fix = GapDiagnosis.Fix.ADD_TRIP,
         reason: GapDiagnosis.Reason = GapDiagnosis.Reason.TRAVELLED,
         merge: TrackMerge.Plan? = null,
-        apartMeters: Double? = 1_000.0,
-        atLeastMps: Double? = 1.0,
-    ) = GapDiagnosis.Verdict(suggested, reason, emptyMap(), merge, apartMeters, atLeastMps)
+        stayAt: Set<GapDiagnosis.End> = GapDiagnosis.End.entries.toSet(),
+    ) = GapDiagnosis.Verdict(suggested, reason, emptyMap(), merge, stayAt)
 
     fun detail(
         zone: ZoneId,

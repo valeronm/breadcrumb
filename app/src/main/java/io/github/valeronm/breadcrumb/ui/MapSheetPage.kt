@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -441,7 +443,8 @@ private fun SlimDragHandle(modifier: Modifier) {
 @Composable
 internal fun SheetHeader(
     onClose: () -> Unit,
-    leading: @Composable RowScope.() -> Unit,
+    // As wide as the close button, to center the title.
+    leading: @Composable RowScope.() -> Unit = { Spacer(Modifier.width(48.dp)) },
     span: @Composable () -> Unit,
     trailing: @Composable RowScope.() -> Unit = {},
     title: @Composable () -> Unit,

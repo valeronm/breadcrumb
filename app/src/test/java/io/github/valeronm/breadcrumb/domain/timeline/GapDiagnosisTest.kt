@@ -13,7 +13,6 @@ import io.github.valeronm.breadcrumb.domain.tracks.TrackMerge
 import io.github.valeronm.breadcrumb.domain.tracks.TrackOrigin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 class GapDiagnosisTest {
@@ -35,20 +34,43 @@ class GapDiagnosisTest {
         a: TrackSummary = after,
         fromNamed: Boolean = false,
         toNamed: Boolean = false,
-    ) = GapDiagnosis.diagnose(gap, TrackMerge.Neighbors(b, a), fromNamed, toNamed, flatDistance)
+        fromRadiusM: Double = RADIUS_M,
+        toRadiusM: Double = RADIUS_M,
+        distance: DistanceFn = flatDistance,
+    ) = GapDiagnosis.diagnose(
+        gap,
+        TrackMerge.Neighbors(b, a),
+        from = gap.from?.let { GapDiagnosis.EndSpot(fromRadiusM, fromNamed) },
+        to = gap.to?.let { GapDiagnosis.EndSpot(toRadiusM, toNamed) },
+        distance = distance,
+    )
 
-    @Test fun `ends within the stayed-here distance at a named place suggest a stay`() {
+    @Test fun `an end within three radii of a named place suggests a stay there`() {
         val v = diagnose(gap(apartM = 150.0), fromNamed = true)
         assertEquals(Fix.STAYED_HERE, v.suggested)
         assertEquals(Reason.ENDS_CLOSE, v.reason)
         assertEquals(listOf(Fix.MISSED_START, Fix.ADD_TRIP, Fix.MERGE), v.others)
         assertEquals(emptyMap<Fix, Block>(), v.blocked)
+        assertEquals(setOf(GapDiagnosis.End.DEPARTURE), v.stayAt)
     }
 
-    @Test fun `the stayed-here distance is inclusive`() {
-        // flatDistance rounds 200 m to a hair over 200, which would test the float, not the bound.
-        val exact = DistanceFn { _, _, _, _ -> 200.0 }
-        assertEquals(Fix.STAYED_HERE, GapDiagnosis.diagnose(gap(apartM = 200.0), TrackMerge.Neighbors(before, after), fromNamed = true, toNamed = false, distance = exact).suggested)
+    @Test fun `a stay goes only to a named end whose radius reaches the other end`() {
+        val v = diagnose(gap(apartM = 400.0), fromNamed = true, toNamed = true, fromRadiusM = 60.0, toRadiusM = 150.0)
+        assertEquals(Fix.STAYED_HERE, v.suggested)
+        assertEquals(setOf(GapDiagnosis.End.ARRIVAL), v.stayAt)
+    }
+
+    @Test fun `a slow gap past three radii of its named place offers no stay`() {
+        val v = diagnose(gap(apartM = 5_400.0, minutes = 236), fromNamed = true)
+        assertEquals(Fix.MISSED_START, v.suggested)
+        assertEquals(Block.STAY_TOO_FAR, v.blocked[Fix.STAYED_HERE])
+        assertEquals(emptySet<GapDiagnosis.End>(), v.stayAt)
+    }
+
+    @Test fun `three radii is inclusive`() {
+        // flatDistance rounds a distance to a hair over it, which would test the float, not the bound.
+        val exact = DistanceFn { _, _, _, _ -> 3 * RADIUS_M }
+        assertEquals(Fix.STAYED_HERE, diagnose(gap(apartM = 3 * RADIUS_M), fromNamed = true, distance = exact).suggested)
     }
 
     @Test fun `a slow gap before a movement suggests the missed start`() {
@@ -56,7 +78,7 @@ class GapDiagnosisTest {
         assertEquals(Fix.MISSED_START, v.suggested)
         assertEquals(Reason.PARKED_THEN_LEFT, v.reason)
         assertEquals(listOf(Fix.ADD_TRIP, Fix.STAYED_HERE, Fix.MERGE), v.others)
-        assertEquals(mapOf(Fix.STAYED_HERE to Block.STAY_NO_NAMED_PLACE), v.blocked)
+        assertEquals(mapOf(Fix.STAYED_HERE to Block.STAY_TOO_FAR), v.blocked)
     }
 
     @Test fun `a fast gap between compatible tracks suggests a merge`() {
@@ -91,14 +113,8 @@ class GapDiagnosisTest {
         assertEquals(Reason.NO_POSITION, v.reason)
     }
 
-    @Test fun `the speed is a floor over the straight line`() {
-        val v = diagnose(gap(apartM = 600.0, minutes = 10))
-        assertEquals(1.0, v.atLeastMps!!, 1e-9)
-    }
-
-    @Test fun `an instant gap has no speed`() {
+    @Test fun `an instant gap is no missed start`() {
         val v = diagnose(gap(apartM = 450.0, minutes = 0))
-        assertNull(v.atLeastMps)
         assertFalse(v.suggested == Fix.MISSED_START)
     }
 
@@ -108,10 +124,9 @@ class GapDiagnosisTest {
         assertEquals(Block.STAY_NO_NAMED_PLACE, v.blocked[Fix.STAYED_HERE])
     }
 
-    @Test fun `a slow gap at a named place also offers a stay`() {
-        val v = diagnose(gap(apartM = 450.0), fromNamed = true)
-        assertEquals(Fix.MISSED_START, v.suggested)
-        assertEquals(listOf(Fix.ADD_TRIP, Fix.STAYED_HERE, Fix.MERGE), v.others)
+    @Test fun `a slow gap at a large named place also offers a stay`() {
+        val v = diagnose(gap(apartM = 450.0), fromNamed = true, fromRadiusM = 200.0)
+        assertEquals(Fix.STAYED_HERE, v.suggested)
         assertEquals(emptyMap<Fix, Block>(), v.blocked)
     }
 
@@ -138,5 +153,9 @@ class GapDiagnosisTest {
 
     @Test fun `a slow gap from a named place to an unnamed one still suggests the missed start`() {
         assertEquals(Fix.MISSED_START, diagnose(gap(apartM = 450.0), fromNamed = true).suggested)
+    }
+
+    private companion object {
+        const val RADIUS_M = 60.0
     }
 }

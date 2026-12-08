@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMerge
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -222,8 +221,6 @@ internal fun StayHeader(detail: StayDetail, onClose: () -> Unit) {
     val r = detail.resolved
     SheetHeader(
         onClose,
-        // As wide as the close button, so the title is centered as a trip's is between its arrows.
-        leading = { Spacer(Modifier.width(48.dp)) },
         span = { Text(spanText(r.stay.start, r.stay.end, r.clocks), maxLines = 1, overflow = TextOverflow.Ellipsis) },
     ) { Text(stringResource(R.string.stay_title)) }
 }

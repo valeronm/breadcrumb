@@ -17,6 +17,8 @@ private val PlaceResolver.ResolvedStay.stayPlace: Place? get() = place?.takeIf {
 
 internal val PlaceResolver.ResolvedStay.holdsStays: Boolean get() = stayPlace != null
 
+internal val PlaceResolver.ResolvedStay.spot: GapDiagnosis.EndSpot get() = GapDiagnosis.EndSpot(radiusM, holdsStays)
+
 /** [sides] run departure first. */
 internal fun stayedHereChoice(sides: List<PlaceResolver.ResolvedStay>): StayedHereChoice {
     val named = sides.distinctBy { it.key }.mapNotNull { it.stayPlace }
@@ -42,5 +44,13 @@ internal fun gapAction(fix: GapDiagnosis.Fix, detail: GapDetail): GapAction = wh
     GapDiagnosis.Fix.MERGE ->
         GapAction.Merge(checkNotNull(detail.verdict.merge) { "merge offered without a plan" })
 
-    GapDiagnosis.Fix.STAYED_HERE -> stayedHereChoice(listOfNotNull(detail.fromPlace, detail.toPlace))
+    GapDiagnosis.Fix.STAYED_HERE -> {
+        val stayAt = detail.verdict.stayAt
+        stayedHereChoice(
+            listOfNotNull(
+                detail.fromPlace?.takeIf { GapDiagnosis.End.DEPARTURE in stayAt },
+                detail.toPlace?.takeIf { GapDiagnosis.End.ARRIVAL in stayAt },
+            ),
+        )
+    }
 }

@@ -7,9 +7,10 @@ import io.github.valeronm.breadcrumb.data.JourneyLine
 import io.github.valeronm.breadcrumb.domain.Coordinate
 
 /**
- * A day's tracks over the places it stayed at, drawn as the journey map draws them. The camera fits [frame] above
- * [coveredPx] of the bottom edge whatever covers the map at the time, again when [frameKey] changes, and again
- * when [coveredPx] does unless the user has moved it. [mutedLines] and [mutedLiveLines] are drawn faded beneath, and
+ * A day's tracks over the places it stayed at, drawn as the journey map draws them, with a stay or gap [opened] over
+ * them; a page draws what it opened with no day. The camera fits [frame] above [coveredPx] of the bottom edge, whatever
+ * covers the map at the time with none, again when [frameKey] changes, and again when [coveredPx] does unless the user
+ * has moved it. [mutedLines] and [mutedLiveLines] are drawn faded beneath, and
  * with [unmutedPlaces] every other place is muted too. [subject] is one track drawn among the day's lines from its fixes,
  * with its legend.
  */
@@ -21,24 +22,23 @@ internal fun MapLibreDayMap(
     frame: List<Coordinate>,
     frameKey: Any?,
     frameComplete: Boolean,
-    camera: CameraCarry,
-    kept: KeptMap,
-    coveredPx: Int,
+    coveredPx: Int?,
     obscured: () -> MapInsets,
-    /** Where the camera goes for the phone's position — see [MapCenterRequest]. */
-    goTo: MapCenterRequest?,
-    /** The phone's position as drawn, or null while it is hidden. */
-    mark: LocationMark?,
-    /** The reader moving the camera, by hand or by fitting it to the day. */
-    onUserMove: (byGesture: Boolean) -> Unit,
     onOpenPlace: (String) -> Unit,
     modifier: Modifier = Modifier,
+    camera: CameraCarry? = null,
+    kept: KeptMap? = null,
+    /** Where the camera goes for the phone's position — see [MapCenterRequest]. */
+    goTo: MapCenterRequest? = null,
+    /** The phone's position as drawn, or null while it is hidden. */
+    mark: LocationMark? = null,
+    /** The reader moving the camera, by hand or by fitting it to the day. */
+    onUserMove: (byGesture: Boolean) -> Unit = {},
     mutedLines: List<JourneyLine> = emptyList(),
     mutedLiveLines: List<JourneyLine> = emptyList(),
     unmutedPlaces: Set<String>? = null,
     subject: SubjectTrack? = null,
-    /** The stay opened over the day, drawn as its page's map draws it. */
-    stay: StayOverlay? = null,
+    opened: OpenOverlay? = null,
     topStart: (@Composable ColumnScope.() -> Unit)? = null,
     corner: @Composable () -> Unit = {},
 ) {
@@ -51,7 +51,7 @@ internal fun MapLibreDayMap(
         topStart = topStart,
         legend = subject?.let { { SubjectTrackLegend(it) } },
         overMap = { map -> if (subject != null) SubjectTrackMarker(map, subject) },
-        frame = { map -> frameUpdate(map, frame.map { it.toLatLng() }, singlePointZoom = 13.0, shown = covered(map, obscured().copy(bottom = coveredPx))) },
+        frame = { map -> frameUpdate(map, frame.map { it.toLatLng() }, singlePointZoom = 13.0, shown = coveredAbove(map, obscured, coveredPx)) },
         frameComplete = frameComplete,
         frameKey = frameKey,
         frameArea = coveredPx,
@@ -64,13 +64,13 @@ internal fun MapLibreDayMap(
         onUserMove = onUserMove,
         onClick = { map, at -> overviewPlaceKeyNear(map, at)?.also(onOpenPlace) != null },
         onStyleLoaded = { ctx, style, dark ->
-            addJourneyLayers(ctx, style, dark, muting = true, JourneyExtras(under = ::addSubjectStops, over = { addStayLayers(ctx, it) }))
+            addJourneyLayers(ctx, style, dark, muting = true, JourneyExtras(under = ::addSubjectStops, over = { addOpenLayers(ctx, it, dark) }))
             addUserLocationLayer(ctx, style)
         },
         styled = {
             MutedJourneyFeeds(mutedLines, mutedLiveLines)
-            JourneyFeeds(lines, liveLines, places, unmutedPlaces, subject, stay?.highlighted?.key)
-            StayFeeds(stay)
+            JourneyFeeds(lines, liveLines, places, unmutedPlaces, subject, (opened as? StayOverlay)?.highlighted?.key)
+            OpenFeeds(opened)
             SubjectStopsFeed(subject)
             UserLocationFeed(mark)
         },

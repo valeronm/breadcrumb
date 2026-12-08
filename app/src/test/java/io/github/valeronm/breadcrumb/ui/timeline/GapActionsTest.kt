@@ -49,6 +49,15 @@ class GapActionsTest {
         assertSame(to.place, choice.to)
     }
 
+    @Test
+    fun `a stay is offered only at the ends the verdict lets take it`() {
+        val d = detail(zone, verdict = verdict(stayAt = setOf(GapDiagnosis.End.ARRIVAL)))
+
+        val choice = gapAction(GapDiagnosis.Fix.STAYED_HERE, d) as StayedHereChoice.Direct
+
+        assertSame(d.toPlace!!.place, choice.place)
+    }
+
     // --- Dispatch --------------------------------------------------------------
 
     @Test

@@ -14,6 +14,11 @@ object GapDiagnosis {
         MERGE,
     }
 
+    /** A gap's end as its place sees it: the place's [radiusM], and whether it is one that [holdsStays]. */
+    data class EndSpot(val radiusM: Double, val holdsStays: Boolean)
+
+    enum class End { DEPARTURE, ARRIVAL }
+
     enum class Reason { NO_POSITION, ENDS_CLOSE, PARKED_THEN_LEFT, NEXT_AT_NAMED_PLACE, DROPOUT, TRAVELLED }
 
     /** Why a fix is ruled out for this gap. */
@@ -26,9 +31,9 @@ object GapDiagnosis {
         STAY_NO_NAMED_PLACE,
     }
 
-    // Set against the recorded history, where most gaps' ends lie 200 m–1 km apart at an implied
-    // ~1 km/h, the time parked included.
-    private const val STAYED_HERE_WITHIN_M = 200.0
+    // A gap's ends never lie within one radius of a place, or the derivation would have joined them
+    // into a stay; a stay is still the truth where the next track's first fix came a little late.
+    private const val STAY_REACH_RADII = 3.0
     private val PARKED_BELOW_MPS = Speed.kmh(5.0).mps
 
     data class Verdict(
@@ -37,11 +42,13 @@ object GapDiagnosis {
         /** The fixes this gap rules out; [suggested] is never among them. */
         val blocked: Map<Fix, Block>,
         val merge: TrackMerge.Plan?,
-        /** [StayDeriver.Gap.apartMeters]. */
-        val apartMeters: Double?,
-        /** [apartMeters] over the gap's length, a floor on the real speed; null where a side has no fix or the gap has no length. */
-        val atLeastMps: Double?,
+        /** The ends a stay can be said to have been at. */
+        val stayAt: Set<End>,
     ) {
+        init {
+            require((Fix.STAYED_HERE in blocked) == stayAt.isEmpty()) { "a stay is ruled out exactly when no end takes it" }
+        }
+
         /** Every fix but [suggested], in [Fix] order. */
         val others: List<Fix> get() = Fix.entries.filter { it != suggested }
     }
@@ -49,17 +56,20 @@ object GapDiagnosis {
     fun diagnose(
         gap: StayDeriver.Gap,
         neighbors: TrackMerge.Neighbors,
-        fromNamed: Boolean,
-        toNamed: Boolean,
+        from: EndSpot?,
+        to: EndSpot?,
         distance: DistanceFn,
     ): Verdict {
         val apart = gap.apartMeters(distance)
         val seconds = (gap.end - gap.start) / 1000.0
         val speed = apart?.takeIf { seconds > 0 }?.let { it / seconds }
         val merge = TrackMerge.compatible(neighbors.before, neighbors.after)
-        val close = apart != null && apart <= STAYED_HERE_WITHIN_M
         val parked = speed != null && speed <= PARKED_BELOW_MPS
-        val atNamedPlace = fromNamed || toNamed
+        // Each end's own place says how far off the other end may lie and still be there.
+        val reaching = mapOf(End.DEPARTURE to from, End.ARRIVAL to to).filterValues { spot ->
+            spot != null && apart != null && apart <= STAY_REACH_RADII * spot.radiusM
+        }
+        val stayAt = reaching.filterValues { it?.holdsStays == true }.keys
 
         val blocked = buildMap {
             when (TrackMerge.mismatch(neighbors.before, neighbors.after)) {
@@ -72,19 +82,19 @@ object GapDiagnosis {
             when {
                 gap.from == null -> Block.STAY_NO_POINT_BEFORE
                 gap.to == null -> Block.STAY_NO_POINT_AFTER
-                !close && !parked -> Block.STAY_TOO_FAR
-                !atNamedPlace -> Block.STAY_NO_NAMED_PLACE
+                reaching.isEmpty() -> Block.STAY_TOO_FAR
+                stayAt.isEmpty() -> Block.STAY_NO_NAMED_PLACE
                 else -> null
             }?.let { put(Fix.STAYED_HERE, it) }
         }
         val (suggested, reason) = when {
             apart == null -> (if (merge != null) Fix.MERGE else Fix.ADD_TRIP) to Reason.NO_POSITION
 
-            close && atNamedPlace -> Fix.STAYED_HERE to Reason.ENDS_CLOSE
+            stayAt.isNotEmpty() -> Fix.STAYED_HERE to Reason.ENDS_CLOSE
 
             // Trips entered by hand into such gaps mostly ran the whole way to the named place and
             // stayed there, where the next track starting somewhere unnamed is nearly always a missed start.
-            parked && toNamed -> Fix.ADD_TRIP to Reason.NEXT_AT_NAMED_PLACE
+            parked && to?.holdsStays == true -> Fix.ADD_TRIP to Reason.NEXT_AT_NAMED_PLACE
 
             parked -> Fix.MISSED_START to Reason.PARKED_THEN_LEFT
 
@@ -97,8 +107,7 @@ object GapDiagnosis {
             reason = reason,
             blocked = blocked,
             merge = merge,
-            apartMeters = apart,
-            atLeastMps = speed,
+            stayAt = stayAt,
         )
     }
 }
