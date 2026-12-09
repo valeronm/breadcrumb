@@ -12,6 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.concurrent.TimeUnit
 
 /**
  * **The claim the whole persisted derivation rests on**: a history assembled the way a phone
@@ -45,7 +46,7 @@ class DerivedConsistencyTest {
     private val places = PlaceRepository(ApplicationProvider.getApplicationContext(), db)
 
     /** Well past the fixture, so nothing is still open behind the clock. */
-    private val now = TEST_START + 30L * 24 * 60 * 60_000L
+    private val now = TEST_START + TimeUnit.DAYS.toMillis(30)
 
     @After fun tearDown() = test.close()
 

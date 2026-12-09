@@ -5,6 +5,7 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneOffset
+import java.util.concurrent.TimeUnit
 
 class EndTimeTest {
 
@@ -30,7 +31,7 @@ class EndTimeTest {
         val next = day.plusDays(1)
         val moved = EndTime.withDate(bound, next, utc)
         assertEquals(EndTime.Typed(next, LocalTime.of(16, 16, 42, 123_000_000)), moved)
-        assertEquals(bound + 86_400_000L, moved.epochIn(utc))
+        assertEquals(bound + TimeUnit.DAYS.toMillis(1), moved.epochIn(utc))
     }
 
     @Test fun `a date picked for an end showing no time is held alone`() {

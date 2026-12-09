@@ -26,6 +26,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.concurrent.TimeUnit
 
 /**
  * The whole backup/restore loop against real Room: export one database through [BackupExporter.writeJson],
@@ -318,7 +319,7 @@ class BackupRestoreTest {
         assertEquals("google_timeline", start.source)
         assertEquals(listOf(PlaceIdentity("google", "ChIJ-1", start.id)), targetDb.placeIdentityDao().all())
         assertEquals("Trailhead", places.getValue(checkNotNull(restored.endPlaceId)).label)
-        DerivedConsistency.assertMatchesFreshDerive(targetDb, TEST_START + 86_400_000L)
+        DerivedConsistency.assertMatchesFreshDerive(targetDb, TEST_START + TimeUnit.DAYS.toMillis(1))
     }
 
     @Test fun `a hidden stay stays hidden through a restore`() = runTest {
@@ -329,7 +330,7 @@ class BackupRestoreTest {
         roundTrip()
 
         assertEquals(emptyList<Any>(), targetDb.derivedDao().intervalsOnce())
-        DerivedConsistency.assertMatchesFreshDerive(targetDb, TEST_START + 86_400_000L)
+        DerivedConsistency.assertMatchesFreshDerive(targetDb, TEST_START + TimeUnit.DAYS.toMillis(1))
     }
 
     @Test fun `a track naming a place the file does not hold is refused`() = runTest {

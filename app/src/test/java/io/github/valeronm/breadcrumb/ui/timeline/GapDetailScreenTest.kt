@@ -45,6 +45,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.ZoneId
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 class GapDetailScreenTest {
@@ -65,7 +66,7 @@ class GapDetailScreenTest {
     @Test
     fun `a gap across midnight states both its days`() {
         val start = noon(zone)
-        val overnight = detail(zone).let { it.copy(gap = it.gap.copy(end = start + 24 * HOUR)) }
+        val overnight = detail(zone).let { it.copy(gap = it.gap.copy(end = start + TimeUnit.DAYS.toMillis(1))) }
         lateinit var expected: String
         screen {
             val dayLabel = rememberDayLabel()

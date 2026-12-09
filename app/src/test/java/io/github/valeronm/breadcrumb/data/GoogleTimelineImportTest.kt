@@ -24,6 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.StringReader
 import java.time.Instant
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 class GoogleTimelineImportTest {
@@ -130,14 +131,14 @@ class GoogleTimelineImportTest {
         val (outbound, inbound) = target.repository.exportTracks()
         assertNull(outbound.endPlaceId)
         assertNull(inbound.startPlaceId)
-        DerivedConsistency.assertMatchesFreshDerive(target.db, back + 86_400_000L)
+        DerivedConsistency.assertMatchesFreshDerive(target.db, back + TimeUnit.DAYS.toMillis(1))
 
         places.restore(removal)
         val (outboundAgain, inboundAgain) = target.repository.exportTracks()
         assertEquals(cafe, placeRow("cafe"))
         assertEquals(cafe.id, outboundAgain.endPlaceId)
         assertEquals(cafe.id, inboundAgain.startPlaceId)
-        DerivedConsistency.assertMatchesFreshDerive(target.db, back + 86_400_000L)
+        DerivedConsistency.assertMatchesFreshDerive(target.db, back + TimeUnit.DAYS.toMillis(1))
     }
 
     @Test fun `naming an imported place writes the name onto its row`() = runTest {
@@ -151,7 +152,7 @@ class GoogleTimelineImportTest {
 
     @Test fun `the stays are derived exactly as a fresh pass would derive them`() = runTest {
         import(twoTripsAndAHome)
-        DerivedConsistency.assertMatchesFreshDerive(target.db, back + 86_400_000L)
+        DerivedConsistency.assertMatchesFreshDerive(target.db, back + TimeUnit.DAYS.toMillis(1))
     }
 
     @Test fun `a sample the walk could not have reached is stored as a jump and left out of the distance`() = runTest {
@@ -182,7 +183,7 @@ class GoogleTimelineImportTest {
         val tracks = target.repository.exportTracks()
         assertEquals(listOf(TrackOrigin.GOOGLE_TIMELINE.code, TrackOrigin.RECORDED.code), tracks.map { it.source })
         assertEquals(recorded, tracks[1].id)
-        DerivedConsistency.assertMatchesFreshDerive(target.db, back + 86_400_000L)
+        DerivedConsistency.assertMatchesFreshDerive(target.db, back + TimeUnit.DAYS.toMillis(1))
     }
 
     @Test fun `a place only a skipped trip reached is not made`() = runTest {
@@ -215,7 +216,7 @@ class GoogleTimelineImportTest {
         )
         assertEquals(2, summary.places)
         assertEquals(setOf("home", "cafe"), googleIds())
-        DerivedConsistency.assertMatchesFreshDerive(target.db, back + 86_400_000L)
+        DerivedConsistency.assertMatchesFreshDerive(target.db, back + TimeUnit.DAYS.toMillis(1))
     }
 
     @Test fun `a trip its own jump check leaves one good fix is not loaded, nor its place made`() = runTest {
@@ -237,7 +238,7 @@ class GoogleTimelineImportTest {
         assertEquals(0, summary.tracks)
         assertEquals(2, summary.overlapping)
         assertEquals(setOf("home"), googleIds())
-        DerivedConsistency.assertMatchesFreshDerive(target.db, back + 86_400_000L)
+        DerivedConsistency.assertMatchesFreshDerive(target.db, back + TimeUnit.DAYS.toMillis(1))
     }
 
     @Test fun `a later export states its trip ends to the rows an earlier one made`() = runTest {
@@ -256,7 +257,7 @@ class GoogleTimelineImportTest {
         assertEquals(cafe, placeRow("cafe"))
         val (_, later) = target.repository.exportTracks()
         assertEquals(cafe.id to placeRow("shop").id, later.startPlaceId to later.endPlaceId)
-        DerivedConsistency.assertMatchesFreshDerive(target.db, back + 86_400_000L)
+        DerivedConsistency.assertMatchesFreshDerive(target.db, back + TimeUnit.DAYS.toMillis(1))
     }
 
     @Test fun `a later export states trip ends at a merged-away Google place to the place kept`() = runTest {
@@ -277,7 +278,7 @@ class GoogleTimelineImportTest {
         val (outbound, later) = target.repository.exportTracks()
         assertEquals(ownId, outbound.endPlaceId)
         assertEquals(ownId, later.startPlaceId)
-        DerivedConsistency.assertMatchesFreshDerive(target.db, back + 86_400_000L)
+        DerivedConsistency.assertMatchesFreshDerive(target.db, back + TimeUnit.DAYS.toMillis(1))
     }
 
     @Test fun `an imported place is written as the import's until the editor saves it`() = runTest {
@@ -299,7 +300,7 @@ class GoogleTimelineImportTest {
         val (outbound, inbound) = target.repository.exportTracks()
         assertEquals(ownId, outbound.startPlaceId)
         assertEquals(ownId, inbound.endPlaceId)
-        DerivedConsistency.assertMatchesFreshDerive(target.db, back + 86_400_000L)
+        DerivedConsistency.assertMatchesFreshDerive(target.db, back + TimeUnit.DAYS.toMillis(1))
     }
 
     @Test fun `an untagged place the history holds does not absorb Google's place beside it`() = runTest {

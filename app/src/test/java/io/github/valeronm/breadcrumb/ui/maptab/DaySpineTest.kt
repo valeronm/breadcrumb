@@ -50,6 +50,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 class DaySpineTest {
@@ -363,7 +364,7 @@ class DaySpineTest {
         val ORIGIN = Coordinate(lat = 1.0, lon = -2.0)
         val DAY: LocalDate = LocalDate.of(2021, 3, 4)
         const val HOUR = 3_600_000L
-        const val DAY_MS = 24 * HOUR
+        val DAY_MS = TimeUnit.DAYS.toMillis(1)
         const val TRIP_ID = 7L
         const val GAP_AFTER = 9L
     }

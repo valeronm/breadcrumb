@@ -21,6 +21,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 /**
@@ -635,8 +636,8 @@ class TrackRepositoryTest {
         val old = finishedWalk(0)
         val recent = finishedWalk(12)
         val now = System.currentTimeMillis()
-        dao.setDiscarded(old, now - 15 * 86_400_000L, DiscardReason.DELETED.code)
-        dao.setDiscarded(recent, now - 86_400_000L, DiscardReason.DELETED.code)
+        dao.setDiscarded(old, now - TimeUnit.DAYS.toMillis(15), DiscardReason.DELETED.code)
+        dao.setDiscarded(recent, now - TimeUnit.DAYS.toMillis(1), DiscardReason.DELETED.code)
 
         repository.purgeOldDiscarded()
 

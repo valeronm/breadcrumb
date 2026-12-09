@@ -12,6 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 class PlaceMergeTest {
@@ -19,7 +20,7 @@ class PlaceMergeTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val target = TestDb()
     private val places = PlaceRepository(context, target.db)
-    private val later = TEST_START + 86_400_000L
+    private val later = TEST_START + TimeUnit.DAYS.toMillis(1)
 
     @After fun tearDown() = target.close()
 

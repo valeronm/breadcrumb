@@ -19,6 +19,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneId
+import java.util.concurrent.TimeUnit
 
 /**
  * Stays derive from inter-track gaps. Distance is stubbed as the flat-earth
@@ -364,7 +365,7 @@ class StayDeriverTest {
     // --- slicePerDay ----------------------------------------------------------
 
     private val utc = ZoneId.of("UTC")
-    private val DAY = 24 * 60 * MIN
+    private val DAY = TimeUnit.DAYS.toMillis(1)
 
     /** The pieces alone: most cases below are about where the cuts land, not which clock each end
      *  of a piece ran on — the cases about stamping ask [TimelineRows.slicePerDay] for that directly. */

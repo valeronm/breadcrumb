@@ -13,6 +13,7 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
+import java.util.concurrent.TimeUnit
 
 /**
  * What a month adds up to, and what a window of months looks like beside it.
@@ -306,23 +307,21 @@ class MonthlyTotalsTest {
         val slicedTrackId = 77L
         val slices = (3..6).map { day ->
             val start = at(utc, LocalDate.of(2026, 8, day), 0)
-            stay(PlaceCategory.TRAVEL, start, start + 24 * 60 * MIN).let {
+            stay(PlaceCategory.TRAVEL, start, start + TimeUnit.DAYS.toMillis(1)).let {
                 it.copy(stay = it.stay.copy(afterTrackId = slicedTrackId))
             }
         }
         val months = MonthlyTotals.derive(slices, now, utc)
         assertEquals(mapOf(PlaceCategory.TRAVEL to 1), months.single().visits())
-        assertEquals(4 * 24 * 60 * MIN, months.single().durations()[PlaceCategory.TRAVEL])
+        assertEquals(TimeUnit.DAYS.toMillis(4), months.single().durations()[PlaceCategory.TRAVEL])
     }
 
-    // Cut by the month rather than by the day, the same stay is one visit on each side — which is
-    // what it was, from either month's point of view.
     @Test fun `a stay spanning a month boundary is one visit in each`() {
         val slicedTrackId = 78L
         val slices = listOf(LocalDate.of(2026, 7, 31) to 0, LocalDate.of(2026, 8, 1) to 0)
             .map { (day, hour) ->
                 val start = at(utc, day, hour)
-                stay(PlaceCategory.TRAVEL, start, start + 24 * 60 * MIN).let {
+                stay(PlaceCategory.TRAVEL, start, start + TimeUnit.DAYS.toMillis(1)).let {
                     it.copy(stay = it.stay.copy(afterTrackId = slicedTrackId))
                 }
             }

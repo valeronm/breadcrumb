@@ -9,6 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneId
+import java.util.concurrent.TimeUnit
 
 class TrackMergeTest {
 
@@ -121,6 +122,6 @@ class TrackMergeTest {
 
     private companion object {
         const val MINUTE = 60_000L
-        const val DAY = 24 * 60 * MINUTE
+        val DAY = TimeUnit.DAYS.toMillis(1)
     }
 }
