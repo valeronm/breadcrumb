@@ -491,7 +491,12 @@ class TimelineRowTest {
         width: Dp = 400.dp,
         onOpenJourney: (TravelNaming.Summary) -> Unit = {},
     ) = row {
-        Box(Modifier.width(width)) { Column { DayHeader(DATE_LABEL, items.trackParts(), items, away, onOpenJourney, {}) } }
+        Box(Modifier.width(width)) {
+            Column {
+                DayHeader(DATE_LABEL, items.trackParts()) {}
+                DaySummary(away, items, onOpenJourney)
+            }
+        }
     }
 
     @Test fun `a day header's line holds each figure's time, longest first`() {

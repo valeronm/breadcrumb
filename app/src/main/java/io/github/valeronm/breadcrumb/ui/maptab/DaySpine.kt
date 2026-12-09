@@ -28,6 +28,7 @@ import io.github.valeronm.breadcrumb.ui.timeline.rowKey
  * [newestFirst] arrives in the timeline's order. Opened [anchoredAtEnd], the list lays that order
  * out from the bottom up, which reads the same way down and keeps the end of the day in view as the
  * sheet changes height and rows arrive below; otherwise it is reversed and opens at the morning.
+ * [header] leads the day and scrolls with its rows.
  *
  * Rows offer no swipe, since a horizontal swipe on the sheet turns the day.
  */
@@ -38,6 +39,7 @@ internal fun DaySpine(
     actions: TimelineRowActions,
     endPadding: Dp,
     background: Color,
+    header: @Composable () -> Unit = {},
 ) {
     val rows = if (anchoredAtEnd) newestFirst else newestFirst.asReversed()
     val look = SpineLook(background)
@@ -50,9 +52,14 @@ internal fun DaySpine(
         reverseLayout = anchoredAtEnd,
         contentPadding = PaddingValues(bottom = endPadding),
     ) {
+        // First on screen, which a reversed layout makes its last item.
+        if (!anchoredAtEnd) item(key = HEADER_KEY) { header() }
         items(rows, key = { it.rowKey() }) { SpineEntry(it, look, actions) }
+        if (anchoredAtEnd) item(key = HEADER_KEY) { header() }
     }
 }
+
+private const val HEADER_KEY = "header"
 
 /** A top-down list holds its first visible item as it shrinks, which scrolls its end out of view. */
 private class EndKeeper(private val list: LazyListState) {

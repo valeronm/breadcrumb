@@ -3,6 +3,7 @@ package io.github.valeronm.breadcrumb.ui.maptab
 import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,8 +13,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.dp
@@ -125,6 +128,50 @@ class DaySpineTest {
 
         val shrunk = compose.onNodeWithText("Stay 29").getBoundsInRoot().bottom - compose.onNode(hasScrollAction()).getBoundsInRoot().bottom
         assertEquals(end, shrunk)
+    }
+
+    @Test
+    fun `a day's summary scrolls away with its rows`() {
+        val stays = (0 until 30).map { stay(midnight + it * HOUR / 2, midnight + it * HOUR / 2 + HOUR / 4, "Stay $it") }
+        compose.setContent {
+            AppTestTheme {
+                Box(Modifier.height(300.dp)) {
+                    DaySpine(stays.asReversed(), anchoredAtEnd = false, actions, endPadding = 16.dp, background = Color.Black) {
+                        Text("Summary")
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Summary").assertIsDisplayed()
+
+        compose.onNode(hasScrollAction()).performScrollToIndex(stays.size)
+
+        val top = compose.onNode(hasScrollAction()).getBoundsInRoot().top
+        assertTrue(compose.onAllNodesWithText("Summary").fetchSemanticsNodes().all { it.boundsInRoot.bottom <= top.value })
+    }
+
+    @Test
+    fun `a short day opened at its end reads from the top, under its summary`() {
+        compose.setContent {
+            AppTestTheme {
+                Box(Modifier.height(600.dp)) {
+                    DaySpine(
+                        listOf(stay(noon + 2 * HOUR, noon + 3 * HOUR, "Later"), trip(noon + HOUR), stay(noon, noon + HOUR, "Earlier")),
+                        anchoredAtEnd = true,
+                        actions,
+                        endPadding = 16.dp,
+                        background = Color.Black,
+                    ) { Text("Summary") }
+                }
+            }
+        }
+
+        val list = compose.onNode(hasScrollAction()).getBoundsInRoot()
+        val summary = compose.onNodeWithText("Summary").getBoundsInRoot()
+        val earlier = compose.onNodeWithText("Earlier").getBoundsInRoot()
+        assertEquals(list.top.value, summary.top.value, 1f)
+        assertTrue(summary.bottom <= earlier.top)
+        assertTrue(compose.onNodeWithText("Later").getBoundsInRoot().bottom < compose.onRoot().getBoundsInRoot().bottom - 100.dp)
     }
 
     @Test

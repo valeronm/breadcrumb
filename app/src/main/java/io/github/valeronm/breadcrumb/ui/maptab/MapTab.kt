@@ -426,8 +426,9 @@ private fun DayPages(
             Column((if (pageDay == shownDay) sheet.peek else Modifier).padding(bottom = LoweredBarGap)) {
                 DaySelector(pageDay, history) { state.day = it }
             }
-            DaySummary(awayDays[pageDay], pageItems, onOpenJourney)
-            DayRows(pageItems, today = pageDay == LocalDate.now(timelineZone()), actions, sheet.endPadding)
+            DayRows(pageItems, today = pageDay == LocalDate.now(timelineZone()), actions, sheet.endPadding) {
+                DaySummary(awayDays[pageDay], pageItems, onOpenJourney)
+            }
         }
     }
 }
@@ -446,10 +447,19 @@ private data class DayDrawing(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DayRows(items: List<TimelineItem>, today: Boolean, actions: TimelineRowActions, endPadding: Dp) {
+private fun DayRows(
+    items: List<TimelineItem>,
+    today: Boolean,
+    actions: TimelineRowActions,
+    endPadding: Dp,
+    summary: @Composable () -> Unit,
+) {
     if (items.isEmpty()) {
-        EmptyState(stringResource(R.string.timeline_map_empty_day), Modifier.fillMaxWidth().padding(24.dp))
+        Column {
+            summary()
+            EmptyState(stringResource(R.string.timeline_map_empty_day), Modifier.fillMaxWidth().padding(24.dp))
+        }
         return
     }
-    DaySpine(items, anchoredAtEnd = today, actions, endPadding, background = BottomSheetDefaults.ContainerColor)
+    DaySpine(items, anchoredAtEnd = today, actions, endPadding, background = BottomSheetDefaults.ContainerColor, header = summary)
 }

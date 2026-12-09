@@ -44,4 +44,5 @@ internal fun <T : TimelineItem> groupTimelineByDay(
 internal class DayGroup<out T : TimelineItem>(val date: LocalDate, val items: List<T>) {
     /** A date can head two runs ([groupTimelineByDay]), and a lazy list refuses a duplicate key. */
     val headingKey: String get() = "header:${items.first().startedAt}"
+    val summaryKey: String get() = "summary:${items.first().startedAt}"
 }

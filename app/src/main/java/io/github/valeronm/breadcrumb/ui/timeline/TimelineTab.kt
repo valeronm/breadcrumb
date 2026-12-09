@@ -14,7 +14,6 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -309,8 +308,12 @@ internal fun TimelineTab(
                 LaunchedEffect(sharedDay.day) { sharedDay.returnToList()?.let { mapDayTarget = it } }
                 TimelineListPage(
                     items = shown,
-                    viewModel = viewModel,
-                    undo = undo,
+                    actions = timelineRowActions(viewModel, undo, onOpen, onOpenTrip, onReplay, onOpenStay, onOpenGap),
+                    onShareDay = { tracks ->
+                        viewModel.importExport.shareTracks(tracks.map { it.id }) { intent ->
+                            if (intent != null) context.startActivity(intent)
+                        }
+                    },
                     // One slot, two senders: a request from another screen outranks the map's
                     // parting day — it is the fresher intention, and the map's day is dropped
                     // with it rather than scrolled to a moment later.
@@ -320,12 +323,7 @@ internal fun TimelineTab(
                         onJumpShown()
                     },
                     viewedDay = sharedDay.list,
-                    onOpen = onOpen,
-                    onOpenTrip = onOpenTrip,
                     onOpenJourney = onOpenJourney,
-                    onOpenGap = onOpenGap,
-                    onOpenStay = onOpenStay,
-                    onReplay = onReplay,
                     awayDays = awayDays,
                 )
             }
@@ -381,27 +379,20 @@ internal fun withRecording(items: List<TimelineItem>, recording: TimelineItem.Re
     recording?.let { listOf(it) + items } ?: items
 
 @Composable
-private fun TimelineListPage(
+internal fun TimelineListPage(
     items: List<TimelineItem>,
-    viewModel: TrackListViewModel,
-    undo: UndoSnackbar,
+    actions: TimelineRowActions,
+    onShareDay: (List<TrackSummary>) -> Unit,
     jump: TimelineJump?,
     onJumpShown: () -> Unit,
     viewedDay: TimelineViewedDay,
-    onOpen: (trackId: Long) -> Unit,
-    onOpenTrip: (mainId: Long) -> Unit,
     onOpenJourney: (TravelNaming.Summary) -> Unit,
-    onOpenGap: (afterTrackId: Long) -> Unit,
-    onOpenStay: (afterTrackId: Long) -> Unit,
-    onReplay: (TrackSummary) -> Unit,
     awayDays: Map<LocalDate, AwayDay>,
 ) {
-    val context = LocalContext.current
-
     val groups = remember(items) { groupTimelineByDay(items) }
     val listState = rememberLazyListState()
     val dayLabelOf = rememberDayLabel()
-    val dayAnchors = remember(groups) { headingScrollStops(groups.map { it.date to it.items.size }) }
+    val dayAnchors = remember(groups) { headingScrollStops(groups.map { it.date to DAY_LEADING_ITEMS + it.items.size }) }
     // The topmost visible item's group: the last anchor at or above it — the anchors are parallel
     // to [groups], so the span arithmetic stays theirs alone. Run only when the holder is asked,
     // never per scroll frame.
@@ -454,9 +445,8 @@ private fun TimelineListPage(
                 if (hit != null) {
                     val (g, i) = hit
                     val heading = dayAnchors[g].itemIndex
-                    // The pinned heading covers the target, and a journey day's runs to several rows.
-                    // scrollToItem lays the list out before returning.
-                    listState.scrollToItem(heading + 1 + i)
+                    // The pinned heading covers the target. scrollToItem lays the list out before returning.
+                    listState.scrollToItem(heading + 1 + DAY_LEADING_ITEMS + i)
                     listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == heading }
                         ?.let { listState.scrollBy(-it.size.toFloat()) }
                     highlightKey = groups[g].items[i].rowKey()
@@ -487,9 +477,6 @@ private fun TimelineListPage(
         }
         onJumpShown()
     }
-    val actions = timelineRowActions(
-        viewModel, undo, onOpen, onOpenTrip, onReplay, onOpenStay, onOpenGap,
-    )
     val look = SpineLook(MaterialTheme.colorScheme.background, newestOnTop = true, swipes = true)
     Box(Modifier.fillMaxSize()) {
         // Above the list, not inside it: dayAnchors counts lazy indices from zero, so a leading
@@ -512,18 +499,10 @@ private fun TimelineListPage(
                     val away = awayDays[group.date]
                     stickyHeading(key = group.headingKey, padding = PaddingValues()) {
                         val label = dayLabelOf(group.date)
-                        DayHeader(
-                            label = label,
-                            dayTracks = dayTracks,
-                            dayItems = dayItems,
-                            away = away,
-                            onOpenJourney = onOpenJourney,
-                        ) {
-                            viewModel.importExport.shareTracks(dayTracks.map { it.id }) { intent ->
-                                if (intent != null) context.startActivity(intent)
-                            }
-                        }
+                        DayHeader(label = label, dayTracks = dayTracks) { onShareDay(dayTracks) }
                     }
+                    // Outside the pinned heading, so the day's figures scroll away with its rows.
+                    item(key = group.summaryKey) { DaySummary(away, dayItems, onOpenJourney) }
                     items(dayItems, key = { it.rowKey() }) { item ->
                         SpineEntry(item, look, actions, highlighted = item.rowKey() == highlightKey)
                     }
@@ -709,10 +688,9 @@ internal fun DaySelector(day: LocalDate, history: ClosedRange<LocalDate>?, onSel
 }
 
 /**
- * The journey a day belongs to, as a pill leading the day's figures. On the list it is **repeated on
- * every day of that journey**, which is the point there: a sticky header holds one row at a time, so a
- * heading that appeared once at the top of the block would scroll away and leave the days under it
- * unattributed. The map view shows the same pill for its one day, where nothing repeats.
+ * The journey a day belongs to, as a pill leading the day's figures, **repeated on every day of that
+ * journey**, so a day reached by a jump or the fast scroller shows its journey without scrolling up to
+ * where the journey began.
  *
  * Only the day's place in the journey: the names, nights and distance would repeat on every day to
  * say something that does not change, and the journey a tap opens states them once.
@@ -754,14 +732,7 @@ private fun TravelPill(away: AwayDay, onOpen: () -> Unit) {
 }
 
 @Composable
-internal fun ColumnScope.DayHeader(
-    label: String,
-    dayTracks: List<TrackSummary>,
-    dayItems: List<TimelineItem>,
-    away: AwayDay?,
-    onOpenJourney: (TravelNaming.Summary) -> Unit,
-    onShare: () -> Unit,
-) {
+internal fun DayHeader(label: String, dayTracks: List<TrackSummary>, onShare: () -> Unit) {
     // A slot as wide as the share button balances it, keeping the date centered on a day with no share.
     DayBar {
         Spacer(Modifier.size(SHARE_BUTTON_SIZE))
@@ -782,10 +753,12 @@ internal fun ColumnScope.DayHeader(
             }
         }
     }
-    DaySummary(away, dayItems, onOpenJourney)
 }
 
 private val SHARE_BUTTON_SIZE = 48.dp
+
+// The day's summary, between its pinned heading and its rows: every lazy index after it counts it.
+private const val DAY_LEADING_ITEMS = 1
 
 /** A fixed height keeps the summary below it in place when the tab's view is switched. */
 @Composable
