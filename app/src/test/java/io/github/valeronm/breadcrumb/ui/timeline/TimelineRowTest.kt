@@ -6,18 +6,36 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import io.github.valeronm.breadcrumb.R
@@ -430,6 +448,20 @@ class TimelineRowTest {
 
     // --- Day headers ---------------------------------------------------------
 
+    /** As tall as [short] when given [wrapsBelow] or more, else [tall], intrinsics included. */
+    @Composable
+    private fun WidthWrappedBox(wrapsBelow: Dp, tall: Dp, short: Dp, modifier: Modifier) {
+        val policy = object : MeasurePolicy {
+            override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult =
+                layout(constraints.maxWidth, heightAt(constraints.maxWidth)) {}
+
+            override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) = heightAt(width)
+
+            private fun Density.heightAt(width: Int) = (if (width >= wrapsBelow.roundToPx()) short else tall).roundToPx()
+        }
+        Layout({}, modifier, policy)
+    }
+
     private fun awayDay(destinations: List<String>): AwayDay {
         val travel = TravelDeriver.Travel(
             firstNight = DAY,
@@ -446,10 +478,6 @@ class TimelineRowTest {
         return AwayDay(summary, ordinal = 9, dayCount = 10)
     }
 
-    private fun dayHeader(away: AwayDay) = row {
-        Column { DayHeader(DATE_LABEL, emptyList(), emptyList(), away, {}, {}) }
-    }
-
     private fun dayOf(away: AwayDay) = context.getString(R.string.timeline_away_day_of, away.ordinal, away.dayCount)
 
     private fun dayTrips() = listOf(ActivityType.WALKING to 2 * HOUR, ActivityType.DRIVING to 3 * HOUR, ActivityType.CYCLING to HOUR)
@@ -457,8 +485,13 @@ class TimelineRowTest {
             TimelineItem.TrackItem(trackSummary(i + 1L, activity.name, noon + i * 4 * HOUR, noon + i * 4 * HOUR + length, 5_000.0))
         }
 
-    private fun dayHeaderIn(items: List<TimelineItem>) = row {
-        Box(Modifier.width(400.dp)) { Column { DayHeader(DATE_LABEL, items.trackParts(), items, null, {}, {}) } }
+    private fun dayHeaderIn(
+        items: List<TimelineItem>,
+        away: AwayDay? = null,
+        width: Dp = 400.dp,
+        onOpenJourney: (TravelNaming.Summary) -> Unit = {},
+    ) = row {
+        Box(Modifier.width(width)) { Column { DayHeader(DATE_LABEL, items.trackParts(), items, away, onOpenJourney, {}) } }
     }
 
     @Test fun `a day header's line holds each figure's time, longest first`() {
@@ -480,30 +513,100 @@ class TimelineRowTest {
         compose.onNodeWithText(longest).assertIsDisplayed()
     }
 
-    @Test fun `a journey band leads with which day of the journey this is`() {
+    @Test fun `an opened day's figures keep the pill's rounded ends`() {
+        dayHeaderIn(dayTrips())
+        val longest = durationOf(3 * HOUR)
+
+        compose.onNodeWithText(longest).performClick()
+
+        compose.onNodeWithText("· $longest", substring = true).assert(SemanticsMatcher.expectValue(SemanticsProperties.Shape, CircleShape))
+    }
+
+    @Test fun `a pill's content clears its rounded ends at the height it wraps to inside them`() {
+        row {
+            Box(Modifier.width(300.dp).pillPadding(start = 12.dp, end = 8.dp, vertical = 8.dp)) {
+                WidthWrappedBox(wrapsBelow = 276.dp, tall = 200.dp, short = 80.dp, Modifier.testTag("content"))
+            }
+        }
+
+        val content = compose.onNodeWithTag("content").getBoundsInRoot()
+        val pillHeight = (content.bottom - content.top + 16.dp).value
+        assertTrue(content.left.value >= pillContentInset(pillHeight, 8f))
+    }
+
+    @Test fun `an opened day's figures keep their own width, centered`() {
+        dayHeaderIn(dayTrips())
+        val longest = durationOf(3 * HOUR)
+
+        compose.onNodeWithText(longest).performClick()
+
+        val row = compose.onRoot().getBoundsInRoot().right
+        val card = compose.onNodeWithText("· $longest", substring = true).getBoundsInRoot()
+        assertTrue(card.right - card.left < row - 16.dp * 2)
+        assertEquals(card.left.value, (row - card.right).value, 1f)
+    }
+
+    @Test fun `a journey day's pill reads which day of the journey this is, without the journey's names`() {
         val away = awayDay(listOf("Seaside", "Hill town"))
 
-        dayHeader(away)
-
-        compose.onNodeWithText("${dayOf(away)} · ${TravelNaming.title(away.summary.destinations)}").assertIsDisplayed()
-    }
-
-    @Test fun `an unnamed journey's band is the day of the journey alone`() {
-        val away = awayDay(emptyList())
-
-        dayHeader(away)
+        dayHeaderIn(emptyList(), away)
 
         compose.onNodeWithText(dayOf(away)).assertIsDisplayed()
+        compose.onNodeWithText("Seaside", substring = true).assertDoesNotExist()
     }
 
-    @Test fun `a journey day's header leads with the date and the band follows`() {
+    @Test fun `a journey day's pill leads the figures on their row`() {
         val away = awayDay(listOf("Seaside"))
 
-        dayHeader(away)
+        dayHeaderIn(dayTrips(), away)
+
+        val pill = compose.onNodeWithText(dayOf(away)).getBoundsInRoot()
+        val figure = compose.onNodeWithText(durationOf(3 * HOUR)).getBoundsInRoot()
+        assertTrue(pill.right <= figure.left)
+        assertTrue(pill.top < figure.bottom && figure.top < pill.bottom)
+    }
+
+    @Test fun `a journey day's line keeps beside the pill the figures that fit there whole`() {
+        val away = awayDay(listOf("Seaside"))
+
+        dayHeaderIn(dayTrips(), away, width = 220.dp)
+
+        val pill = compose.onNodeWithText(dayOf(away)).getBoundsInRoot()
+        val longest = compose.onNodeWithText(durationOf(3 * HOUR), useUnmergedTree = true).getBoundsInRoot()
+        assertTrue(longest.top < pill.bottom)
+        compose.onNodeWithText(durationOf(HOUR), useUnmergedTree = true).assertIsNotDisplayed()
+    }
+
+    @Test fun `a journey day's figures open onto their own line under the pill`() {
+        val away = awayDay(listOf("Seaside"))
+        val longest = durationOf(3 * HOUR)
+
+        dayHeaderIn(dayTrips(), away)
+        compose.onNodeWithText(longest).performClick()
+
+        val pill = compose.onNodeWithText(dayOf(away)).getBoundsInRoot()
+        val figure = compose.onNodeWithText("· $longest", substring = true).getBoundsInRoot()
+        assertTrue(pill.bottom <= figure.top)
+    }
+
+    @Test fun `a tap on a journey day's pill opens its journey`() {
+        val away = awayDay(listOf("Seaside"))
+        var opened: TravelNaming.Summary? = null
+
+        dayHeaderIn(dayTrips(), away, onOpenJourney = { opened = it })
+        compose.onNodeWithText(dayOf(away)).performClick()
+
+        assertEquals(away.summary, opened)
+    }
+
+    @Test fun `a journey day's header leads with the date and the pill follows`() {
+        val away = awayDay(listOf("Seaside"))
+
+        dayHeaderIn(emptyList(), away)
 
         val date = compose.onNodeWithText(DATE_LABEL).getBoundsInRoot()
-        val band = compose.onNodeWithText(dayOf(away), substring = true).getBoundsInRoot()
-        assertTrue(date.bottom <= band.top)
+        val pill = compose.onNodeWithText(dayOf(away)).getBoundsInRoot()
+        assertTrue(date.bottom <= pill.top)
     }
 
     // --- The translation actually reaching a row -----------------------------
@@ -530,11 +633,11 @@ class TimelineRowTest {
 
     @Test
     @Config(qualifiers = "pt")
-    fun `a journey band reads its day in Portuguese`() {
+    fun `a journey pill reads its day in Portuguese`() {
         val away = awayDay(emptyList())
         val day = translated(R.string.timeline_away_day_of).format(away.ordinal, away.dayCount)
 
-        dayHeader(away)
+        dayHeaderIn(emptyList(), away)
 
         compose.onNodeWithText(day).assertIsDisplayed()
     }

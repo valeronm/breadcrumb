@@ -276,15 +276,13 @@ object TravelNaming {
      * What to call a journey where the row *is* the name: [ranked]'s answer as one line, falling
      * back to the plain fact of being away. **The fallback is here, not on the screens** — what a
      * journey with nothing to name it by is called is a naming decision. Which of the two it is,
-     * is the decision; the fallback's wording is the host's. The timeline's band asks [title]
-     * instead: it leads with the journey's length whatever the naming found, so it has no unnamed
-     * case to word.
+     * is the decision; the fallback's wording is the host's.
      */
     fun label(names: List<String>, nightCount: Int): TravelLabel =
         title(names)?.let(TravelLabel::Destinations) ?: TravelLabel.NightsAway(nightCount)
 
     /** [ranked]'s answer as one line, or null when nothing named the journey. */
-    fun title(names: List<String>): String? = when {
+    private fun title(names: List<String>): String? = when {
         names.isEmpty() -> null
 
         names.size <= MAX_NAMES -> names.joinToString(" · ")

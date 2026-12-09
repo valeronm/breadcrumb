@@ -3,7 +3,7 @@ package io.github.valeronm.breadcrumb.ui.timeline
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -30,7 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -62,11 +62,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
+import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.valeronm.breadcrumb.R
 import io.github.valeronm.breadcrumb.data.JourneyLine
@@ -118,6 +126,8 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.ceil
+import kotlin.math.sqrt
 import kotlin.time.Duration.Companion.milliseconds
 import io.github.valeronm.breadcrumb.data.Settings as AppSettings
 
@@ -212,7 +222,7 @@ internal fun TimelineTab(
     onOpen: (trackId: Long) -> Unit,
     onOpenTrip: (mainId: Long) -> Unit,
     onOpenPlace: (String) -> Unit,
-    /** Open the journey detail — the band over a day inside one is the way in from here. */
+    /** Open the journey detail — the pill on a day inside one is the way in from here. */
     onOpenJourney: (TravelNaming.Summary) -> Unit,
     onOpenGap: (afterTrackId: Long) -> Unit,
     onOpenStay: (afterTrackId: Long) -> Unit,
@@ -591,12 +601,12 @@ private fun TimelineMapPage(
     items: List<TimelineItem>,
     viewModel: TrackListViewModel,
     day: LocalDate,
-    /** The journey [day] belongs to, if any — the same band and marker the list's header carries,
+    /** The journey [day] belongs to, if any — the same pill the list's header carries,
      *  so a day says where it stands in a trip whichever way it is being read. */
     away: AwayDay?,
     onSelectDay: (LocalDate) -> Unit,
     onOpenPlace: (String) -> Unit,
-    /** Open the journey detail — the band over a day inside one is the way in, as on the list. */
+    /** Open the journey detail — the pill on a day inside one is the way in, as on the list. */
     onOpenJourney: (TravelNaming.Summary) -> Unit,
     keptMap: KeptMap,
 ) {
@@ -699,48 +709,40 @@ internal fun DaySelector(day: LocalDate, history: ClosedRange<LocalDate>?, onSel
 }
 
 /**
- * The journey a day belongs to. On the list it sits under the date and is **repeated on every day
- * of that journey**, which is the point there: a sticky header holds one row at a time, so a
+ * The journey a day belongs to, as a pill leading the day's figures. On the list it is **repeated on
+ * every day of that journey**, which is the point there: a sticky header holds one row at a time, so a
  * heading that appeared once at the top of the block would scroll away and leave the days under it
- * unattributed. The map view shows the same heading for its one day, where nothing repeats.
+ * unattributed. The map view shows the same pill for its one day, where nothing repeats.
  *
- * Named by where the journey was spent, falling back to the plain fact of being away when nothing in
- * it can be named. Nights and distance are not here — they would repeat on every header of a journey
- * to say something that does not change, and the Insights tab states them once.
+ * Only the day's place in the journey: the names, nights and distance would repeat on every day to
+ * say something that does not change, and the journey a tap opens states them once.
  *
  * **How the nights were placed is deliberately not shown**: a journey resting partly on unplaced
  * nights looks the same as one placed throughout, because the difference is not something a reader
  * can act on.
  */
 @Composable
-private fun TravelHeading(away: AwayDay, onOpen: () -> Unit) {
+private fun TravelPill(away: AwayDay, onOpen: () -> Unit) {
     Row(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        Modifier
+            .dayPill(rowCardColors(outlined = false).containerColor, onClick = onOpen)
+            .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        // The band is the journey's presence on this screen, so tapping it opens the journey —
-        // same destination as the Insights row, from the other end.
-        modifier = Modifier.clickable(onClick = onOpen).padding(bottom = 2.dp),
     ) {
-        // Shared with the Travel place category on purpose: a chip on a place and a heading over a
-        // run of days are read in different places, and the same glyph means "a trip" in both.
+        // Shared with the Travel place category on purpose: a chip on a place and a pill over a run
+        // of days are read in different places, and the same glyph means "a trip" in both.
         Icon(
             Icons.Filled.Luggage,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.tertiary,
             modifier = Modifier.size(14.dp),
         )
-        // The day's place in the journey leads and the names follow: an unnamed journey still has
-        // it to say, and a long name truncates before it does.
-        val day = stringResource(R.string.timeline_away_day_of, away.ordinal, away.dayCount)
-        val names = TravelNaming.title(away.summary.destinations)
         Text(
-            if (names == null) day else "$day · $names",
-            style = MaterialTheme.typography.labelLarge,
+            stringResource(R.string.timeline_away_day_of, away.ordinal, away.dayCount),
+            style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.tertiary,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            // Unfilled, so a long name gives way to the chevron rather than pushing it off the line.
-            modifier = Modifier.weight(1f, fill = false),
         )
         Icon(
             Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -796,8 +798,8 @@ private fun DayBar(content: @Composable RowScope.() -> Unit) {
 }
 
 /**
- * The journey line, then the day's figures in a card trimmed to them. Nothing is drawn for a day with
- * neither.
+ * One row: the journey pill, then the day's figures in a pill trimmed to them. Opened, the figures take
+ * a line of their own under the journey pill. Nothing is drawn for a day with neither.
  */
 @Composable
 internal fun DaySummary(
@@ -807,15 +809,45 @@ internal fun DaySummary(
 ) {
     val figures = remember(dayItems) { dayFigures(dayItems, System.currentTimeMillis()) }
     if (away == null && figures.isEmpty()) return
-    Column(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        away?.let { TravelHeading(it) { onOpenJourney(it.summary) } }
-        if (figures.isNotEmpty()) DayFigures(figures)
+    // Not saved: the figures go back to their line once their day scrolls away or is turned from.
+    var expanded by remember { mutableStateOf(false) }
+    // 0 is side by side, 1 stacked; the figures' own resize runs over the same length.
+    val stacked by animateFloatAsState(if (expanded) 1f else 0f, tween(FIGURES_ANIMATION_MS), label = "day summary arrangement")
+    Layout(
+        contents = listOf(
+            { away?.let { TravelPill(it) { onOpenJourney(it.summary) } } },
+            { if (figures.isNotEmpty()) DayFigures(figures, expanded = expanded, onToggle = { expanded = !expanded }) },
+        ),
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+    ) { (pillSlot, figuresSlot), constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val width = constraints.maxWidth
+        val pill = pillSlot.firstOrNull()?.measure(loose)
+        val gap = SUMMARY_GAP.roundToPx()
+        // Folding narrows the room beside the pill with the move, not at the tap, which would cut the
+        // figures' shrink short.
+        val besideWidth = if (pill == null) width else (width - pill.width - gap).coerceAtLeast(0)
+        val figuresWidth = if (expanded) width else lerp(besideWidth, width, stacked)
+        val line = figuresSlot.firstOrNull()?.measure(loose.copy(maxWidth = figuresWidth))
+        if (pill == null) {
+            layout(width, line?.height ?: 0) { line?.place((width - line.width) / 2, 0) }
+        } else {
+            val besideStart = (width - pill.width - (line?.let { gap + it.width } ?: 0)) / 2
+            val lineTop = lerp(0, pill.height + SUMMARY_LINE_GAP.roundToPx(), stacked)
+            layout(width, maxOf(pill.height, lineTop + (line?.height ?: 0))) {
+                pill.place(lerp(besideStart, (width - pill.width) / 2, stacked), 0)
+                line?.place(lerp(besideStart + pill.width + gap, (width - line.width) / 2, stacked), lineTop)
+            }
+        }
     }
 }
+
+private val SUMMARY_GAP = 8.dp
+private val SUMMARY_LINE_GAP = 6.dp
+
+/** Both pills on a day's summary row must look alike. */
+private fun Modifier.dayPill(color: Color, onClickLabel: String? = null, onClick: () -> Unit) =
+    clip(CircleShape).background(color).clickable(onClickLabel = onClickLabel, onClick = onClick)
 
 /**
  * One line of the day's figures, longest first, holding those that fit whole: a figure cut short would
@@ -823,19 +855,14 @@ internal fun DaySummary(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DayFigures(figures: List<DayFigure>) {
-    // Not saved: the card goes back to its line once its day scrolls away or is turned from.
-    var expanded by remember { mutableStateOf(false) }
-    // A corner is drawn at most half the card's height, so the folded card's ends are half circles.
-    val corner by animateDpAsState(if (expanded) 16.dp else 100.dp, tween(FIGURES_ANIMATION_MS), label = "day figures corner")
+private fun DayFigures(figures: List<DayFigure>, expanded: Boolean, onToggle: () -> Unit) {
     AnimatedContent(
         targetState = expanded,
-        modifier = Modifier
-            .clip(RoundedCornerShape(corner))
-            .background(rowCardColors(outlined = false).containerColor)
-            .clickable(onClickLabel = stringResource(if (expanded) R.string.timeline_day_figures_line else R.string.timeline_day_figures_all)) {
-                expanded = !expanded
-            },
+        modifier = Modifier.dayPill(
+            rowCardColors(outlined = false).containerColor,
+            onClickLabel = stringResource(if (expanded) R.string.timeline_day_figures_line else R.string.timeline_day_figures_all),
+            onClick = onToggle,
+        ),
         transitionSpec = {
             fadeIn(tween(FIGURES_ANIMATION_MS)) togetherWith fadeOut(tween(FIGURES_ANIMATION_MS)) using
                 SizeTransform(clip = false) { _, _ -> tween(FIGURES_ANIMATION_MS) }
@@ -843,7 +870,7 @@ private fun DayFigures(figures: List<DayFigure>) {
         contentAlignment = Alignment.Center,
         label = "day figures",
     ) { open ->
-        Row(Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.pillPadding(start = 12.dp, end = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             FlowRow(
                 Modifier.weight(1f, fill = false),
                 horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
@@ -862,8 +889,46 @@ private fun DayFigures(figures: List<DayFigure>) {
     }
 }
 
-// One length for the resize, the fade and the corners, so they start and end together.
+// One length for the move, the resize and the fade, so they start and end together.
 private const val FIGURES_ANIMATION_MS = 300
+
+/**
+ * Padding for content inside a pill whose ends are half its height: at least [start] and [end], and
+ * wide enough that the content's corners stay inside the rounded ends however many lines it holds.
+ */
+internal fun Modifier.pillPadding(start: Dp, end: Dp, vertical: Dp) = layout { measurable, constraints ->
+    val top = vertical.roundToPx()
+    val minStart = start.roundToPx()
+    val minEnd = end.roundToPx()
+    var left = minStart
+    var right = minEnd
+    // An inset narrows the content, which can wrap it taller and call for a deeper inset.
+    var settled = false
+    repeat(PILL_PADDING_PASSES) {
+        if (settled) return@repeat
+        val inner = if (constraints.hasBoundedWidth) (constraints.maxWidth - left - right).coerceAtLeast(0) else Constraints.Infinity
+        val inset = ceil(pillContentInset((measurable.maxIntrinsicHeight(inner) + 2 * top).toFloat(), top.toFloat())).toInt()
+        settled = maxOf(minStart, inset) == left && maxOf(minEnd, inset) == right
+        left = maxOf(minStart, inset)
+        right = maxOf(minEnd, inset)
+    }
+    val placeable = measurable.measure(constraints.offset(horizontal = -(left + right), vertical = -2 * top))
+    val width = constraints.constrainWidth(placeable.width + left + right)
+    layout(width, constraints.constrainHeight(placeable.height + 2 * top)) { placeable.place(left, top) }
+}
+
+// Each pass can only deepen the inset, and wrapping adds a line at most a few times across a row.
+private const val PILL_PADDING_PASSES = 4
+
+/**
+ * How far from a pill's side its content must start for the content's corner, [vertical] in from the
+ * top, to lie inside the rounded end of a pill [height] tall.
+ */
+internal fun pillContentInset(height: Float, vertical: Float): Float {
+    val radius = height / 2
+    val rise = radius - vertical
+    return if (rise <= 0f) 0f else radius - sqrt(radius * radius - rise * rise)
+}
 
 @Composable
 private fun DayFigureEntry(figure: DayFigure, withDistance: Boolean) {

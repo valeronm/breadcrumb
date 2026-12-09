@@ -2,7 +2,6 @@ package io.github.valeronm.breadcrumb.domain.travel
 
 import io.github.valeronm.breadcrumb.domain.atlas.AtlasCity
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 /** Hours here are arbitrary and invented; only their proportions matter to the rule. */
@@ -16,7 +15,7 @@ class TravelNamingTest {
         )
 
         assertEquals(listOf("Lisbon", "Porto", "Braga"), names)
-        assertEquals("Lisbon · Porto · Braga", TravelNaming.title(names))
+        assertEquals(TravelLabel.Destinations("Lisbon · Porto · Braga"), TravelNaming.label(names, nightCount = 1))
     }
 
     @Test fun `a passing stop does not get to name the journey`() {
@@ -60,17 +59,13 @@ class TravelNamingTest {
         )
 
         assertEquals(5, names.size)
-        assertEquals("Lisbon · Porto +3", TravelNaming.title(names))
+        assertEquals(TravelLabel.Destinations("Lisbon · Porto +3"), TravelNaming.label(names, nightCount = 1))
     }
 
     @Test fun `equal stays keep the order they were visited in`() {
         val names = TravelNaming.ranked(linkedMapOf("First" to 12 * hour, "Second" to 12 * hour))
 
         assertEquals(listOf("First", "Second"), names)
-    }
-
-    @Test fun `a journey nothing names has no title of its own`() {
-        assertNull(TravelNaming.title(TravelNaming.ranked(emptyMap())))
     }
 
     @Test fun `a journey nothing names falls back to its nights, for the host to word`() {
