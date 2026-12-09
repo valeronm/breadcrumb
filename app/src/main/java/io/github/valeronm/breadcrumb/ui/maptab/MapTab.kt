@@ -15,7 +15,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -177,8 +176,7 @@ internal fun MapTab(
     val history = remember(itemsByDay) { historyDays(itemsByDay) }
     val dayItems = itemsByDay[day].orEmpty()
     val dayTracks = remember(dayItems) { dayItems.trackParts() }
-    // Keyed on the day so a load never reads complete over the last day's lines.
-    val lines = key(day) { rememberDayLines(viewModel, dayItems, dayTracks) }
+    val lines = rememberDayLines(viewModel, dayItems, dayTracks)
     val load = lines.recorded
     val live = lines.live
     val awayDays = rememberAwayDays(viewModel)

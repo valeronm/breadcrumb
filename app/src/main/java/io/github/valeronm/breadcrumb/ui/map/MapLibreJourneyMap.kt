@@ -13,6 +13,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import io.github.valeronm.breadcrumb.data.JourneyLine
 import io.github.valeronm.breadcrumb.data.JourneyPolylines
+import io.github.valeronm.breadcrumb.data.LineKey
 import io.github.valeronm.breadcrumb.data.db.TrackPoint
 import io.github.valeronm.breadcrumb.data.db.TrackSummary
 import io.github.valeronm.breadcrumb.data.lineKeys
@@ -152,7 +153,6 @@ private fun framePositions(lines: List<JourneyLine>, places: List<OverviewPlace>
 
 /**
  * The lines of every track a [rememberJourneyLines] load was asked for that have arrived, and whether all have.
- * [complete] counts lines, so a load restarted over the last load's lines reads complete before any of its own arrive.
  */
 internal class JourneyLineLoad(val lines: List<JourneyLine>, val complete: Boolean)
 
@@ -160,6 +160,9 @@ internal class JourneyLineLoad(val lines: List<JourneyLine>, val complete: Boole
  * The lines of [tracks] as [JourneyPolylines.linesFor] emits them. The load is keyed on the tracks' [lineKeys] rather
  * than the list, so an emission that changed no track doesn't restart it and reset the map mid-fill. With
  * [clearOnReload], a restarted load starts from no lines rather than the last load's.
+ *
+ * [JourneyLineLoad.complete] holds only for lines loaded under the current keys, since the composition that changes
+ * them still holds the last load's lines.
  */
 @Composable
 internal fun rememberJourneyLines(
@@ -169,12 +172,15 @@ internal fun rememberJourneyLines(
 ): JourneyLineLoad {
     val smoothed = LocalSmoothTracks.current
     val keys = remember(tracks, smoothed) { lineKeys(tracks, smoothed) }
-    val lines by produceState(emptyList<JourneyLine>(), keys) {
-        if (clearOnReload) value = emptyList()
-        polylines.linesFor(tracks, smoothed).collect { value = it }
+    val loaded by produceState(LoadedLines(keys, emptyList()), keys) {
+        polylines.linesFor(tracks, smoothed).collect { value = LoadedLines(keys, it) }
     }
-    return JourneyLineLoad(lines, complete = lines.size == tracks.size)
+    val current = loaded.keys == keys
+    val lines = if (current || !clearOnReload) loaded.lines else emptyList()
+    return JourneyLineLoad(lines, complete = current && lines.size == tracks.size)
 }
+
+private class LoadedLines(val keys: List<LineKey>, val lines: List<JourneyLine>)
 
 /**
  * The line of the track [recording] is writing through [fixes] ([TrackListViewModel.openTrackFixes]): [JourneyLineLoad.complete]

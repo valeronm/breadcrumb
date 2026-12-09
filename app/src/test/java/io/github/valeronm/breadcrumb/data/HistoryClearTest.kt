@@ -7,10 +7,8 @@ import io.github.valeronm.breadcrumb.data.db.PlaceIdentity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -41,11 +39,11 @@ class HistoryClearTest {
         fillEveryTable()
         val scope = CoroutineScope(Dispatchers.IO)
         val anyRows = repository.observeAnyRows().stateIn(scope)
-        withTimeout(TIMEOUT_MS) { anyRows.first { it } }
+        anyRows.awaitFirst { it }
 
         repository.clearHistory()
 
-        withTimeout(TIMEOUT_MS) { anyRows.first { !it } }
+        anyRows.awaitFirst { !it }
         scope.cancel()
     }
 
@@ -71,9 +69,5 @@ class HistoryClearTest {
             it.step()
             it.getLong(0)
         }
-    }
-
-    private companion object {
-        const val TIMEOUT_MS = 5_000L
     }
 }

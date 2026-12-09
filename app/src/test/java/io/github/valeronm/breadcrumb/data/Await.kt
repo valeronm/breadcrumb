@@ -10,7 +10,7 @@ import kotlinx.coroutines.withTimeout
 import java.util.concurrent.CopyOnWriteArrayList
 
 internal const val SETTLE_MS = 500L
-private const val AWAIT_TIMEOUT_MS = 5_000L
+internal const val AWAIT_TIMEOUT_MS = 5_000L
 private const val POLL_MS = 20L
 
 private const val QUIET_POLLS = 5
