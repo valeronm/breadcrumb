@@ -23,6 +23,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -99,8 +100,9 @@ internal fun TrackDetailScreen(
     openWhole: Boolean,
     viewModel: TrackListViewModel,
     onBack: () -> Unit,
-    /** Hears the day a trip turned to is filed on, as the Map tab's turn moves the day it shows. */
-    onTurnDay: (LocalDate) -> Unit,
+    leaving: Boolean,
+    /** Hears the day the page hands on ([dayLeftOn]) once it starts closing, not on each turn. */
+    onLeaveDay: (LocalDate) -> Unit,
     /** The place the trip a track is part of set out from, where the timeline knows it. */
     placeLeft: (trackId: Long) -> Place?,
     /**
@@ -123,6 +125,11 @@ internal fun TrackDetailScreen(
     val loneDay = remember(tracks, selection.trackId) { tracks.firstOrNull { it.id == selection.trackId }?.startedAt?.toLocalDate(timelineZone()) }
     val turn = remember(pages, selection, loneDay) {
         (pages.firstOrNull { it.selection == selection }?.day ?: loneDay)?.let { tripTurn(pages, selection, it) }
+    }
+    // A day handed on after Show on timeline would override the jump to the trip's row.
+    var shownOnTimeline by remember { mutableStateOf(false) }
+    if (leaving && !shownOnTimeline) {
+        LaunchedEffect(Unit) { dayLeftOn(pages, TripSelection(openedId, openWhole), selection)?.let(onLeaveDay) }
     }
     val sheets = rememberTripSheets(turn, tracks, viewModel, canSplit = onSplit != null)
     val sheet = sheets[selection]
@@ -208,14 +215,16 @@ internal fun TrackDetailScreen(
             sheets,
             slots,
             viewModel,
-            onTurn = {
-                selection = it.selection
-                onTurnDay(it.day)
-            },
+            onTurn = { selection = it.selection },
             onClose = onBack,
             onEditTrip = onEditTrip,
             onDelete = onDelete,
-            onShowOnTimeline = onShowOnTimeline,
+            onShowOnTimeline = onShowOnTimeline?.let { show ->
+                { trip ->
+                    shownOnTimeline = true
+                    show(trip)
+                }
+            },
         )
     }
 
@@ -330,4 +339,10 @@ internal fun TripSelector(trip: Trip, clocks: TripClocks, focus: TripFocus, onSh
         onClick = onShowWhole,
         below = { TripPartLines(trip, clocks, onOpen = onShowPart, selected = { it.id == shownPartId }) },
     )
+}
+
+/** Null for the opened trip's own day: the list beneath scrolls to the header of any day handed on. */
+internal fun dayLeftOn(pages: List<TripPage>, opened: TripSelection, shown: TripSelection): LocalDate? {
+    val openedDay = pages.firstOrNull { it.selection == opened }?.day ?: return null
+    return pages.firstOrNull { it.selection == shown }?.day?.takeIf { it != openedDay }
 }

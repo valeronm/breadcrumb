@@ -106,8 +106,9 @@ internal fun DeletedTrackDetailPage(
         openWhole = false,
         viewModel = viewModel,
         onBack = onBack,
-        // Its one page turns nowhere.
-        onTurnDay = {},
+        // Its one page has no day to hand on.
+        leaving = false,
+        onLeaveDay = {},
         placeLeft = { null },
         // Discarded tracks must be restored before they can be split or edited.
         onSplit = null,
@@ -123,7 +124,8 @@ internal fun TripDetailPage(
     viewModel: TrackListViewModel,
     undo: UndoSnackbar,
     closes: () -> Boolean,
-    onTurnDay: (LocalDate) -> Unit,
+    leaving: Boolean,
+    onLeaveDay: (LocalDate) -> Unit,
     onEditTrip: (TripDraft) -> Unit,
     onShowOnTimeline: (TimelineJump) -> Unit,
 ) {
@@ -144,7 +146,8 @@ internal fun TripDetailPage(
         openWhole = page.wholeTrip,
         viewModel = viewModel,
         onBack = { closes() },
-        onTurnDay = onTurnDay,
+        leaving = leaving,
+        onLeaveDay = onLeaveDay,
         placeLeft = remember(itemsByDay) { { id -> itemsByDay.values.firstNotNullOfOrNull { placeLeftBy(id, it) }?.place } },
         onSplit = writes.onSplit,
         onDelete = writes.onDelete,
