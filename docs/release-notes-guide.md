@@ -81,7 +81,17 @@ broadcasts, wakelocks, refactorings, build/tooling changes).
    - ✅ "A trip's map breaks the line where recording paused"
    - ❌ "A trip's screen says where its fixes came from and where recording
      stopped watching"
-6. Keep it under Play's **500 characters per language**. 2–4 bullets is the
+6. **Recheck every bullet once the draft is written,** one at a time, before
+   anyone is asked to approve it — wording a bullet changes its claim, so the
+   check in step 3 no longer covers it:
+   - A feature bullet: the thing it names is absent at the tag (step 3).
+   - A fix bullet: the defect existed at the tag. Find the code that caused it
+     and look for it there, not only for the commit that fixed it — a bug
+     introduced and fixed inside the range never reached a reader, and its fix
+     is internal.
+   - Every word naming something on screen matches the app's own string or
+     `docs/glossary/`, read from the resources, not from the commit subject.
+7. Keep it under Play's **500 characters per language**. 2–4 bullets is the
    sweet spot; if there are more, the release is probably overdue anyway.
 
 ## Format
