@@ -1,6 +1,7 @@
 package io.github.valeronm.breadcrumb.data
 
 import io.github.valeronm.breadcrumb.domain.Coordinate
+import io.github.valeronm.breadcrumb.domain.places.PlaceCategory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -29,6 +30,21 @@ class OnlinePlaceSearchTest {
         assertEquals(1.05, hotel.lat, 1e-9)
         assertEquals(-2.05, hotel.lon, 1e-9)
         assertNull("no city and no country is no locality line", hits[1].locality)
+    }
+
+    @Test fun `a hit carries the category its OSM tag suggests, and none without a tag`() {
+        val json = """
+            {"type":"FeatureCollection","features":[
+              {"type":"Feature","geometry":{"type":"Point","coordinates":[-2.05,1.05]},
+               "properties":{"name":"Hotel Origin","osm_key":"tourism","osm_value":"hotel"}},
+              {"type":"Feature","geometry":{"type":"Point","coordinates":[-2.6,1.6]},
+               "properties":{"name":"Bare Name"}}
+            ]}
+        """.trimIndent()
+
+        val hits = OnlinePlaceSearch.parse(json.reader())
+
+        assertEquals(listOf(PlaceCategory.TRAVEL, null), hits.map { it.category })
     }
 
     @Test fun `a nameless feature is dropped rather than pinned`() {

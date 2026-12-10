@@ -73,11 +73,14 @@ object PlaceCategorySuggester {
         private val vocabulary = featureCounts.values.flatMapTo(mutableSetOf()) { it.keys }
 
         /**
-         * The categories worth offering for [name], best first — empty when the model has no
-         * grounds to guess, which callers must treat as a normal outcome rather than an error.
-         * Never longer than [MAX_SUGGESTIONS].
+         * The categories worth offering for [name], best first, after [lead] when one is given —
+         * empty when there is no lead and the model has no grounds to guess, which callers must
+         * treat as a normal outcome rather than an error. Never longer than [MAX_SUGGESTIONS].
          */
-        fun suggest(name: String): List<PlaceCategory> {
+        fun suggest(name: String, lead: PlaceCategory? = null): List<PlaceCategory> =
+            (listOfNotNull(lead) + ranked(name)).distinct().take(MAX_SUGGESTIONS)
+
+        private fun ranked(name: String): List<PlaceCategory> {
             val features = featuresOf(name)
             if (features.isEmpty() || examples.isEmpty()) return emptyList()
             if (features.count { it in vocabulary }.toDouble() / features.size < MIN_KNOWN_FEATURES) {
@@ -101,7 +104,6 @@ object PlaceCategorySuggester {
             // for the same disagreement — dividing by the count makes one threshold fit both.
             return ranked
                 .takeWhile { (_, score) -> (best - score) / features.size <= MAX_SPREAD }
-                .take(MAX_SUGGESTIONS)
                 .map { (category, _) -> category }
         }
     }

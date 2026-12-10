@@ -18,8 +18,8 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class OnlineLookupTest {
 
-    private val earlier = listOf(OnlinePlaceSearch.Hit("Harbor Hotel", "Town", 0.0, 0.0))
-    private val fresh = listOf(OnlinePlaceSearch.Hit("Harbor Hostel", "Town", 0.0, 0.0))
+    private val earlier = listOf(OnlinePlaceSearch.Hit("Harbor Hotel", "Town", 0.0, 0.0, category = null))
+    private val fresh = listOf(OnlinePlaceSearch.Hit("Harbor Hostel", "Town", 0.0, 0.0, category = null))
 
     private class Service(private val answer: Outcome) {
         var requests = 0

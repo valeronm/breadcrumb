@@ -40,6 +40,37 @@ class PlaceCategorySuggesterTest {
         ),
     )
 
+    @Test fun `a lead is offered first, ahead of what the name suggests`() {
+        assertEquals(
+            listOf(PlaceCategory.FOOD, PlaceCategory.GROCERIES),
+            trained().suggest("Kestrel Market", lead = PlaceCategory.FOOD),
+        )
+    }
+
+    @Test fun `a lead the name also suggests is offered once`() {
+        assertEquals(
+            listOf(PlaceCategory.GROCERIES),
+            trained().suggest("Kestrel Market", lead = PlaceCategory.GROCERIES),
+        )
+    }
+
+    @Test fun `a lead is offered where the name suggests nothing`() {
+        assertEquals(
+            listOf(PlaceCategory.TRAVEL),
+            PlaceCategorySuggester.Untrained.suggest("Kestrel Market", lead = PlaceCategory.TRAVEL),
+        )
+    }
+
+    @Test fun `a lead never pushes the offer past three chips`() {
+        val model = PlaceCategorySuggester.train(
+            PlaceCategory.entries.map { place("Shared Name", it) },
+        )
+        for (lead in PlaceCategory.entries) {
+            assertEquals(lead, model.suggest("Shared Name", lead).first())
+            assert(model.suggest("Shared Name", lead).size <= 3)
+        }
+    }
+
     @Test fun `an untrained model suggests nothing`() {
         assertEquals(emptyList<PlaceCategory>(), PlaceCategorySuggester.Untrained.suggest("Kestrel Market"))
     }

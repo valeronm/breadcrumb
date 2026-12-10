@@ -107,6 +107,7 @@ class PickerSheetsTest {
             PlaceCategorySection(
                 place = GapFixtures.place(1, label = null),
                 suggester = PlaceCategorySuggester.train(emptyList()),
+                hint = null,
                 onPick = onPick,
             )
         }

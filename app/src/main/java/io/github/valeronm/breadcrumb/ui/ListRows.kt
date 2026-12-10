@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardColors
 import androidx.compose.material3.CardDefaults
@@ -558,6 +559,7 @@ internal fun SearchResultRow(
     icon: ImageVector,
     label: String,
     detail: String?,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     onPick: () -> Unit,
 ) {
     Row(
@@ -574,7 +576,7 @@ internal fun SearchResultRow(
         Icon(
             icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = tint,
             modifier = Modifier.size(RESULT_ICON_SIZE),
         )
         Spacer(Modifier.width(RESULT_ICON_GAP))
@@ -654,6 +656,17 @@ internal fun MapCredit(modifier: Modifier = Modifier) {
 internal fun creditLinks(): (url: String, text: String) -> AnnotatedString {
     val linkStyle = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary))
     return { url, text -> buildAnnotatedString { withLink(LinkAnnotation.Url(url, linkStyle)) { append(text) } } }
+}
+
+@Composable
+internal fun OnlineResultRow(hit: OnlinePlaceSearch.Hit, onPick: () -> Unit) {
+    SearchResultRow(
+        icon = hit.category?.icon ?: Icons.Filled.TravelExplore,
+        label = hit.name,
+        detail = hit.locality,
+        tint = categoryGlyphTint(hit.category),
+        onPick = onPick,
+    )
 }
 
 /** ODbL's credit, owed at every list holding [OnlinePlaceSearch] results. */

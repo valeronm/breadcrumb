@@ -3,6 +3,8 @@ package io.github.valeronm.breadcrumb.data
 import android.content.Context
 import io.github.valeronm.breadcrumb.data.export.JsonPullReader
 import io.github.valeronm.breadcrumb.domain.Coordinate
+import io.github.valeronm.breadcrumb.domain.places.OsmPlaceTags
+import io.github.valeronm.breadcrumb.domain.places.PlaceCategory
 import io.github.valeronm.breadcrumb.domain.places.PlaceSearch
 import java.io.Reader
 import java.net.URLEncoder
@@ -26,6 +28,8 @@ object OnlinePlaceSearch {
         val locality: String?,
         val lat: Double,
         val lon: Double,
+        /** From the result's OSM tag ([OsmPlaceTags]). */
+        val category: PlaceCategory?,
     )
 
     sealed interface Outcome {
@@ -98,7 +102,7 @@ object OnlinePlaceSearch {
         return out
     }
 
-    private class Properties(val name: String?, val city: String?, val country: String?)
+    private class Properties(val name: String?, val city: String?, val country: String?, val category: PlaceCategory?)
 
     private fun parseFeature(json: JsonPullReader): Hit? {
         var props: Properties? = null
@@ -115,7 +119,7 @@ object OnlinePlaceSearch {
         val named = props?.name ?: return null
         val at = point ?: return null
         val locality = listOfNotNull(props.city, props.country).joinToString(", ").ifEmpty { null }
-        return Hit(name = named, locality = locality, lat = at.lat, lon = at.lon)
+        return Hit(name = named, locality = locality, lat = at.lat, lon = at.lon, category = props.category)
     }
 
     private fun parsePoint(json: JsonPullReader): Coordinate? {
@@ -135,16 +139,21 @@ object OnlinePlaceSearch {
         var name: String? = null
         var city: String? = null
         var country: String? = null
+        var osmKey: String? = null
+        var osmValue: String? = null
         json.beginObject()
         while (json.hasNext()) {
             when (json.nextName()) {
                 "name" -> name = json.nextStringOrNull()
                 "city" -> city = json.nextStringOrNull()
                 "country" -> country = json.nextStringOrNull()
+                "osm_key" -> osmKey = json.nextStringOrNull()
+                "osm_value" -> osmValue = json.nextStringOrNull()
                 else -> json.skipValue()
             }
         }
         json.endObject()
-        return Properties(name, city, country)
+        val category = if (osmKey != null && osmValue != null) OsmPlaceTags.categoryOf(osmKey, osmValue) else null
+        return Properties(name, city, country, category)
     }
 }

@@ -67,6 +67,7 @@ import io.github.valeronm.breadcrumb.data.db.Place
 import io.github.valeronm.breadcrumb.domain.Coordinate
 import io.github.valeronm.breadcrumb.domain.atlas.SpotCity
 import io.github.valeronm.breadcrumb.domain.isNamed
+import io.github.valeronm.breadcrumb.domain.places.PlaceCategory
 import io.github.valeronm.breadcrumb.domain.places.PlaceResolver
 import io.github.valeronm.breadcrumb.domain.timeline.StayDeriver
 import io.github.valeronm.breadcrumb.ui.BackNavIcon
@@ -207,6 +208,7 @@ internal fun PlaceDetailScreen(
     /** Another place row's circle overlaps this one's. */
     canMerge: Boolean,
     onOpenMerge: () -> Unit,
+    categoryHint: PlaceCategory?,
 ) {
     val context = LocalContext.current
     // Only a named row is edited, tagged and titled by its name here.
@@ -379,6 +381,7 @@ internal fun PlaceDetailScreen(
                 PlaceCategorySection(
                     place = place,
                     suggester = suggester,
+                    hint = categoryHint,
                     onPick = { viewModel.setPlaceCategory(place.id, it) },
                     modifier = Modifier.fillMaxWidth(),
                 )

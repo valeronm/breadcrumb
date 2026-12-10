@@ -27,7 +27,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.LocationCity
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EditLocationAlt
 import androidx.compose.material.icons.outlined.Place
@@ -101,6 +100,7 @@ import io.github.valeronm.breadcrumb.ui.LocalDateDialog
 import io.github.valeronm.breadcrumb.ui.MapFilterChip
 import io.github.valeronm.breadcrumb.ui.MapStackLegend
 import io.github.valeronm.breadcrumb.ui.OnlineLookup
+import io.github.valeronm.breadcrumb.ui.OnlineResultRow
 import io.github.valeronm.breadcrumb.ui.OsmCredit
 import io.github.valeronm.breadcrumb.ui.SaveAction
 import io.github.valeronm.breadcrumb.ui.SearchDropdown
@@ -636,11 +636,7 @@ internal fun AddTripScreen(
                                 )
                             }
                             for (hit in online) {
-                                SearchResultRow(
-                                    icon = Icons.Filled.TravelExplore,
-                                    label = hit.name,
-                                    detail = hit.locality,
-                                ) {
+                                OnlineResultRow(hit) {
                                     // The one pick that knows its own name — carried so the
                                     // commit can create the place this end will have stayed at.
                                     pickResult(Coordinate(hit.lat, hit.lon), hit.name)

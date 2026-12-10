@@ -31,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.valeronm.breadcrumb.R
 import io.github.valeronm.breadcrumb.data.db.Place
+import io.github.valeronm.breadcrumb.domain.places.OsmPlaceTags
 import io.github.valeronm.breadcrumb.domain.places.PlaceCategory
 import io.github.valeronm.breadcrumb.domain.places.PlaceCategorySuggester
 import io.github.valeronm.breadcrumb.domain.places.placeCategory
@@ -120,10 +121,10 @@ private data class PickedCategory(val value: PlaceCategory?)
 
 /**
  * What a place is for, as **one chip-high line**: tagged, the category it carries;
- * untagged, the categories its *name* suggests ([PlaceCategorySuggester]) plus a chip onto the full
- * picker. Deliberately not a card and not a full-width row — a place spends most of its life with a
- * one-word answer here, and a card's surface and padding cost three times the line they wrap, on a
- * screen whose subject is the visits below it.
+ * untagged, the categories its *name* suggests ([PlaceCategorySuggester]), led by its [hint],
+ * plus a chip onto the full picker. Deliberately not a card and not a full-width row — a place
+ * spends most of its life with a one-word answer here, and a card's surface and padding cost three
+ * times the line they wrap, on a screen whose subject is the visits below it.
  *
  * A suggestion is a shortcut past the picker, never a replacement for it: the picker chip is always
  * present, the suggester offers at most three and often none, and nothing is written until something
@@ -135,6 +136,8 @@ private data class PickedCategory(val value: PlaceCategory?)
 internal fun PlaceCategorySection(
     place: Place,
     suggester: PlaceCategorySuggester.Model,
+    /** What the online result the place was named from suggests it is ([OsmPlaceTags]), offered first. */
+    hint: PlaceCategory?,
     onPick: (PlaceCategory?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -152,9 +155,9 @@ internal fun PlaceCategorySection(
     val category = if (pending != null) pending.value else place.placeCategory
     // Keyed on the label as well as the model: a rename is new evidence about what this place is,
     // and it retrains the model that reads it.
-    val suggestions = remember(suggester, place.label, category) {
+    val suggestions = remember(suggester, place.label, category, hint) {
         val label = place.label
-        if (category == null && label != null) suggester.suggest(label) else emptyList()
+        if (category == null && label != null) suggester.suggest(label, lead = hint) else emptyList()
     }
     // Scrolls rather than wraps, so the line's height never depends on how long three category
     // labels happen to be. The picker chip is last and always present — it wears the caret, which is

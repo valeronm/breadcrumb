@@ -9,7 +9,7 @@ import org.junit.Test
 class PlaceNameSuggestionsTest {
 
     private fun hit(name: String, meters: Double, locality: String? = "Town") =
-        at(meters).let { OnlinePlaceSearch.Hit(name, locality, it.lat, it.lon) }
+        at(meters).let { OnlinePlaceSearch.Hit(name, locality, it.lat, it.lon, category = null) }
 
     private fun names(hits: List<OnlinePlaceSearch.Hit>, radiusM: Double) =
         nameSuggestions(hits, at(0.0), radiusM, flatDistance).map { it.name }

@@ -13,6 +13,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.valeronm.breadcrumb.data.AndroidDistance
 import io.github.valeronm.breadcrumb.data.db.Place
 import io.github.valeronm.breadcrumb.domain.atlas.ListedCity
+import io.github.valeronm.breadcrumb.domain.places.PlaceCategory
 import io.github.valeronm.breadcrumb.domain.places.PlaceOverlap
 import io.github.valeronm.breadcrumb.domain.places.PlaceResolver
 import io.github.valeronm.breadcrumb.domain.timeline.StayDeriver
@@ -61,7 +62,12 @@ internal sealed interface Destination {
     data class JourneyPage(val firstNightAt: Long) : Destination
     data class CityPage(val city: ListedCity) : Destination
 
-    data class PlacePage(override val key: String, val seed: PlaceResolver.PlaceSummary? = null) : PlaceShown
+    /** [categoryHint] is what the online result the place was just named from suggests it is. */
+    data class PlacePage(
+        override val key: String,
+        val seed: PlaceResolver.PlaceSummary? = null,
+        val categoryHint: PlaceCategory? = null,
+    ) : PlaceShown
 
     /** [placeEntry] is the [PlacePage] entry to re-key on create, or null when naming a spot without one beneath. */
     data class PlaceEditor(
@@ -225,6 +231,7 @@ internal fun PlaceDetailPage(
             onRemove = onRemove,
             canMerge = canMerge,
             onOpenMerge = { onOpenMerge(detail) },
+            categoryHint = page.categoryHint,
         )
     }
 }
@@ -262,7 +269,7 @@ internal fun PlaceEditPage(
     snackbarHostState: SnackbarHostState,
     onRekey: (String) -> Unit,
     onClose: () -> Unit,
-    onSaved: () -> ((createdId: Long) -> Unit)?,
+    onSaved: (categoryHint: PlaceCategory?) -> ((createdId: Long) -> Unit)?,
     onRemove: (Place) -> Unit,
 ) {
     val placeSummaries by viewModel.places.collectAsStateWithLifecycle()

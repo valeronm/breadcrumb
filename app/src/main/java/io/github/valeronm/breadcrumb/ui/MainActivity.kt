@@ -677,12 +677,17 @@ private fun MainScreen(
                     onClose = close,
                     // A spot named with no place page beneath lands on a page for it as the editor closes; a
                     // create then re-keys the page it lands on.
-                    onSaved = save@{
+                    onSaved = save@{ hint ->
                         val landing = if (page.placeEntry != null) {
                             page.placeEntry.takeIf { closes() }
                         } else {
                             backStack.closeOnto(entry.id, Destination.PlacePage(page.key, seed = page.seed))
                         } ?: return@save null
+                        // Set on the landing rather than on the destination above, which a close onto a
+                        // page already open on this place never uses.
+                        if (hint != null) {
+                            backStack.update(landing) { (it as? Destination.PlacePage)?.copy(categoryHint = hint) ?: it }
+                        }
                         return@save { id -> backStack.update(landing) { it.rekeyed(PlaceResolver.keyOf(id)) } }
                     },
                     // The place page beneath goes with it, since its key would resolve against a row that is gone.

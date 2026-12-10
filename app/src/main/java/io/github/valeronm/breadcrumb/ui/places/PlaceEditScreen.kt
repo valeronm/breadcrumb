@@ -13,7 +13,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FilterCenterFocus
-import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
@@ -49,20 +48,20 @@ import io.github.valeronm.breadcrumb.domain.Coordinate
 import io.github.valeronm.breadcrumb.domain.DistanceFn
 import io.github.valeronm.breadcrumb.domain.isNamed
 import io.github.valeronm.breadcrumb.domain.places.EndpointFix
+import io.github.valeronm.breadcrumb.domain.places.PlaceCategory
 import io.github.valeronm.breadcrumb.domain.places.PlaceCircle
 import io.github.valeronm.breadcrumb.domain.places.PlaceClusterer
 import io.github.valeronm.breadcrumb.domain.places.PlaceResolver
 import io.github.valeronm.breadcrumb.ui.BackNavIcon
 import io.github.valeronm.breadcrumb.ui.MapStackLegend
 import io.github.valeronm.breadcrumb.ui.OnlineLookup
+import io.github.valeronm.breadcrumb.ui.OnlineResultRow
 import io.github.valeronm.breadcrumb.ui.OsmCredit
 import io.github.valeronm.breadcrumb.ui.SaveAction
 import io.github.valeronm.breadcrumb.ui.SearchDropdown
-import io.github.valeronm.breadcrumb.ui.SearchResultRow
 import io.github.valeronm.breadcrumb.ui.SmallSpinner
 import io.github.valeronm.breadcrumb.ui.TrackListViewModel
 import io.github.valeronm.breadcrumb.ui.canvasTopBarColors
-import io.github.valeronm.breadcrumb.ui.icon
 import io.github.valeronm.breadcrumb.ui.map.AimHint
 import io.github.valeronm.breadcrumb.ui.map.CameraCarry
 import io.github.valeronm.breadcrumb.ui.map.MapLibrePlaceMap
@@ -130,7 +129,7 @@ internal fun PlaceEditScreen(
      * Called on Done before the write, which runs only when this returns a follow-up; the follow-up runs
      * once a created row's id is known.
      */
-    onSaved: () -> ((createdId: Long) -> Unit)?,
+    onSaved: (categoryHint: PlaceCategory?) -> ((createdId: Long) -> Unit)?,
     stayClaim: StayClaim?,
     /** Removes the place and leaves this screen — the caller owns both, since the Undo it offers has
      *  to outlive a page that is going away. */
@@ -150,6 +149,8 @@ internal fun PlaceEditScreen(
     // including the map, which cannot skip and would re-run its input diff per character. The field
     // reads it a level down ([PlaceNameField]), the way ZoomReadout takes the camera's zoom.
     val name = remember(place?.id) { mutableStateOf(place?.label ?: "") }
+    // What the last picked online result suggests the place is; offered on the place page, never written here.
+    var categoryHint by remember(place?.id) { mutableStateOf<PlaceCategory?>(null) }
     // Read where the bar's actions are built, and that scope also measures the re-center target over
     // every captured endpoint — so it must not turn on the name itself, or each keystroke would walk
     // the scan again. Derived, so it changes only as the field crosses between blank and not.
@@ -234,7 +235,7 @@ internal fun PlaceEditScreen(
                     // deleted — that offer belongs to the Remove button below.
                     SaveAction(enabled = nameGiven) {
                         val circle = PlaceCircle(pin, radiusM.toDouble())
-                        val onCreated = onSaved() ?: return@SaveAction
+                        val onCreated = onSaved(categoryHint) ?: return@SaveAction
                         if (place == null) {
                             viewModel.createPlace(summary, name.value, circle, stayClaim, onCreated)
                         } else {
@@ -254,7 +255,11 @@ internal fun PlaceEditScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Card(Modifier.fillMaxWidth()) {
-                PlaceNameField(name, pin, { radiusM.toDouble() }, maxRadiusM, viewModel)
+                PlaceNameField(name, pin, { radiusM.toDouble() }, maxRadiusM, viewModel) { hit ->
+                    // The result's own point is where the place it names stands; the pin follows it.
+                    movePin(Coordinate(hit.lat, hit.lon), pinMoved)
+                    categoryHint = hit.category
+                }
             }
             Card(Modifier.weight(1f).fillMaxWidth()) {
                 Box(Modifier.fillMaxSize().clipToBounds()) {
@@ -356,6 +361,8 @@ private fun PlaceNameField(
     /** Bounds the request at the slider's largest radius, so a drag sends no new one. */
     maxRadiusM: Double,
     viewModel: TrackListViewModel,
+    /** A result was picked; its name is already in [name]. */
+    onPick: (OnlinePlaceSearch.Hit) -> Unit,
 ) {
     // Only typed text is searched: a label the place opened with, or a suggestion just picked, is a
     // name.
@@ -400,9 +407,10 @@ private fun PlaceNameField(
         },
     ) {
         for (hit in shown) {
-            SearchResultRow(icon = Icons.Filled.TravelExplore, label = hit.name, detail = hit.locality) {
+            OnlineResultRow(hit) {
                 name.value = hit.name
                 query.value = ""
+                onPick(hit)
             }
         }
         OsmCredit()
