@@ -189,6 +189,16 @@ interface TrackDao {
     @Query("SELECT * FROM track_points WHERE trackId = :trackId ORDER BY timestamp ASC, id ASC")
     suspend fun allPointsFor(trackId: Long): List<TrackPoint>
 
+    /** A finished track's stored stops, in time order. */
+    @Query("SELECT * FROM track_stops WHERE trackId = :trackId ORDER BY startTs ASC")
+    suspend fun stopsFor(trackId: Long): List<TrackStop>
+
+    @Query("DELETE FROM track_stops WHERE trackId = :trackId")
+    suspend fun deleteStopsFor(trackId: Long)
+
+    @Insert
+    suspend fun insertStops(stops: List<TrackStop>)
+
     /** Every point of several tracks at once, in track then time order. Callers must chunk by
      *  [IDS_PER_STATEMENT]. */
     @Query("SELECT * FROM track_points WHERE trackId IN (:trackIds) ORDER BY trackId, timestamp ASC, id ASC")

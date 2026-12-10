@@ -20,6 +20,7 @@ import io.github.valeronm.breadcrumb.data.db.DiscardedSummary
 import io.github.valeronm.breadcrumb.data.db.Place
 import io.github.valeronm.breadcrumb.data.db.TrackEndpoints
 import io.github.valeronm.breadcrumb.data.db.TrackPoint
+import io.github.valeronm.breadcrumb.data.db.TrackStop
 import io.github.valeronm.breadcrumb.data.db.TrackSummary
 import io.github.valeronm.breadcrumb.data.export.BackupRepositories
 import io.github.valeronm.breadcrumb.domain.ActivityType
@@ -706,6 +707,8 @@ class TrackListViewModel @JvmOverloads constructor(
 
     /** The overrun comes from the stored flags rather than a fresh detection. */
     suspend fun getTrackPoints(trackId: Long): TrackPoints = repository.trackPointsFor(trackId)
+
+    suspend fun getTrackStops(trackId: Long): List<TrackStop> = repository.stopsFor(trackId)
 
     /** The ids of the tracks the timeline holds directly before and after track [trackId]. */
     suspend fun tracksAround(trackId: Long): Pair<Long?, Long?> = repository.keptTracksAround(trackId)

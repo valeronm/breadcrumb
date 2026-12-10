@@ -277,6 +277,37 @@ data class DerivedInterval(
 }
 
 /**
+ * A stop [io.github.valeronm.breadcrumb.domain.tracks.StopFinder] found in a finished track's
+ * settled points, stored because finding one walks every point.
+ */
+@Entity(
+    tableName = "track_stops",
+    foreignKeys = [
+        ForeignKey(
+            entity = Track::class,
+            parentColumns = ["id"],
+            childColumns = ["trackId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    // Stops of one track never overlap, so their starts tell them apart; the key's trackId prefix
+    // serves the foreign key.
+    primaryKeys = ["trackId", "startTs"],
+)
+data class TrackStop(
+    val trackId: Long,
+    val startTs: Long,
+    val endTs: Long,
+    val lat: Double,
+    val lon: Double,
+    val spreadM: Double,
+    /** Found by fixes that kept arriving within a small circle. */
+    val slow: Boolean,
+    /** Found by a silence between fixes whose ends lie close together. */
+    val gap: Boolean,
+)
+
+/**
  * A place, created/renamed/deleted from the stay-naming dialog or brought in by an import — the
  * places feature's only persisted layer, carrying what was said about the spot (its name, what it
  * is for, how wide it captures) and nothing derived; stays, clusters and visit counts derive on read.

@@ -240,7 +240,7 @@ internal fun rememberTripSheet(
     } ?: Clocks.both(reader)
     val points = trackPoints?.good
     val stayPoints = trackPoints?.edgeStay.orEmpty()
-    val debugStops by rememberDebugStops(trackPoints, summary?.source)
+    val debugStops by rememberDebugStops(summary?.id, trackPoints, viewModel::getTrackStops)
     // Recording that ran on past the stop at either edge: the stored fixes grouped back into one
     // run per edge, each hanging off the good fix that ends the track.
     val overruns = remember(points, stayPoints) {

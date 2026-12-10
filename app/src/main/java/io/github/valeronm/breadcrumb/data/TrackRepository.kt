@@ -9,6 +9,7 @@ import io.github.valeronm.breadcrumb.data.db.NO_TRACK
 import io.github.valeronm.breadcrumb.data.db.Track
 import io.github.valeronm.breadcrumb.data.db.TrackEndpoints
 import io.github.valeronm.breadcrumb.data.db.TrackPoint
+import io.github.valeronm.breadcrumb.data.db.TrackStop
 import io.github.valeronm.breadcrumb.data.db.TrackSummary
 import io.github.valeronm.breadcrumb.data.export.GpxParser
 import io.github.valeronm.breadcrumb.domain.ActivityType
@@ -358,6 +359,9 @@ class TrackRepository(
             )
         }
 
+    /** Track [trackId]'s stored stops, in time order; none while it is open. */
+    suspend fun stopsFor(trackId: Long): List<TrackStop> = dao.stopsFor(trackId)
+
     /**
      * Inserts a batch of backup tracks, points and all, under fresh ids in one transaction, so a
      * 3000-track restore commits (and wakes the observed timeline queries) dozens of times, not
@@ -384,9 +388,9 @@ class TrackRepository(
                 )
                 // Recounted from the restored fixes, through the one writer of those columns:
                 // an aggregate on a track row is this code's answer about the points it holds,
-                // never a file's, the same rule the GPX import states. The backup path used to
-                // trust the file where nothing had moved, which the export's rounding made false.
+                // never a file's, the same rule the GPX import states.
                 settler.refreshStats(id, settled.points)
+                if (track.endedAt != null) settler.refreshStops(track.copy(id = id), settled.points)
                 dao.insertPoints(settled.points.map { it.copy(id = 0, trackId = id) })
             }
         }

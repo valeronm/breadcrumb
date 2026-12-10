@@ -29,6 +29,7 @@ object StopFinder {
         val edgeToleranceMs: Long,
     )
 
+    /** Stored stops are found under these, so a change here bumps `TrackStats.RULE_VERSION`. */
     val SHIPPED = Params(
         slowWindowMs = 60_000L,
         slowMinCoverMs = 30_000L,

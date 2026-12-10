@@ -39,9 +39,12 @@ object TrackStats {
      * finish, merge, import or retype re-walks otherwise). [HistorySweeps.stats] re-walks the
      * history when the version it last swept is behind this one, so bumping is part of changing the
      * rule, not a follow-up chore.
+     * The same sweep stores each track's stops, so a change to what
+     * [io.github.valeronm.breadcrumb.domain.tracks.StopFinder] finds bumps this too.
      * 1 — the leg spanning a [TrackPoint.segmentStart] counts as travel; it used to be dropped.
+     * 2 — stops are stored.
      */
-    const val RULE_VERSION = 1
+    const val RULE_VERSION = 2
 
     /** Aggregates of one track's points. Endpoints are null for a track with no good points. */
     data class Stats(

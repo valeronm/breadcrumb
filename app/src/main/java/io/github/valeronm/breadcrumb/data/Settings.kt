@@ -447,7 +447,7 @@ object Settings {
         prefs(context).edit { putInt(KEY_SETTLE_RULE_VERSION, version) }
     }
 
-    /** Which [TrackStats.RULE_VERSION] the stored track aggregates were computed with;
+    /** Which [TrackStats.RULE_VERSION] the stored track aggregates and stops were computed with;
      *  0 = never swept. */
     fun statsRuleVersion(context: Context): Int =
         prefs(context).getInt(KEY_STATS_RULE_VERSION, 0)

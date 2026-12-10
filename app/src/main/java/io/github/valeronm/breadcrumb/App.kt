@@ -64,9 +64,9 @@ class App : Application() {
             // The settle flags are verdicts of rules that keep moving, so they are re-derived
             // whenever the settle's version outruns the one they were computed with — not once.
             if (settleRuleMoved) SweepStatus.during { repository.sweeps.resettle(it) }
-            // The aggregates on a track row are the output of a walk that keeps moving too, and
-            // they are re-derived the same way. It runs second: the settle sweep decides which
-            // fixes are on the path, and this one totals whatever that leaves.
+            // The aggregates on a track row and its stops are the output of walks that keep moving
+            // too, and they are re-derived the same way. It runs second: the settle sweep decides
+            // which fixes are on the path, and this one totals and finds stops over whatever that leaves.
             if (statsRuleMoved) SweepStatus.during { repository.sweeps.stats(it) }
             // Last, and the order is load-bearing: both sweeps above rewrite a track's bounds and
             // its first and last good coordinates, which are the whole of what the derivation reads.

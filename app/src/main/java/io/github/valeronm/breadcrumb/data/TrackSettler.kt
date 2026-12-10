@@ -4,8 +4,10 @@ import io.github.valeronm.breadcrumb.data.db.IDS_PER_STATEMENT
 import io.github.valeronm.breadcrumb.data.db.Track
 import io.github.valeronm.breadcrumb.data.db.TrackDao
 import io.github.valeronm.breadcrumb.data.db.TrackPoint
+import io.github.valeronm.breadcrumb.data.db.TrackStop
 import io.github.valeronm.breadcrumb.domain.ActivityType
 import io.github.valeronm.breadcrumb.domain.recording.EdgeStayDetector
+import io.github.valeronm.breadcrumb.domain.tracks.StopFinder
 import io.github.valeronm.breadcrumb.domain.tracks.TrackSettle
 import io.github.valeronm.breadcrumb.util.DebugLog
 
@@ -54,7 +56,10 @@ internal class TrackSettler(private val dao: TrackDao) {
         totalsStale: Boolean,
     ): Applied {
         val applied = settleTrack(track, endedAt, points)
-        if (totalsStale || applied.pointsMoved) refreshStats(track.id, applied.stats)
+        if (totalsStale || applied.pointsMoved) {
+            refreshStats(track.id, applied.stats)
+            refreshStops(track, applied.settled.points)
+        }
         return applied
     }
 
@@ -66,6 +71,17 @@ internal class TrackSettler(private val dao: TrackDao) {
      */
     suspend fun refreshStats(trackId: Long, stats: TrackStats.Stats) {
         dao.updateStats(stats.toUpdate(trackId))
+    }
+
+    /**
+     * Store the stops [StopFinder] finds in a finished track's settled [points] in place of the
+     * ones stored before.
+     */
+    suspend fun refreshStops(track: Track, points: List<TrackPoint>) = storeStops(track.id, stopsOf(track, points))
+
+    suspend fun storeStops(trackId: Long, stops: List<TrackStop>) {
+        dao.deleteStopsFor(trackId)
+        dao.insertStops(stops)
     }
 
     /** [refreshStats] for a row with nothing to settle — still open, or not yet inserted — walked
@@ -146,5 +162,24 @@ internal class TrackSettler(private val dao: TrackDao) {
          *  the rules run under. */
         fun verdict(track: Track, endedAt: Long, points: List<TrackPoint>): Applied =
             Applied(TrackSettle.settle(points, track, endedAt, AndroidDistance), track, endedAt)
+
+        /** None for a writer whose fix times are not observed. */
+        fun stopsOf(track: Track, points: List<TrackPoint>): List<TrackStop> =
+            if (!StopFinder.runsFor(track.source)) {
+                emptyList()
+            } else {
+                StopFinder.find(points, StopFinder.SHIPPED, AndroidDistance).map {
+                    TrackStop(
+                        trackId = track.id,
+                        startTs = it.startTs,
+                        endTs = it.endTs,
+                        lat = it.center.lat,
+                        lon = it.center.lon,
+                        spreadM = it.spreadM,
+                        slow = StopFinder.Signal.SLOW in it.signals,
+                        gap = StopFinder.Signal.GAP in it.signals,
+                    )
+                }
+            }
     }
 }

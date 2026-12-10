@@ -4,6 +4,7 @@ import androidx.room.useReaderConnection
 import androidx.room.useWriterConnection
 import androidx.test.core.app.ApplicationProvider
 import io.github.valeronm.breadcrumb.data.db.PlaceIdentity
+import io.github.valeronm.breadcrumb.data.db.TrackStop
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -49,7 +50,8 @@ class HistoryClearTest {
 
     private suspend fun fillEveryTable() {
         val deleted = test.walk(TEST_START, 0, 5)
-        test.walk(TEST_START + 120_000L, 6, 11)
+        val kept = test.walk(TEST_START + 120_000L, 6, 11)
+        test.dao.insertStops(listOf(TrackStop(kept, TEST_START + 150_000L, TEST_START + 210_000L, 1.0, -2.0, 5.0, slow = true, gap = false)))
         test.walk(TEST_START + 240_000L, 11, 6)
         repository.deleteTrack(deleted)
         val home = test.db.placeDao().insert(test.place("Home", 1.0, -2.0))

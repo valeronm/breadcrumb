@@ -46,7 +46,7 @@ internal class HistorySweeps(
     }
 
     /**
-     * Re-walk every finished track's points and rewrite its aggregates — the standing answer to
+     * Re-walk every finished track's points and rewrite its aggregates and its stops — the standing answer to
      * [TrackStats.RULE_VERSION] moving, in the shape [resettle] uses for its own rule. A stored
      * total is the output of a walk that has since changed, and nothing re-walks a track whose points
      * sat still: the settle sweep skips it, and a track is otherwise re-walked only when finished,
@@ -59,25 +59,27 @@ internal class HistorySweeps(
      * stored after, as [resettle]'s is, so an interrupted sweep costs a re-run. Points load one
      * track at a time and commit in batches, for the reasons on [resettle] — and a track whose
      * stored columns already agree is left alone: `tracks` is observed, so a needless UPDATE per
-     * track re-runs the timeline.
+     * track re-runs the timeline. Returns how many tracks it rewrote.
      */
-    suspend fun stats(onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }) {
+    suspend fun stats(onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }): Int {
         val tracks = dao.finishedTrackIds()
         val changed = sweep(tracks, onProgress) { id ->
             val track = current(id) ?: return@sweep false
-            val stats = TrackStats.of(dao.allPointsFor(track.id))
-            if (stats.matches(track)) {
-                false
-            } else {
-                settler.refreshStats(track.id, stats)
-                true
-            }
+            val points = dao.allPointsFor(track.id)
+            val stats = TrackStats.of(points)
+            val statsMoved = !stats.matches(track)
+            if (statsMoved) settler.refreshStats(track.id, stats)
+            val stops = TrackSettler.stopsOf(track, points)
+            val stopsMoved = stops != dao.stopsFor(track.id)
+            if (stopsMoved) settler.storeStops(track.id, stops)
+            statsMoved || stopsMoved
         }
         DebugLog.i(
             TAG,
             "stats sweep (rule v${TrackStats.RULE_VERSION}) over ${tracks.size} " +
                 "tracks: $changed rewritten",
         )
+        return changed
     }
 
     /**

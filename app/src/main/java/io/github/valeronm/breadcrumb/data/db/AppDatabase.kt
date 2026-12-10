@@ -13,9 +13,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [
         Track::class, TrackPoint::class, Place::class, PlaceIdentity::class,
-        DerivedCluster::class, ClusterMember::class, DerivedInterval::class,
+        DerivedCluster::class, ClusterMember::class, DerivedInterval::class, TrackStop::class,
     ],
-    version = 23,
+    version = 24,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -50,7 +50,7 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         private val HISTORY_TABLES = listOf(
             "tracks", "track_points", "places", "place_identities",
-            "derived_clusters", "cluster_members", "derived_intervals",
+            "derived_clusters", "cluster_members", "derived_intervals", "track_stops",
         )
 
         @Volatile
@@ -210,6 +210,22 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         /**
+         * v24 stores the stops found inside each finished track; the table starts empty and the
+         * stats sweep fills it.
+         */
+        val MIGRATION_23_24 = object : Migration(23, 24) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `track_stops` (`trackId` INTEGER NOT NULL, " +
+                        "`startTs` INTEGER NOT NULL, `endTs` INTEGER NOT NULL, `lat` REAL NOT NULL, " +
+                        "`lon` REAL NOT NULL, `spreadM` REAL NOT NULL, `slow` INTEGER NOT NULL, " +
+                        "`gap` INTEGER NOT NULL, PRIMARY KEY(`trackId`, `startTs`), " +
+                        "FOREIGN KEY(`trackId`) REFERENCES `tracks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+                )
+            }
+        }
+
+        /**
          * The list the builder spreads, in order; the next migration is appended here.
          *
          * v18 is the floor: a database older than that fails to open rather than migrating.
@@ -219,7 +235,10 @@ abstract class AppDatabase : RoomDatabase() {
          * database would then present itself as a downgrade.
          */
         private val MIGRATIONS =
-            arrayOf(MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23)
+            arrayOf(
+                MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23,
+                MIGRATION_23_24,
+            )
 
         fun get(context: Context): AppDatabase =
             instance ?: synchronized(this) {
