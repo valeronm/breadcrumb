@@ -1,6 +1,7 @@
 package io.github.valeronm.breadcrumb.data.db
 
 import androidx.room.Dao
+import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.RewriteQueriesToDropUnusedColumns
@@ -21,6 +22,8 @@ data class TrackStatsUpdate(
     val endLat: Double?,
     val endLon: Double?,
 )
+
+data class KeptStop(@Embedded val stop: TrackStop, val activityType: String)
 
 /** Excludes no row from the overlap checks — no track has this id ([TrackDao.countTracksSpanning]). */
 const val NO_TRACK = 0L
@@ -192,6 +195,10 @@ interface TrackDao {
     /** A finished track's stored stops, in time order. */
     @Query("SELECT * FROM track_stops WHERE trackId = :trackId ORDER BY startTs ASC")
     suspend fun stopsFor(trackId: Long): List<TrackStop>
+
+    /** Every stored stop of a kept track, with the activity its track is labeled. */
+    @Query("SELECT s.*, t.activityType FROM track_stops s JOIN tracks t ON t.id = s.trackId WHERE t.discardedAt IS NULL")
+    suspend fun keptStops(): List<KeptStop>
 
     @Query("DELETE FROM track_stops WHERE trackId = :trackId")
     suspend fun deleteStopsFor(trackId: Long)

@@ -90,6 +90,18 @@ class TrackStopsTest {
         assertEquals(emptyList<TrackStop>(), dao.stopsFor(id))
     }
 
+    @Test fun `stop groups hold the stops of kept tracks only`() = runTest {
+        val kept = record(walkStandWalk(NO_TRACK))
+        val deleted = record(walkStandWalk(NO_TRACK).map { it.copy(timestamp = it.timestamp + 3_600_000L) }, TEST_START + 3_600_000L)
+        storedStops(deleted)
+        repository.deleteTrack(deleted)
+
+        val groups = repository.stopGroups()
+
+        assertEquals(listOf(kept), groups.flatMap { g -> g.members.map { it.trackId } })
+        assertEquals(ActivityType.WALKING, groups.single().members.single().activity)
+    }
+
     @Test fun `the sweep stores stops for a track that has none`() = runTest {
         val id = record(walkStandWalk(NO_TRACK))
         val stored = storedStops(id)

@@ -78,6 +78,7 @@ import io.github.valeronm.breadcrumb.ui.mark
 import io.github.valeronm.breadcrumb.ui.placeDiscStyle
 import io.github.valeronm.breadcrumb.ui.statedTitleColor
 import io.github.valeronm.breadcrumb.ui.timeline.timelineZone
+import org.maplibre.geojson.FeatureCollection
 import java.time.ZonedDateTime
 import java.util.Locale
 import io.github.valeronm.breadcrumb.data.Settings as AppSettings
@@ -119,6 +120,7 @@ internal fun PlacesTab(
     mapCamera: CameraCarry,
     keptMap: KeptMap,
     onOpenData: () -> Unit,
+    onOpenTrack: (Long) -> Unit,
 ) {
     val context = LocalContext.current
     val derivedPlaces by viewModel.places.collectAsStateWithLifecycle()
@@ -133,6 +135,7 @@ internal fun PlacesTab(
     var sort by remember { mutableStateOf(PlacesSort.fromSettings(context)) }
     val chips = rememberPlacesChips()
     var showOutlines by rememberSaveable { mutableStateOf(false) }
+    var stopGroupView by rememberSaveable { mutableStateOf(StopGroupView.OFF) }
 
     val sorted = remember(sort, places) {
         val comparator = when (sort) {
@@ -220,12 +223,16 @@ internal fun PlacesTab(
                     say = viewModel::say,
                     showOutlines = showOutlines && DebugTools.enabled,
                     loadOutlines = viewModel::countryOutlines,
+                    stopGroupView = if (DebugTools.enabled) stopGroupView else StopGroupView.OFF,
+                    loadStopGroups = viewModel::stopGroupMap,
+                    onOpenTrack = onOpenTrack,
                 ) {
                     PlacesFilterChips(chips)
                     if (DebugTools.enabled) {
                         MapFilterChip(selected = showOutlines, label = stringResource(R.string.places_country_outlines)) {
                             showOutlines = !showOutlines
                         }
+                        StopGroupChip(stopGroupView) { stopGroupView = it }
                     }
                 }
             }
@@ -273,6 +280,21 @@ internal fun overviewPlacesOf(
     )
 }
 
+/** Debug tools: which stop groups the map draws, in the order the chip steps through them. */
+private enum class StopGroupView { OFF, IN_NAMED_PLACES, ALL }
+
+@Composable
+private fun StopGroupChip(view: StopGroupView, onChange: (StopGroupView) -> Unit) {
+    val label = when (view) {
+        StopGroupView.OFF -> R.string.places_stop_groups
+        StopGroupView.IN_NAMED_PLACES -> R.string.places_stop_groups_in_named_places
+        StopGroupView.ALL -> R.string.places_stop_groups_all
+    }
+    MapFilterChip(selected = view != StopGroupView.OFF, label = stringResource(label)) {
+        onChange(StopGroupView.entries[(view.ordinal + 1) % StopGroupView.entries.size])
+    }
+}
+
 /** The all-places map in its card; the rare-stops filter rides on the map it declutters. */
 @Composable
 private fun PlacesMapPage(
@@ -285,10 +307,16 @@ private fun PlacesMapPage(
     say: (String) -> Unit,
     showOutlines: Boolean,
     loadOutlines: suspend () -> String,
+    stopGroupView: StopGroupView,
+    loadStopGroups: suspend (inNamedPlacesOnly: Boolean) -> FeatureCollection,
+    onOpenTrack: (Long) -> Unit,
     filters: @Composable ColumnScope.() -> Unit,
 ) {
     val myLocation = rememberMyLocation(say)
     val outlines by produceState<String?>(null, showOutlines) { value = if (showOutlines) loadOutlines() else null }
+    val stopGroups by produceState<FeatureCollection?>(null, stopGroupView) {
+        value = if (stopGroupView == StopGroupView.OFF) null else loadStopGroups(stopGroupView == StopGroupView.IN_NAMED_PLACES)
+    }
     // Card padding keeps the texture-mode map off the back-gesture edge strips.
     Card(
         Modifier
@@ -322,6 +350,8 @@ private fun PlacesMapPage(
                     topStart = filters,
                     corner = { MyLocationControl(myLocation) },
                     outlines = outlines,
+                    stopGroups = stopGroups,
+                    onOpenTrack = onOpenTrack,
                 )
             }
             // With no map to stack them, the filters stand over the message on their own.

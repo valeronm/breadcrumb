@@ -131,4 +131,7 @@
     </plurals>
 
     <string name="places_country_outlines">Contornos dos países</string>
+    <string name="places_stop_groups">Grupos de paragens</string>
+    <string name="places_stop_groups_in_named_places">Grupos de paragens em locais com nome</string>
+    <string name="places_stop_groups_all">Todos os grupos de paragens</string>
 </resources>

@@ -135,4 +135,7 @@
     </plurals>
 
     <string name="places_country_outlines">Контуры стран</string>
+    <string name="places_stop_groups">Группы остановок</string>
+    <string name="places_stop_groups_in_named_places">Группы остановок в местах с названием</string>
+    <string name="places_stop_groups_all">Все группы остановок</string>
 </resources>

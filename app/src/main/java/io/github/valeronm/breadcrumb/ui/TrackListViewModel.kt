@@ -44,6 +44,7 @@ import io.github.valeronm.breadcrumb.domain.timeline.TimelineItem
 import io.github.valeronm.breadcrumb.domain.timeline.Trip
 import io.github.valeronm.breadcrumb.domain.timeline.TripChains
 import io.github.valeronm.breadcrumb.domain.timeline.TripClocks
+import io.github.valeronm.breadcrumb.domain.tracks.StopGroups
 import io.github.valeronm.breadcrumb.domain.tracks.TrackMerge
 import io.github.valeronm.breadcrumb.domain.travel.TravelNaming
 import io.github.valeronm.breadcrumb.domain.travel.VisitedWorld
@@ -57,6 +58,7 @@ import io.github.valeronm.breadcrumb.history.StoredSnapshot
 import io.github.valeronm.breadcrumb.location.TrackingStatus
 import io.github.valeronm.breadcrumb.ui.format.toLocalDate
 import io.github.valeronm.breadcrumb.ui.map.outlinesGeoJson
+import io.github.valeronm.breadcrumb.ui.map.stopGroupFeatures
 import io.github.valeronm.breadcrumb.ui.timeline.DayGroup
 import io.github.valeronm.breadcrumb.ui.timeline.GapDetail
 import io.github.valeronm.breadcrumb.ui.timeline.GapState
@@ -97,6 +99,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.maplibre.geojson.FeatureCollection
 
 private const val TAG = "Breadcrumb"
 
@@ -769,6 +772,12 @@ class TrackListViewModel @JvmOverloads constructor(
     /** The country outlines as [outlinesGeoJson] writes them; the first call loads the atlas. */
     suspend fun countryOutlines(): String =
         withContext(Dispatchers.Default) { outlinesGeoJson(Cities.borders(getApplication())) }
+
+    /** Debug tools: every kept track's stops grouped as the map draws them, or only the groups reaching into a named place. */
+    suspend fun stopGroupMap(inNamedPlacesOnly: Boolean): FeatureCollection = withContext(Dispatchers.Default) {
+        val groups = repository.stopGroups()
+        stopGroupFeatures(if (inNamedPlacesOnly) StopGroups.inNamedPlaces(groups, placeRepository.allPlaces(), AndroidDistance) else groups)
+    }
 
     /** The first call builds the atlas's folded-name index. */
     suspend fun searchCities(query: String, limit: Int): List<CityAtlas.Hit> =

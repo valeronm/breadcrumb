@@ -542,6 +542,7 @@ private fun MainScreen(
                                 mapCamera = placesMapCamera,
                                 keptMap = placesMap,
                                 onOpenData = openData,
+                                onOpenTrack = openTrack,
                             )
 
                             HomeTab.INSIGHTS -> InsightsTab(

@@ -101,6 +101,8 @@ internal fun MapLibrePlacesMap(
     topStart: (@Composable ColumnScope.() -> Unit)? = null,
     corner: @Composable () -> Unit = {},
     outlines: String? = null,
+    stopGroups: FeatureCollection? = null,
+    onOpenTrack: (Long) -> Unit = {},
     kept: KeptMap? = null,
 ) {
     val visibleOutlines = outlines.takeIf { DebugTools.enabled }
@@ -120,7 +122,10 @@ internal fun MapLibrePlacesMap(
         onCenterRequest = ::moveCameraTo,
         topStart = topStart,
         corner = corner,
-        onClick = { map, at -> overviewPlaceKeyNear(map, at)?.also(onOpen) != null },
+        onClick = { map, at ->
+            overviewPlaceKeyNear(map, at)?.also(onOpen) != null ||
+                (stopGroups != null && stopTrackNear(map, at)?.also(onOpenTrack) != null)
+        },
         onStyleLoaded = { ctx, style, dark ->
             addOverviewCircles(style, dark, OVERVIEW_CIRCLE_ZOOM)
             addOverviewLayers(ctx, style, dark)
@@ -130,6 +135,7 @@ internal fun MapLibrePlacesMap(
             OverviewCirclesFeed(places)
             OverviewPlacesFeed(places)
             LaunchedEffect(visibleOutlines) { setOutlineLayers(style, dark, visibleOutlines, OVERVIEW_CIRCLE_FILL) }
+            LaunchedEffect(stopGroups) { setStopGroupLayers(style, dark, stopGroups) }
             UserLocationFeed(mark)
         },
     )

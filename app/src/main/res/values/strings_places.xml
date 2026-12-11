@@ -163,4 +163,7 @@
     </plurals>
 
     <string name="places_country_outlines">Country outlines</string>
+    <string name="places_stop_groups">Stop groups</string>
+    <string name="places_stop_groups_in_named_places">Stop groups in named places</string>
+    <string name="places_stop_groups_all">All stop groups</string>
 </resources>

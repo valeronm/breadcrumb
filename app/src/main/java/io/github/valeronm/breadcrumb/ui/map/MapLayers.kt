@@ -210,6 +210,9 @@ internal fun iconSymbolLayer(id: String, source: String): SymbolLayer =
  */
 private const val PLACE_LABEL_OFFSET_EM = 1.2f
 
+/** The color of a label drawn over the basemap. */
+internal fun labelInk(dark: Boolean): String = if (dark) "#C8CFC6" else "#38423B"
+
 /** The typeface and halo of a label drawn over the basemap. */
 internal fun labelLettering(dark: Boolean): Array<PropertyValue<*>> = arrayOf(
     PropertyFactory.textFont(arrayOf("Noto Sans Regular")),
@@ -223,7 +226,7 @@ internal fun labeledSymbolLayer(dark: Boolean, id: String, source: String): Symb
     // Named features carry a label under the pin; other features have an empty string.
     PropertyFactory.textField(Expression.get(LABEL_KEY)),
     PropertyFactory.textSize(12f),
-    PropertyFactory.textColor(if (dark) "#C8CFC6" else "#38423B"),
+    PropertyFactory.textColor(labelInk(dark)),
     PropertyFactory.textAnchor(Property.TEXT_ANCHOR_TOP),
     PropertyFactory.textOffset(arrayOf(0f, PLACE_LABEL_OFFSET_EM)),
     PropertyFactory.textOptional(true),

@@ -27,6 +27,7 @@ import io.github.valeronm.breadcrumb.domain.tracks.KeepRule
 import io.github.valeronm.breadcrumb.domain.tracks.ManualPath
 import io.github.valeronm.breadcrumb.domain.tracks.SeaLevel
 import io.github.valeronm.breadcrumb.domain.tracks.SegmentBreaks
+import io.github.valeronm.breadcrumb.domain.tracks.StopGroups
 import io.github.valeronm.breadcrumb.domain.tracks.TrackBounds
 import io.github.valeronm.breadcrumb.domain.tracks.TrackOrigin
 import io.github.valeronm.breadcrumb.domain.tracks.TrackSettle
@@ -358,6 +359,15 @@ class TrackRepository(
                 segmentStart = false,
             )
         }
+
+    /** The stored stops of kept tracks, grouped ([StopGroups]). */
+    suspend fun stopGroups(): List<StopGroups.Group> {
+        val members = dao.keptStops().map {
+            val stop = it.stop
+            StopGroups.Member(stop.trackId, stop.startTs, Coordinate(stop.lat, stop.lon), ActivityType.ofName(it.activityType))
+        }
+        return StopGroups.of(members, AndroidDistance)
+    }
 
     /** Track [trackId]'s stored stops, in time order; none while it is open. */
     suspend fun stopsFor(trackId: Long): List<TrackStop> = dao.stopsFor(trackId)
