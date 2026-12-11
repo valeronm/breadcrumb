@@ -57,7 +57,7 @@ internal fun MapLibreJourneyMap(
     MapLibreStyledMap(
         modifier = modifier,
         kept = kept,
-        frame = { frameUpdate(it, framePositions(lines + liveLines, places), singlePointZoom = 13.0) },
+        frame = { frameUpdate(it, framePositions(lines + liveLines, places), singlePointZoom = 13.0, bearing = NORTH) },
         frameComplete = linesComplete && liveComplete,
         frameKey = frameKey,
         frameCovers = liveLines.map { it.corners },

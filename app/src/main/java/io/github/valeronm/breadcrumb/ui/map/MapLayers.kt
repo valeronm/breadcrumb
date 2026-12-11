@@ -396,7 +396,7 @@ private const val M_PER_DEGREE = 111_320.0
 
 /** Fits the camera to the capture circle [radiusM] around [center] — the ring is the subject. */
 internal fun placeFrame(map: MapLibreMap, center: Coordinate, radiusM: Double): CameraUpdate =
-    boundsUpdate(LatLngBounds.Builder().includes(squareAround(center, radiusM)).build(), 64, covered(map))
+    boundsUpdate(map, LatLngBounds.Builder().includes(squareAround(center, radiusM)).build(), NORTH, 64, covered(map))
 
 /** The north-east and south-west corners of the square [radiusM] out from [center] on each side. */
 internal fun squareAround(center: Coordinate, radiusM: Double): List<LatLng> = squareCorners(center, radiusM).map(Coordinate::toLatLng)

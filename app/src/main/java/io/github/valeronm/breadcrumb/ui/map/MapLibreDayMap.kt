@@ -56,7 +56,7 @@ internal fun MapLibreDayMap(
         overMap = { map -> if (subject != null) SubjectTrackMarker(map, subject) },
         frame = { map ->
             val positions = (frame + listOfNotNull(liveHead)).map { it.toLatLng() }
-            frameUpdate(map, positions, singlePointZoom = 13.0, headroom = if (liveHead != null) LIVE_HEADROOM else 1.0, shown = coveredAbove(map, obscured, coveredPx))
+            frameUpdate(map, positions, singlePointZoom = 13.0, bearing = NORTH, headroom = if (liveHead != null) LIVE_HEADROOM else 1.0, shown = coveredAbove(map, obscured, coveredPx))
         },
         frameComplete = frameComplete,
         frameKey = frameKey,

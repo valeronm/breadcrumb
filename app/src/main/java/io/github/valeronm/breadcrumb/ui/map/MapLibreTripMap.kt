@@ -109,9 +109,10 @@ internal fun MapLibreTripMap(
     MapLibreStyledMap(
         modifier = modifier,
         obscured = obscured,
-        frame = { map -> tripMapFrame(map, trip, places, force = true) },
+        frame = { map -> tripMapFrame(map, trip, places, force = true, bearing = NORTH) },
         frameKey = frameKey,
-        keepInView = { map -> tripMapFrame(map, trip, places, force = false)?.let(map::moveCamera) },
+        // Following an edited end keeps the turn the user gave the map.
+        keepInView = { map -> tripMapFrame(map, trip, places, force = false, bearing = map.cameraPosition.bearing.toFloat())?.let(map::moveCamera) },
         keepInViewKey = origin to destination,
         centerRequest = center,
         // The zoom stays where the user put it: they asked to go somewhere, not to see it at a particular scale.
@@ -376,6 +377,7 @@ private fun tripMapFrame(
     trip: List<Coordinate>,
     places: List<OverviewPlace>,
     force: Boolean,
+    bearing: Float,
 ): CameraUpdate? {
     val positions = trip.map { it.toLatLng() }
     return when {
@@ -385,7 +387,7 @@ private fun tripMapFrame(
 
         else -> {
             val framed = trip.singleOrNull()?.let { squareAround(it, LONE_END_REACH_M) } ?: positions
-            frameUpdate(map, framed + circleReaches(places), singlePointZoom = 9.0)
+            frameUpdate(map, framed + circleReaches(places), singlePointZoom = 9.0, bearing = bearing)
         }
     }
 }

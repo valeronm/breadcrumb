@@ -449,9 +449,7 @@ private class MapHost(val view: MapView, carried: CameraStand) {
         onUserMove(false)
     }
 
-    /** A frame is drawn north up, whatever turn the camera was given since. */
     private fun fit(map: MapLibreMap, glide: Boolean) {
-        if (map.cameraPosition.bearing != 0.0) map.cameraPosition = CameraPosition.Builder(map.cameraPosition).bearing(0.0).build()
         frame?.invoke(map)?.let { inWorld(map, it) }?.let { if (glide) map.animateCamera(it, REFIT_GLIDE_MS) else map.moveCamera(it) }
         markFitted()
         framedWhole = framedWhole || frameComplete
@@ -648,43 +646,56 @@ private fun LatLngBounds.scaled(factor: Double): LatLngBounds {
 }
 
 /**
- * The camera move that fits the part of the map left uncovered by the [shown] insets: ≥2 [positions] → a bounds fit
- * [FRAME_MARGIN_PX] in from its edges, exactly 1 → [singlePointZoom].
+ * The camera move that fits the part of the map left uncovered by the [shown] insets, turned to [bearing]: ≥2
+ * [positions] → a bounds fit [FRAME_MARGIN_PX] in from its edges, exactly 1 → [singlePointZoom].
  * [headroom] > 1 zooms out beyond the exact fit (half-spans scaled around the center), which is what
  * a caller re-framing a moving position needs: an exact fit lands it on the viewport edge, due to
  * re-frame again on the next fix.
  */
+@Suppress("LongParameterList") // Each is an independent input to one fit; a bundle would name nothing.
 internal fun frameUpdate(
     map: MapLibreMap,
     positions: List<LatLng>,
     singlePointZoom: Double,
+    bearing: Float,
     headroom: Double = 1.0,
     shown: MapInsets = covered(map),
 ): CameraUpdate? = when {
     positions.size >= 2 -> {
         val bounds = LatLngBounds.Builder().includes(positions).build()
-        boundsUpdate(if (headroom > 1.0) bounds.scaled(headroom) else bounds, FRAME_MARGIN_PX, shown)
+        boundsUpdate(map, if (headroom > 1.0) bounds.scaled(headroom) else bounds, bearing, FRAME_MARGIN_PX, shown)
     }
 
-    positions.size == 1 -> CameraUpdateFactory.newCameraPosition(paddedCamera(map, positions[0], singlePointZoom, shown))
+    positions.size == 1 -> CameraUpdateFactory.newCameraPosition(paddedCamera(map, positions[0], singlePointZoom, shown, bearing))
 
     else -> null
 }
 
+/** A frame is drawn north up, whatever turn the user gave the camera. */
+internal const val NORTH = 0f
+
 /** Long enough to follow the camera from one frame's ground to the next, short enough not to hold up the reading. */
 private const val REFIT_GLIDE_MS = 400
 
-/** [frameUpdate]'s fit, coming no closer than [maxZoom], which is also a lone position's zoom. */
+/** [frameUpdate]'s fit, north up, coming no closer than [maxZoom], which is also a lone position's zoom. */
 internal fun cappedFrameUpdate(map: MapLibreMap, positions: List<LatLng>, maxZoom: Double): CameraUpdate? {
     val shown = covered(map)
-    val fit = frameUpdate(map, positions, singlePointZoom = maxZoom, shown = shown) ?: return null
+    val fit = frameUpdate(map, positions, singlePointZoom = maxZoom, bearing = NORTH, shown = shown) ?: return null
     val target = fit.getCameraPosition(map)?.takeIf { it.zoom > maxZoom }?.target ?: return fit
-    return CameraUpdateFactory.newCameraPosition(paddedCamera(map, target, maxZoom, shown))
+    return frameUpdate(map, listOf(target), singlePointZoom = maxZoom, bearing = NORTH, shown = shown)
 }
 
-/** Fits [bounds] [marginPx] in from the edges of the part of the map left uncovered by the [shown] insets. */
-internal fun boundsUpdate(bounds: LatLngBounds, marginPx: Int, shown: MapInsets): CameraUpdate =
-    CameraUpdateFactory.newLatLngBounds(bounds, marginPx, marginPx + shown.top, marginPx, marginPx + shown.bottom)
+/** Fits [bounds] turned to [bearing], [marginPx] in from the edges of the part of the map left uncovered by the [shown] insets. */
+internal fun boundsUpdate(map: MapLibreMap, bounds: LatLngBounds, bearing: Float, marginPx: Int, shown: MapInsets): CameraUpdate =
+    CameraUpdateFactory.newLatLngBounds(
+        bounds,
+        bearing.toDouble(),
+        map.cameraPosition.tilt,
+        marginPx,
+        marginPx + shown.top,
+        marginPx,
+        marginPx + shown.bottom,
+    )
 
 /** [at] at [zoom], in the middle of the part of the map left uncovered by the [shown] insets, turned to [bearing] or
  *  as the map is turned now. */
@@ -693,7 +704,7 @@ internal fun paddedCamera(
     at: LatLng,
     zoom: Double,
     shown: MapInsets = covered(map),
-    bearing: Float? = null,
+    bearing: Float?,
 ): CameraPosition =
     CameraPosition.Builder()
         .target(at)

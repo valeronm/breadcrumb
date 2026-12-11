@@ -370,7 +370,7 @@ private fun mergeFrame(map: MapLibreMap, places: List<MergeMapPlace>): CameraUpd
             offsetMeters(p.place.pin, 0.0, -r),
         ).map { it.toLatLng() }
     }
-    return frameUpdate(map, extent, singlePointZoom = 16.0)
+    return frameUpdate(map, extent, singlePointZoom = 16.0, bearing = NORTH)
 }
 
 private const val MERGE_OPENED_SOURCE = "merge-opened-src"

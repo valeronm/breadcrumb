@@ -143,7 +143,7 @@ internal fun MapLibrePlacesMap(
 
 internal fun allPlacesFrame(map: MapLibreMap, places: List<OverviewPlace>, maxZoom: Double? = null): CameraUpdate? {
     val positions = places.map { it.marker.location.toLatLng() }
-    return if (maxZoom == null) frameUpdate(map, positions, singlePointZoom = 13.0) else cappedFrameUpdate(map, positions, maxZoom)
+    return if (maxZoom == null) frameUpdate(map, positions, singlePointZoom = 13.0, bearing = NORTH) else cappedFrameUpdate(map, positions, maxZoom)
 }
 
 /** At zoom 12 a default capture radius is about 5 px across; below it rings collapse into smudges behind markers. */

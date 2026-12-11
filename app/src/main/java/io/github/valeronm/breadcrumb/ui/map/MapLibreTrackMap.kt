@@ -105,7 +105,7 @@ internal fun MapLibreTrackMap(
         val shown = coveredAbove(map, obscured, coveredPx)
         val positions = partPositions(subjectParts, activity) + track
         val headroom = if (keepEnd == KeepEnd.UNLESS_MOVED) LIVE_HEADROOM else 1.0
-        frameUpdate(map, positions.ifEmpty { endPlaces.map { LatLng(it.lat, it.lon) } }, singlePointZoom = 15.0, headroom = headroom, shown = shown)
+        frameUpdate(map, positions.ifEmpty { endPlaces.map { LatLng(it.lat, it.lon) } }, singlePointZoom = 15.0, bearing = NORTH, headroom = headroom, shown = shown)
     }
 
     MapLibreStyledMap(
@@ -183,7 +183,8 @@ internal enum class KeepEnd {
 private fun followLive(map: MapLibreMap, points: List<TrackPoint>) {
     val last = points.lastOrNull() ?: return
     if (showsWell(map, listOf(LatLng(last.latitude, last.longitude)))) return
-    frameUpdate(map, points.map { LatLng(it.latitude, it.longitude) }, singlePointZoom = 15.0, headroom = LIVE_HEADROOM)?.let(map::moveCamera)
+    val bearing = map.cameraPosition.bearing.toFloat()
+    frameUpdate(map, points.map { LatLng(it.latitude, it.longitude) }, singlePointZoom = 15.0, bearing, headroom = LIVE_HEADROOM)?.let(map::moveCamera)
 }
 
 /** A part's good fixes, and whether its writer implied their motion. */
