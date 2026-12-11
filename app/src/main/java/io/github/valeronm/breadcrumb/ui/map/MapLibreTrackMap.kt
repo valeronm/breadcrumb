@@ -80,9 +80,7 @@ internal fun MapLibreTrackMap(
     // A dashed connector from an end to the pin of a place it is stated to but lies outside of.
     endLinks: List<RoutePlaces.Link> = emptyList(),
     smoothed: Boolean,
-    // Live preview: the last point is the current position — a droplet rotated to the movement
-    // bearing instead of the finished-track end dot.
-    directionalEnd: Boolean = false,
+    // A recording, its last point the current position ([headIcon]) in place of the finished-track end dot.
     keepEnd: KeepEnd = KeepEnd.NEVER,
     otherParts: List<TripPart> = emptyList(),
     // Draws [otherParts] as the trip itself: cased like the track, framed and marked at its ends,
@@ -95,6 +93,7 @@ internal fun MapLibreTrackMap(
     coveredPx: Int? = null,
 ) {
     val points = subject?.points.orEmpty()
+    val liveHead = keepEnd != KeepEnd.NEVER
     val mapDark = isMapDark()
     // The whole trip's parts are its subject: framed, cased and marked like a track. On a part's page
     // they are context, plain and dimmed beneath [points], so the part on show reads first.
@@ -105,7 +104,8 @@ internal fun MapLibreTrackMap(
         val track = framePositions(points, noisyPoints, subject?.path?.greatCircleLegs == true, endLinks)
         val shown = coveredAbove(map, obscured, coveredPx)
         val positions = partPositions(subjectParts, activity) + track
-        frameUpdate(map, positions.ifEmpty { endPlaces.map { LatLng(it.lat, it.lon) } }, singlePointZoom = 15.0, shown = shown)
+        val headroom = if (keepEnd == KeepEnd.UNLESS_MOVED) LIVE_HEADROOM else 1.0
+        frameUpdate(map, positions.ifEmpty { endPlaces.map { LatLng(it.lat, it.lon) } }, singlePointZoom = 15.0, headroom = headroom, shown = shown)
     }
 
     MapLibreStyledMap(
@@ -120,17 +120,17 @@ internal fun MapLibreTrackMap(
         },
         topStart = topStart,
         obscured = obscured,
-        // The live preview frames itself as the recording grows, and has no frame to return to.
-        frame = frameWhole.takeUnless { directionalEnd },
-        openAt = if (directionalEnd) { map -> frameWhole(map)?.let(map::moveCamera) } else null,
+        // A map that always keeps the end in view frames itself as the recording grows, and has no frame to return to.
+        frame = frameWhole.takeUnless { keepEnd == KeepEnd.ALWAYS },
+        openAt = if (keepEnd == KeepEnd.ALWAYS) { map -> frameWhole(map)?.let(map::moveCamera) } else null,
         // A track still loading fits once its points arrive.
         frameKey = (if (wholeTrip) otherParts.isEmpty() else points.isEmpty()) to frameKey,
         frameArea = coveredPx,
         frameCovers = remember(points, noisyPoints, endLinks, subjectParts) { listOf(points, noisyPoints, endLinks, subjectParts) },
-        // Live preview: hold the camera (so a pan/zoom survives and the map isn't re-rendered every fix);
-        // re-fit only when the current position stops showing well.
-        keepInView = { map -> if (keepEnd == KeepEnd.ALWAYS || !cameraMoved(map)) followLive(map, points) },
-        keepInViewKey = points.lastOrNull()?.takeIf { keepEnd != KeepEnd.NEVER },
+        // Holds the camera so a pan or zoom survives, re-fitting only when the newest fix stops showing well.
+        keepInView = { map -> followLive(map, points) },
+        keepInViewKey = points.lastOrNull()?.takeIf { keepEnd == KeepEnd.ALWAYS },
+        refitShowing = points.lastOrNull()?.takeIf { keepEnd == KeepEnd.UNLESS_MOVED }?.let { Coordinate(it.latitude, it.longitude) },
         overMap = { map -> if (subject != null) SubjectTrackMarker(map, subject) },
         onStyleLoaded = { ctx, style, dark ->
             // The end places are one input drawn at two depths — their areas under the line, their
@@ -164,8 +164,8 @@ internal fun MapLibreTrackMap(
                 partLines(subjectParts, partArgb, activity, smoothed) + listOfNotNull(subject?.casedLine(colors))
             }
             SourceFeed(EDGE_STAY_SOURCE, overruns) { edgeStayFeature(overruns) }
-            SourceFeed(MARKER_SOURCE, if (wholeTrip) otherParts else points, noisyPoints, directionalEnd) {
-                markerCollection(if (wholeTrip) tripEnds(otherParts.map { it.points }) else points, noisyPoints, directionalEnd)
+            SourceFeed(MARKER_SOURCE, if (wholeTrip) otherParts else points, noisyPoints, liveHead) {
+                markerCollection(if (wholeTrip) tripEnds(otherParts.map { it.points }) else points, noisyPoints, liveHead)
             }
         },
     )
@@ -183,10 +183,7 @@ internal enum class KeepEnd {
 private fun followLive(map: MapLibreMap, points: List<TrackPoint>) {
     val last = points.lastOrNull() ?: return
     if (showsWell(map, listOf(LatLng(last.latitude, last.longitude)))) return
-    // Headroom so the position lands inside showsWell's margin, not straight back on its edge (which would
-    // re-frame again on the next fix while moving outward). 1.2 keeps each zoom step small; the fit padding
-    // provides the rest of the slack.
-    frameUpdate(map, points.map { LatLng(it.latitude, it.longitude) }, singlePointZoom = 15.0, headroom = 1.2)?.let(map::moveCamera)
+    frameUpdate(map, points.map { LatLng(it.latitude, it.longitude) }, singlePointZoom = 15.0, headroom = LIVE_HEADROOM)?.let(map::moveCamera)
 }
 
 /** A part's good fixes, and whether its writer implied their motion. */
@@ -209,9 +206,8 @@ internal fun partLines(parts: List<TripPart>, argb: Int, activity: ActivityType?
 private const val TRACK_LINE = "track"
 private const val MARKER_SOURCE = "marker-src"
 private const val MARKER_LAYER = "marker-layer"
-private const val IMG_START = "marker-start"
-private const val IMG_END = "marker-end"
-private const val IMG_POINTER = "marker-pointer"
+internal const val IMG_START = "marker-start"
+internal const val IMG_END = "marker-end"
 private const val IMG_NOISY = "marker-noisy"
 private const val IMG_NOISY_JUMP = "marker-noisy-jump"
 private const val IMG_NOISY_GNSS = "marker-noisy-gnss"
@@ -351,21 +347,17 @@ private fun noisyIcon(p: TrackPoint): String = when (IgnoreReason.fromCode(p.ign
  *  last *known* one keeps the pointer from flickering into a dot at stops. */
 internal fun lastCourse(points: List<TrackPoint>): Float? = points.lastOrNull { it.bearing != null }?.bearing
 
-private fun markerCollection(
+internal fun markerCollection(
     points: List<TrackPoint>,
     noisyPoints: List<TrackPoint>,
-    directionalEnd: Boolean,
+    liveHead: Boolean,
 ): FeatureCollection {
     val features = ArrayList<Feature>()
     noisyPoints.forEach { features.add(markerFeature(it, noisyIcon(it))) }
     points.firstOrNull()?.let { features.add(markerFeature(it, IMG_START)) }
     points.lastOrNull()?.let { last ->
-        val bearing = if (directionalEnd) lastCourse(points) else null
-        if (bearing != null) {
-            features.add(markerFeature(last, IMG_POINTER, bearing))
-        } else {
-            features.add(markerFeature(last, IMG_END))
-        }
+        val at = Point.fromLngLat(last.longitude, last.latitude)
+        features.add(if (liveHead) Feature.fromGeometry(at, headProperties(lastCourse(points))) else markerFeature(last, IMG_END))
     }
     return FeatureCollection.fromFeatures(features)
 }
@@ -378,7 +370,7 @@ private fun addMarkers(ctx: Context, style: Style) {
     // in size and weight does not say.
     style.addImage(IMG_START, shadowedBitmap(ctx, R.drawable.ic_marker_start, MarkerShadow.EVIDENCE_TURNING))
     style.addImage(IMG_END, shadowedBitmap(ctx, R.drawable.ic_marker_end, MarkerShadow.EVIDENCE_TURNING))
-    style.addImage(IMG_POINTER, shadowedBitmap(ctx, R.drawable.ic_marker_pointer, MarkerShadow.SUBJECT_TURNING))
+    addHeadImages(ctx, style)
     style.addImage(IMG_NOISY, shadowedBitmap(ctx, R.drawable.ic_marker_noisy, MarkerShadow.EVIDENCE_TURNING))
     style.addImage(IMG_NOISY_JUMP, shadowedBitmap(ctx, R.drawable.ic_marker_noisy_jump, MarkerShadow.EVIDENCE_TURNING))
     style.addImage(IMG_NOISY_GNSS, shadowedBitmap(ctx, R.drawable.ic_marker_noisy_gnss, MarkerShadow.EVIDENCE_TURNING))

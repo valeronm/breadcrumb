@@ -323,7 +323,7 @@ private fun CurrentTrackPreview(
                     val subject = remember(points, coloring, activity) {
                         SubjectTrack(points, coloring, TrackPath(points, activity, dashed = false, smoothed = false), stops = emptyList(), selectedIndex = null)
                     }
-                    MapLibreTrackMap(subject, activity = activity, smoothed = false, directionalEnd = true, keepEnd = KeepEnd.ALWAYS)
+                    MapLibreTrackMap(subject, activity = activity, smoothed = false, keepEnd = KeepEnd.ALWAYS)
                 } else {
                     Text(
                         stringResource(R.string.record_waiting_for_fix),

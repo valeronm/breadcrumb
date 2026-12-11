@@ -12,7 +12,8 @@ import io.github.valeronm.breadcrumb.domain.Coordinate
  * covers the map at the time with none, again when [frameKey] changes, and again when [coveredPx] does unless the user
  * has moved it. [mutedLines] and [mutedLiveLines] are drawn faded beneath, and
  * with [unmutedPlaces] every other place is muted too. [subject] is one track drawn among the day's lines from its fixes,
- * with its legend.
+ * with its legend. [liveHead], a recording's newest fix, is framed with [frame]; with [keepLiveHead] the frame is fitted
+ * again once the head stops showing well, unless the camera was moved since it was last fitted.
  */
 @Composable
 internal fun MapLibreDayMap(
@@ -32,6 +33,8 @@ internal fun MapLibreDayMap(
     goTo: MapCenterRequest? = null,
     /** The phone's position as drawn, or null while it is hidden. */
     mark: LocationMark? = null,
+    liveHead: Coordinate? = null,
+    keepLiveHead: Boolean = false,
     /** The reader moving the camera, by hand or by fitting it to the day. */
     onUserMove: (byGesture: Boolean) -> Unit = {},
     mutedLines: List<JourneyLine> = emptyList(),
@@ -51,13 +54,17 @@ internal fun MapLibreDayMap(
         topStart = topStart,
         legend = subject?.let { { SubjectTrackLegend(it) } },
         overMap = { map -> if (subject != null) SubjectTrackMarker(map, subject) },
-        frame = { map -> frameUpdate(map, frame.map { it.toLatLng() }, singlePointZoom = 13.0, shown = coveredAbove(map, obscured, coveredPx)) },
+        frame = { map ->
+            val positions = (frame + listOfNotNull(liveHead)).map { it.toLatLng() }
+            frameUpdate(map, positions, singlePointZoom = 13.0, headroom = if (liveHead != null) LIVE_HEADROOM else 1.0, shown = coveredAbove(map, obscured, coveredPx))
+        },
         frameComplete = frameComplete,
         frameKey = frameKey,
         frameArea = coveredPx,
         // The live line alone: the rest of the frame fills in as a day loads, which would offer a reset on
         // every open.
         frameCovers = liveLines.map { it.corners },
+        refitShowing = liveHead.takeIf { keepLiveHead },
         openAt = goTo?.let { request -> { map -> moveCameraTo(map, request, glide = false) } },
         centerRequest = goTo,
         onCenterRequest = ::moveCameraTo,

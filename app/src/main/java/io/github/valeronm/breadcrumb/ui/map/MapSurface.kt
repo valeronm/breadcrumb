@@ -125,9 +125,9 @@ internal fun MapLibreStyledMap(
     frameKey: Any? = null,
     /** What [frame] fits: a change no refit follows leaves the camera off its frame. Compared by equality. */
     frameCovers: Any? = null,
-    /** The part of the map [frame] fits inside: on a change [frame] runs again, unless the user has moved the camera
-     *  since it last ran. */
-    frameArea: Any? = null,
+    /** How far up from the bottom [frame] fits above, as [coveredAbove] takes it: on a change [frame] runs again,
+     *  unless the user has moved the camera since it last ran. */
+    frameArea: Int? = null,
     /** A view of the map's own to open on in place of [frame], which leaves the camera off its frame. */
     openAt: ((MapLibreMap) -> Unit)? = null,
     /**
@@ -136,6 +136,9 @@ internal fun MapLibreStyledMap(
      */
     keepInView: ((MapLibreMap) -> Unit)? = null,
     keepInViewKey: Any? = null,
+    /** A position [frame] holds: once it changes to one that no longer shows well while the camera rests where it
+     *  was last fitted, [frame] is fitted again, as the reset button fits it. */
+    refitShowing: Coordinate? = null,
     /** Answered by [onCenterRequest] once; the request outstanding when the map opens is answered by the opening. */
     centerRequest: MapCenterRequest? = null,
     onCenterRequest: (MapLibreMap, MapCenterRequest) -> Unit = { _, _ -> },
@@ -193,6 +196,7 @@ internal fun MapLibreStyledMap(
         host.openAt = openAt
         host.keepInView = keepInView
         host.keepInViewKey = keepInViewKey
+        host.refitShowing = refitShowing
         host.centerRequest = centerRequest
         host.onCenterRequest = onCenterRequest
         host.onUserMove = onUserMove
@@ -363,19 +367,21 @@ private class MapHost(val view: MapView, carried: CameraStand) {
     var frameComplete = true
     var frameKey: Any? = null
     var frameCovers: Any? = null
-    var frameArea: Any? = null
+    var frameArea: Int? = null
     var openAt: ((MapLibreMap) -> Unit)? = null
     var keepInView: ((MapLibreMap) -> Unit)? = null
     var keepInViewKey: Any? = null
+    var refitShowing: Coordinate? = null
     var centerRequest: MapCenterRequest? = null
     var onCenterRequest: (MapLibreMap, MapCenterRequest) -> Unit = { _, _ -> }
     var onUserMove: (byGesture: Boolean) -> Unit = {}
     var compassTop: Int? = null
     private var fittedKey: Any? = null
     private var fittedCovers: Any? = null
-    private var fittedArea: Any? = null
+    private var fittedArea: Int? = null
     private var framedWhole = false
     private var keptKey: Any? = null
+    private var refitShown: Coordinate? = null
     private var answered: MapCenterRequest? = null
 
     private var postedGlide = false
@@ -402,9 +408,16 @@ private class MapHost(val view: MapView, carried: CameraStand) {
     // sets off, and a fit taken before it would leave what it frames under the sheet.
     val postedRefit = Runnable { map?.let { refit(it, postedGlide) } }
     val keep = Runnable { map?.let { keepInView?.invoke(it) } }
+    val showRefit = Runnable {
+        val map = map ?: return@Runnable
+        val at = refitShowing ?: return@Runnable
+        if (frame == null || coverage.stand.value == CameraStand.MOVED) return@Runnable
+        if (!showsWell(map, listOf(at.toLatLng()), coveredAbove(map, coverage.obscured, frameArea))) reset(map)
+    }
 
     fun open(map: MapLibreMap, carried: CameraPosition?) {
         keptKey = keepInViewKey
+        refitShown = refitShowing
         answered = centerRequest
         val opening = openAt
         when {
@@ -455,6 +468,11 @@ private class MapHost(val view: MapView, carried: CameraStand) {
             keptKey = keepInViewKey
             view.removeCallbacks(keep)
             view.post(keep)
+        }
+        if (refitShowing != refitShown) {
+            refitShown = refitShowing
+            view.removeCallbacks(showRefit)
+            view.post(showRefit)
         }
         if (frame == null) return
         val areaChanged = frameArea != fittedArea && coverage.stand.value != CameraStand.MOVED
@@ -552,6 +570,7 @@ private class Mount(val view: MapView, val dark: Boolean, carried: CameraStand) 
         host.map?.let(coverages::remove)
         view.removeCallbacks(host.postedRefit)
         view.removeCallbacks(host.keep)
+        view.removeCallbacks(host.showRefit)
         view.onStop()
         view.onDestroy()
     }
@@ -692,10 +711,9 @@ internal fun centerOn(map: MapLibreMap, at: LatLng) {
     leftFrame(map)
 }
 
-/** Whether every one of [positions] sits inside the middle of the part of the map [covered] leaves
+/** Whether every one of [positions] sits inside the middle of the part of the map [shown] leaves
  *  showing, [EDGE_MARGIN] in from each edge. */
-internal fun showsWell(map: MapLibreMap, positions: List<LatLng>): Boolean {
-    val shown = covered(map)
+internal fun showsWell(map: MapLibreMap, positions: List<LatLng>, shown: MapInsets = covered(map)): Boolean {
     val top = shown.top.toFloat()
     val bottom = map.height - shown.bottom
     val marginX = map.width * EDGE_MARGIN.toFloat()
@@ -750,9 +768,6 @@ internal fun covered(map: MapLibreMap, controls: MapInsets? = null): MapInsets {
 /** What covers [map] with a sheet covering [coveredPx] of its bottom; null takes whatever covers it at the time. */
 internal fun coveredAbove(map: MapLibreMap, obscured: () -> MapInsets, coveredPx: Int?): MapInsets =
     covered(map, coveredPx?.let { obscured().copy(bottom = it) })
-
-/** Whether [map]'s camera was moved, by a gesture or a request, since it was last fitted to its frame. */
-internal fun cameraMoved(map: MapLibreMap): Boolean = coverages[map]?.stand?.value == CameraStand.MOVED
 
 /** Marks [map]'s camera as having left its fitted frame by a move no gesture made. */
 internal fun leftFrame(map: MapLibreMap) {

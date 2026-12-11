@@ -203,8 +203,9 @@ internal fun ColumnScope.AimHint() {
 /**
  * The phone's position on a map, known only once the reader asks to see it ([mark]), since a
  * position cached by any provider can be hours old. While a recording is open its fixes are that
- * position, and the map can follow them. Asking is also what requests location when it
- * is not granted: wanting to see where you are is the intention the permission follows from.
+ * position, always shown, and the button only starts and stops following them. Asking is also what
+ * requests location when it is not granted: wanting to see where you are is the intention the
+ * permission follows from.
  */
 internal class MyLocationState(
     private val granted: () -> Boolean,
@@ -213,13 +214,21 @@ internal class MyLocationState(
     private val fetch: suspend () -> Coordinate?,
     private val launch: (suspend () -> Unit) -> Unit,
     private val onUnavailable: () -> Unit,
+    private val keeper: FollowKeeper,
 ) {
     var goTo by mutableStateOf<MapCenterRequest?>(null)
         private set
 
-    private var mode by mutableStateOf<Mode>(Mode.Hidden)
+    private var live by mutableStateOf<LocationMark.Head?>(null)
 
-    private var live by mutableStateOf<LocationMark?>(null)
+    /** A one-shot position, or where a recording ended, shown until a tap hides it. */
+    private var fixed by mutableStateOf<Coordinate?>(null)
+
+    var following: Boolean
+        get() = keeper.following
+        private set(value) {
+            keeper.following = value
+        }
 
     /** Opening the recording's trip waits for its first fix, where it has none yet, and for the refit to the trip's
      *  frame, which is followed back rather than taken as the reader looking elsewhere. */
@@ -229,14 +238,7 @@ internal class MyLocationState(
     private var followedBand: FollowBand? = null
 
     /** The position drawn on the map, or null while it is hidden. */
-    val mark: LocationMark?
-        get() = when (val shown = mode) {
-            Mode.Hidden -> null
-            is Mode.Fixed -> LocationMark(shown.at, heading = null)
-            Mode.Following, Mode.Watching -> live
-        }
-
-    val following: Boolean get() = mode == Mode.Following
+    val mark: LocationMark? get() = live ?: fixed?.let(LocationMark::Phone)
 
     var locating by mutableStateOf(false)
         private set
@@ -248,14 +250,13 @@ internal class MyLocationState(
      *  launcher is registered. */
     var ask: () -> Unit = {}
 
-    /** Shows the position, follows a recording, or hides the position, by what is shown now. */
     fun goThere() {
         val fix = live
         when {
             locating -> Unit
-            mode == Mode.Following -> stopFollowing(fix)
+            following -> stopFollowing()
             fix != null -> follow(fix)
-            mode != Mode.Hidden -> mode = Mode.Hidden
+            fixed != null -> fixed = null
             granted() -> locate()
             blocked() -> showingSettingsDialog = true
             else -> ask()
@@ -268,22 +269,21 @@ internal class MyLocationState(
     }
 
     /** The open recording's newest fix, or null once none is open. */
-    fun onLiveFix(fix: LocationMark?) {
+    fun onLiveFix(fix: LocationMark.Head?) {
         val last = live
         live = fix
-        if (awaitsFirstFix && fix != null) {
-            awaitsFirstFix = false
-            if (mode != Mode.Following) return follow(fix)
-        }
-        when (mode) {
-            Mode.Hidden -> Unit
-
-            is Mode.Fixed -> if (fix != null) mode = Mode.Watching
-
-            Mode.Following, Mode.Watching -> when {
-                fix == null -> mode = last?.let { Mode.Fixed(it.at) } ?: Mode.Hidden
-                mode == Mode.Following -> goTo = followRequest(fix, glide = true)
+        when {
+            fix == null -> {
+                if (last != null) fixed = last.at
+                following = false
             }
+
+            awaitsFirstFix -> {
+                awaitsFirstFix = false
+                if (!following) follow(fix) else goTo = followRequest(fix, glide = true)
+            }
+
+            following -> goTo = followRequest(fix, glide = true)
         }
     }
 
@@ -295,7 +295,7 @@ internal class MyLocationState(
 
     fun leaveLive() {
         stopAwaiting()
-        if (mode == Mode.Following) mode = Mode.Watching
+        following = false
     }
 
     /** A pan, a pinch or a refit to the frame: the reader wants to look somewhere else, except by the refit that
@@ -305,23 +305,23 @@ internal class MyLocationState(
         if (awaitsOpeningFit) {
             awaitsOpeningFit = false
             val fix = live
-            if (mode == Mode.Following && fix != null) goTo = followRequest(fix, glide = true)
+            if (following && fix != null) goTo = followRequest(fix, glide = true)
             return
         }
-        if (mode == Mode.Following) mode = Mode.Watching
+        following = false
     }
 
     fun dismissSettings() {
         showingSettingsDialog = false
     }
 
-    private fun follow(fix: LocationMark) {
-        mode = Mode.Following
+    private fun follow(fix: LocationMark.Head) {
+        following = true
         followedBand = null
         goTo = followRequest(fix, glide = false)
     }
 
-    private fun followRequest(fix: LocationMark, glide: Boolean): MapCenterRequest {
+    private fun followRequest(fix: LocationMark.Head, glide: Boolean): MapCenterRequest {
         val band = followZoom(fix.speedMps, followedBand).also { followedBand = it }
         return MapCenterRequest(fix.at, fix.heading, glide, band.zoom)
     }
@@ -331,11 +331,10 @@ internal class MyLocationState(
         awaitsOpeningFit = false
     }
 
-    /** Following turns the map to the course, so a tap off returns it north up. */
-    private fun stopFollowing(fix: LocationMark?) {
+    private fun stopFollowing() {
         stopAwaiting()
-        mode = Mode.Hidden
-        if (fix != null) goTo = MapCenterRequest(fix.at, bearing = 0f)
+        following = false
+        keeper.refit()
     }
 
     private fun locate() {
@@ -346,37 +345,49 @@ internal class MyLocationState(
             if (here == null) {
                 onUnavailable()
             } else {
-                mode = Mode.Fixed(here)
+                fixed = here
                 goTo = MapCenterRequest(here)
             }
         }
     }
-
-    /** What the button has made of the position; the recording's own fixes say where it is. */
-    private sealed interface Mode {
-        data object Hidden : Mode
-
-        /** A one-shot position, or where a recording ended. */
-        data class Fixed(val at: Coordinate) : Mode
-
-        data object Following : Mode
-
-        /** A recording shown without the camera on it. */
-        data object Watching : Mode
-    }
 }
 
-/** The phone's position as drawn, turned to [heading] where a course is known, moving at [speedMps] where known. */
-internal class LocationMark(val at: Coordinate, val heading: Float?, val speedMps: Double? = null)
+/** What a screen holds of following a recording, kept across the compositions of its [MyLocationState]. */
+internal interface FollowKeeper {
+    var following: Boolean
+
+    /** A tap stopped following: the map fits its frame again, drawn north up, from where following turned it. */
+    fun refit()
+}
+
+/** A keeper for a map no recording is followed on, so [refit] has nothing to do. */
+internal class KeptHere : FollowKeeper {
+    override var following by mutableStateOf(false)
+
+    override fun refit() = Unit
+}
+
+/** The position drawn on a map: the phone's, or a recording's newest fix. */
+internal sealed interface LocationMark {
+    val at: Coordinate
+
+    data class Phone(override val at: Coordinate) : LocationMark
+
+    /** Turned to [heading] where a course is known, moving at [speedMps] where known. */
+    data class Head(override val at: Coordinate, val heading: Float?, val speedMps: Double? = null) : LocationMark
+}
 
 /** Where a recording is now, pointing along the course it last reported. */
-internal fun liveFixOf(fixes: List<TrackPoint>, distance: DistanceFn): LocationMark? {
+internal fun liveFixOf(fixes: List<TrackPoint>, distance: DistanceFn): LocationMark.Head? {
     val last = fixes.lastOrNull() ?: return null
-    return LocationMark(Coordinate(last.latitude, last.longitude), lastCourse(fixes), followSpeed(fixes, distance))
+    return LocationMark.Head(Coordinate(last.latitude, last.longitude), lastCourse(fixes), followSpeed(fixes, distance))
 }
 
 @Composable
-internal fun rememberMyLocation(say: (String) -> Unit): MyLocationState {
+internal fun rememberMyLocation(
+    say: (String) -> Unit,
+    keeper: FollowKeeper? = null,
+): MyLocationState {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val noLocation = stringResource(R.string.places_no_location)
@@ -387,6 +398,7 @@ internal fun rememberMyLocation(say: (String) -> Unit): MyLocationState {
             fetch = { DeviceLocation.current(context) },
             launch = { block -> scope.launch { block() } },
             onUnavailable = { say(noLocation) },
+            keeper = keeper ?: KeptHere(),
         )
     }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {

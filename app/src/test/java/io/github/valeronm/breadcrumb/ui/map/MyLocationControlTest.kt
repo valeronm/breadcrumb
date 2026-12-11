@@ -29,6 +29,7 @@ class MyLocationControlTest {
             fetch = { null },
             launch = {},
             onUnavailable = {},
+            keeper = KeptHere(),
         )
         compose.setContent { AppTheme { MyLocationControl(waiting) } }
         compose.runOnIdle { waiting.goThere() }

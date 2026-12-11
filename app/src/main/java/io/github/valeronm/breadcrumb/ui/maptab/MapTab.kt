@@ -42,6 +42,7 @@ import io.github.valeronm.breadcrumb.ui.SheetSlots
 import io.github.valeronm.breadcrumb.ui.TrackListViewModel
 import io.github.valeronm.breadcrumb.ui.UndoSnackbar
 import io.github.valeronm.breadcrumb.ui.map.CameraCarry
+import io.github.valeronm.breadcrumb.ui.map.FollowKeeper
 import io.github.valeronm.breadcrumb.ui.map.KeptMap
 import io.github.valeronm.breadcrumb.ui.map.LocalSmoothTracks
 import io.github.valeronm.breadcrumb.ui.map.MapLibreDayMap
@@ -93,7 +94,7 @@ import kotlinx.coroutines.flow.flowOf
 import java.time.LocalDate
 
 /** What the tab keeps while another tab is shown. */
-internal class MapTabState(val map: KeptMap, private val shared: SharedDay) {
+internal class MapTabState(val map: KeptMap, private val shared: SharedDay) : FollowKeeper {
     var day: LocalDate by shared::day
 
     var framing by mutableStateOf(MapFraming())
@@ -103,6 +104,17 @@ internal class MapTabState(val map: KeptMap, private val shared: SharedDay) {
     val rest = SheetRest()
     var homeRequest by mutableIntStateOf(0)
         private set
+
+    /** Whether My location follows the recording, as the tab was left. */
+    override var following by mutableStateOf(false)
+
+    /** Counts the taps that stopped following the recording, each fitting the map's frame again. */
+    var refitRequest by mutableIntStateOf(0)
+        private set
+
+    override fun refit() {
+        refitRequest++
+    }
 
     /** What is opened over the day, in the day's place on the sheet. */
     var opened by mutableStateOf<Opened?>(null)
@@ -271,7 +283,7 @@ internal fun MapTab(
         }
     }
 
-    val myLocation = rememberMyLocation(viewModel::say)
+    val myLocation = rememberMyLocation(viewModel::say, keeper = state)
     val liveFix = remember(lines.liveFixes) { lines.liveFixes?.let { liveFixOf(it, AndroidDistance) } }
     LaunchedEffect(liveFix) { myLocation.onLiveFix(liveFix) }
     val liveOpened = selection.takeIf { openFocus?.trip?.endedAt == null && tripShown }
@@ -279,6 +291,8 @@ internal fun MapTab(
         if (liveOpened != null) myLocation.followLive()
         onDispose { if (liveOpened != null) myLocation.leaveLive() }
     }
+    // The day's frame and the recording's own hold its head; another trip's, a stay's or a gap's frame does not.
+    val framedHead = liveFix?.at?.takeIf { !openShown || liveOpened != null }
     val actions = timelineRowActions(
         viewModel,
         undo,
@@ -327,7 +341,8 @@ internal fun MapTab(
                 subject = drawn.value.subject,
                 places = drawn.value.places,
                 frame = drawn.value.frame,
-                frameKey = state.framing,
+                // Stopping following frames the map again, as the reset button does.
+                frameKey = state.framing to state.refitRequest,
                 frameComplete = drawn.complete,
                 camera = state.camera,
                 kept = state.map,
@@ -335,6 +350,8 @@ internal fun MapTab(
                 obscured = { creditLine.insets(obscured(), opened = openShown) },
                 goTo = myLocation.goTo,
                 mark = myLocation.mark,
+                liveHead = framedHead,
+                keepLiveHead = !myLocation.following,
                 onUserMove = myLocation::onUserMove,
                 onOpenPlace = onOpenPlace,
                 modifier = Modifier.fillMaxSize(),
