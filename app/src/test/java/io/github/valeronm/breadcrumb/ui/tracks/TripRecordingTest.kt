@@ -4,9 +4,11 @@ import io.github.valeronm.breadcrumb.data.db.TrackPoint
 import io.github.valeronm.breadcrumb.domain.ActivityType
 import io.github.valeronm.breadcrumb.domain.Coordinate
 import io.github.valeronm.breadcrumb.domain.flatDistance
+import io.github.valeronm.breadcrumb.domain.recording.RecordCardState
 import io.github.valeronm.breadcrumb.domain.timeline.Trip
 import io.github.valeronm.breadcrumb.domain.timeline.TripFocus
 import io.github.valeronm.breadcrumb.domain.trackSummary
+import io.github.valeronm.breadcrumb.location.TrackingStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -40,6 +42,31 @@ class TripRecordingTest {
         assertTrue(showsRecording(TripFocus.Part(recording, bus)))
         assertTrue(showsRecording(TripFocus.Whole(recording)))
         assertFalse(showsRecording(TripFocus.Whole(finished)))
+    }
+
+    private val waiting = TrackingStatus.State(
+        tracking = true,
+        recording = true,
+        openTrack = TrackingStatus.OpenTrack(id = 2, label = ActivityType.WALKING, startedAt = 10),
+        points = 1,
+    )
+
+    @Test fun `the part being recorded waits for a position until it has a line`() {
+        val part = TripFocus.Part(recording, bus)
+        assertEquals(RecordCardState.WAITING_FOR_GPS, recordingWait(part, waiting))
+        assertEquals(RecordCardState.NO_GPS_SIGNAL, recordingWait(part, waiting.copy(gpsSuspended = true)))
+        assertNull(recordingWait(part, waiting.copy(points = 2)))
+    }
+
+    @Test fun `a view with figures of its own does not wait`() {
+        assertNull(recordingWait(TripFocus.Part(recording, walk), waiting))
+        assertNull(recordingWait(TripFocus.Whole(recording), waiting))
+    }
+
+    @Test fun `a part the recorder is no longer recording into does not wait`() {
+        val part = TripFocus.Part(recording, bus)
+        assertNull(recordingWait(part, waiting.copy(openTrack = waiting.openTrack?.copy(id = 3))))
+        assertNull(recordingWait(part, waiting.copy(recording = false, openTrack = null)))
     }
 
     private fun fix(lat: Double) = TrackPoint(

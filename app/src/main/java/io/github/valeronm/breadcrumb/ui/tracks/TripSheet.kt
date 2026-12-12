@@ -1,6 +1,7 @@
 package io.github.valeronm.breadcrumb.ui.tracks
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
@@ -26,11 +27,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -45,6 +50,8 @@ import io.github.valeronm.breadcrumb.data.db.TrackSummary
 import io.github.valeronm.breadcrumb.domain.ActivityType
 import io.github.valeronm.breadcrumb.domain.Coordinate
 import io.github.valeronm.breadcrumb.domain.places.RoutePlaces
+import io.github.valeronm.breadcrumb.domain.recording.RecordCardState
+import io.github.valeronm.breadcrumb.domain.recording.recorderText
 import io.github.valeronm.breadcrumb.domain.timeline.Clocks
 import io.github.valeronm.breadcrumb.domain.timeline.StayDeriver
 import io.github.valeronm.breadcrumb.domain.timeline.Trip
@@ -57,6 +64,7 @@ import io.github.valeronm.breadcrumb.domain.tracks.PathSmoother
 import io.github.valeronm.breadcrumb.domain.tracks.TrackOrigin
 import io.github.valeronm.breadcrumb.domain.tracks.TrackSettle
 import io.github.valeronm.breadcrumb.domain.tracks.TrackSplit
+import io.github.valeronm.breadcrumb.location.TrackingStatus
 import io.github.valeronm.breadcrumb.ui.ActivityTypeSheet
 import io.github.valeronm.breadcrumb.ui.DebugTools
 import io.github.valeronm.breadcrumb.ui.MapFilterChip
@@ -67,6 +75,7 @@ import io.github.valeronm.breadcrumb.ui.format.LocalMeasures
 import io.github.valeronm.breadcrumb.ui.format.LocalReaderClock
 import io.github.valeronm.breadcrumb.ui.format.durationText
 import io.github.valeronm.breadcrumb.ui.format.fineDistanceText
+import io.github.valeronm.breadcrumb.ui.format.recorderWords
 import io.github.valeronm.breadcrumb.ui.format.toLocalDate
 import io.github.valeronm.breadcrumb.ui.groupedRowShape
 import io.github.valeronm.breadcrumb.ui.map.ColorMode
@@ -371,7 +380,16 @@ private fun tripMapChips(visit: Long?, excludedByDefault: Boolean, hasExcluded: 
 
 @Composable
 internal fun TripSheetPeek(sheet: TripSheet, shown: TripFocus) {
-    PeekCard { TrackStatsHeader(shown.shownTrip, statsEnd(shown.shownTrip, sheet.trip.loads)) }
+    val status = TrackingStatus.state.collectAsStateWithLifecycle()
+    // Derived, so a finished trip's peek is not composed again on every tick of the recorder.
+    val wait by remember(shown) { derivedStateOf { recordingWait(shown, status.value) } }
+    PeekCard {
+        val stats = @Composable { TrackStatsHeader(shown.shownTrip, statsEnd(shown.shownTrip, sheet.trip.loads)) }
+        when (val waiting = wait) {
+            null -> stats()
+            else -> RecordingWaitHeader(waiting, stats)
+        }
+    }
     if (shown is TripFocus.Part) {
         val graph = sheet.graph
         if (graph.colorModes.size > 1) ColorModeSelector(graph.colorMode, graph.colorModes) { graph.selectedMode = it }
@@ -395,6 +413,24 @@ internal fun TripSheetPeek(sheet: TripSheet, shown: TripFocus) {
                 )
             }
         }
+    }
+}
+
+/** The stats are laid out unseen beneath the text so the peek keeps its height when the first fix brings them back. */
+@Composable
+private fun RecordingWaitHeader(wait: RecordCardState, stats: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val words = remember(context) { recorderWords(context) }
+    val text = words.recorderText(wait, activity = null, deaf = false, live = null).detailLine()
+    Box(contentAlignment = Alignment.Center) {
+        Box(Modifier.alpha(0f).clearAndSetSemantics {}) { stats() }
+        Text(
+            text,
+            modifier = Modifier.padding(horizontal = 16.dp),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
