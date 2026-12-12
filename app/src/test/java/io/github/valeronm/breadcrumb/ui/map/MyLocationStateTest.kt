@@ -352,14 +352,14 @@ class MyLocationStateTest {
         assertEquals(moved.at, state.mark?.at)
     }
 
-    @Test fun `a live fix keeps the last course its track reported`() {
+    @Test fun `a live fix heads the way its track went, not the course it reported`() {
         fun fix(lat: Double, bearing: Float?) = TrackPoint(
             trackId = 1, latitude = lat, longitude = 0.0, altitude = null, accuracy = null, speed = null,
             bearing = bearing, timestamp = 0,
         )
         val fix = liveFixOf(listOf(fix(1.0, 45f), fix(2.0, null)), flatDistance)
         assertEquals(Coordinate(2.0, 0.0), fix?.at)
-        assertEquals(45f, fix?.heading)
+        assertEquals(0f, fix!!.heading!!, 0.5f)
         assertNull(liveFixOf(emptyList(), flatDistance))
     }
 }

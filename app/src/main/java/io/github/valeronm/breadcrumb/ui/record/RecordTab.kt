@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.valeronm.breadcrumb.R
+import io.github.valeronm.breadcrumb.data.AndroidDistance
 import io.github.valeronm.breadcrumb.data.TrackQuality
 import io.github.valeronm.breadcrumb.data.db.TrackPoint
 import io.github.valeronm.breadcrumb.data.db.TrackSummary
@@ -69,6 +70,7 @@ import io.github.valeronm.breadcrumb.ui.map.PlottedPoints
 import io.github.valeronm.breadcrumb.ui.map.SubjectTrack
 import io.github.valeronm.breadcrumb.ui.map.TrackPath
 import io.github.valeronm.breadcrumb.ui.map.isMapDark
+import io.github.valeronm.breadcrumb.ui.map.liveFixOf
 import io.github.valeronm.breadcrumb.ui.map.plottedSeries
 import io.github.valeronm.breadcrumb.ui.map.trackColoring
 import io.github.valeronm.breadcrumb.ui.settings.GroupedRowScope
@@ -323,7 +325,8 @@ private fun CurrentTrackPreview(
                     val subject = remember(points, coloring, activity) {
                         SubjectTrack(points, coloring, TrackPath(points, activity, dashed = false, smoothed = false), stops = emptyList(), selectedIndex = null)
                     }
-                    MapLibreTrackMap(subject, activity = activity, smoothed = false, keepEnd = KeepEnd.ALWAYS)
+                    val head = remember(points) { liveFixOf(points, AndroidDistance) }
+                    MapLibreTrackMap(subject, activity = activity, smoothed = false, keepEnd = KeepEnd.ALWAYS, head = head)
                 } else {
                     Text(
                         stringResource(R.string.record_waiting_for_fix),

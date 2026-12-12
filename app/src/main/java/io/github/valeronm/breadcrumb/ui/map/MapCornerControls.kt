@@ -373,14 +373,12 @@ internal sealed interface LocationMark {
 
     data class Phone(override val at: Coordinate) : LocationMark
 
-    /** Turned to [heading] where a course is known, moving at [speedMps] where known. */
     data class Head(override val at: Coordinate, val heading: Float?, val speedMps: Double? = null) : LocationMark
 }
 
-/** Where a recording is now, pointing along the course it last reported. */
 internal fun liveFixOf(fixes: List<TrackPoint>, distance: DistanceFn): LocationMark.Head? {
     val last = fixes.lastOrNull() ?: return null
-    return LocationMark.Head(Coordinate(last.latitude, last.longitude), lastCourse(fixes), followSpeed(fixes, distance))
+    return LocationMark.Head(Coordinate(last.latitude, last.longitude), travelHeading(fixes, distance), followSpeed(fixes, distance))
 }
 
 @Composable

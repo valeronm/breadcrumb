@@ -8,11 +8,11 @@ import org.maplibre.android.maps.Style
 internal const val IMG_POINTER = "marker-pointer"
 internal const val IMG_HEAD_DOT = "marker-head-dot"
 
-internal fun headIcon(course: Float?): String = if (course != null) IMG_POINTER else IMG_HEAD_DOT
+internal fun headIcon(heading: Float?): String = if (heading != null) IMG_POINTER else IMG_HEAD_DOT
 
-internal fun headProperties(course: Float?): JsonObject = JsonObject().apply {
-    addProperty(ICON_KEY, headIcon(course))
-    addProperty(BEARING_KEY, course ?: 0f)
+internal fun headProperties(heading: Float?): JsonObject = JsonObject().apply {
+    addProperty(ICON_KEY, headIcon(heading))
+    addProperty(BEARING_KEY, heading ?: 0f)
 }
 
 internal fun addHeadImages(ctx: Context, style: Style) {

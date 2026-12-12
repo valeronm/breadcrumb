@@ -159,6 +159,7 @@ internal fun TrackDetailScreen(
     val endPlaces = remember(route, recording, placeLeft) {
         route.places.ifEmpty { if (recording) listOfNotNull(placeLeft(focus.trip.main.id)) else emptyList() }
     }
+    val head = remember(focus, loads) { recordingHead(focus, { loads?.get(it)?.good }, AndroidDistance) }
     val showExcluded = sheet?.chips?.showExcluded == true
     val trackPoints = sheet?.trackPoints
     val shownMarkers = remember(trackPoints, showExcluded) {
@@ -189,7 +190,8 @@ internal fun TrackDetailScreen(
 
                 else -> MapLibreTrackMap(
                     subject = subject,
-                    keepEnd = if (recording) KeepEnd.UNLESS_MOVED else KeepEnd.NEVER,
+                    keepEnd = if (showsRecording(focus)) KeepEnd.UNLESS_MOVED else KeepEnd.NEVER,
+                    head = head,
                     noisyPoints = shownMarkers,
                     activity = sheet.activity,
                     showLegend = true,
