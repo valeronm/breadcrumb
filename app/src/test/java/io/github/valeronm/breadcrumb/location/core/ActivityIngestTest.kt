@@ -124,7 +124,7 @@ class ActivityIngestTest : ActivityIngestFixture() {
             listOf(Effect.StampReading(T0 + MINUTE), Effect.Publish),
             reading(ActivityType.RUNNING, T0 + MINUTE),
         )
-        assertFalse(fix(T0 + MINUTE + 1000, 3.0).points.single().segmentStart)
+        assertFalse(fix(T0 + MINUTE + 1000, 3.0).ingested.points.single().segmentStart)
     }
 
     @Test fun `the first reading onto a trigger-opened track names it rather than splitting it`() {

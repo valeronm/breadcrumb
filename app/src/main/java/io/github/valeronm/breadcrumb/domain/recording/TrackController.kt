@@ -57,10 +57,10 @@ class TrackController {
         phase = Phase.Recording(activity, gps ?: Gps.Requested)
     }
 
-    /** The open track's GPS moved to [gps]; nothing while no track is open. */
-    fun onGps(gps: Gps) {
+    /** Moves the open track's GPS on by [transform]; nothing while no track is open. */
+    fun updateGps(transform: (Gps) -> Gps) {
         val recording = phase as? Phase.Recording ?: return
-        phase = recording.copy(gps = gps)
+        phase = recording.copy(gps = transform(recording.gps))
     }
 
     fun onClosed() {

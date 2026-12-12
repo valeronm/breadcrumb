@@ -84,11 +84,11 @@ abstract class ActivityIngestFixture {
     ) = resolved(core.onProbeFix(position, nowMs, settings))
 
     /**
-     * Feeds one fix into the fix path, so the track has a last-good point to end at. One less
-     * accurate than the gate allows is stored as ignored.
+     * Feeds one fix through [ActivityIngest.onFixes], so the track has a last-good point to end at
+     * and the GPS search is fed. One less accurate than the gate allows is stored as ignored.
      */
-    protected fun fix(atMs: Long, eastM: Double, accuracyM: Float = 5f): Ingested =
-        ingest.onFixes(
+    protected fun fix(atMs: Long, eastM: Double, accuracyM: Float = 5f): ActivityIngest.FixBatch =
+        core.onFixes(
             trackId = 1L,
             fixes = listOf(
                 Fix(
@@ -105,12 +105,12 @@ abstract class ActivityIngestFixture {
                     elapsedRealtimeMs = atMs,
                 ),
             ),
-            gate = GateState(core.confirmed, stillParked = core.parked == ActivityType.STILL),
             settings = IngestSettings(maxAccuracyM = 50f, requireGnss = false),
             readings = SensorReadings(
                 GnssState(satellitesInFix = null, cn0Top4 = null, lastFixElapsedMs = atMs),
                 steps = StepHistory.EMPTY,
             ),
+            elapsedMs = E0 + (atMs - T0),
         )
 
     /** Ground moving away from the origin at a steady [speed], one fix a second. */
@@ -124,6 +124,16 @@ abstract class ActivityIngestFixture {
 
     /** Positioned off [T0], so calls over adjacent spans chain into one line. */
     protected fun driveFrom(fromMs: Long, until: Long) = groundAt(VEHICLE, fromMs, until)
+
+    /**
+     * Ground faster than a DRIVING label's jump ceiling can be raised to: the witness proves
+     * movement while only the first fix is accepted.
+     */
+    protected fun flyFrom(fromMs: Long, until: Long) {
+        groundAt(AIRLINER, fromMs, until - 1000)
+        val last = fix(until, eastAt(AIRLINER, until)).ingested
+        check(last.accepted == 0 && last.motion is Motion.Moving) { "the fixes must starve the search" }
+    }
 
     /**
      * Enough moving ground for [io.github.valeronm.breadcrumb.domain.recording.MovementConfirmer] to give a
@@ -163,6 +173,12 @@ abstract class ActivityIngestFixture {
 
         /** Ordinary motorway speed, well under the ceiling a DRIVING label carries. */
         val VEHICLE = Speed.kmh(90.0)
+
+        /**
+         * Above every ground label's jump ceiling, the highest of which caps the raise a
+         * [Motion.Moving] verdict gives: each fix after a track's first is flagged as a jump.
+         */
+        val AIRLINER = Speed.kmh(900.0)
 
         /** A pace the foot family's own ceiling explains, so no foot reading is held at it. */
         val WALKING = Speed.kmh(5.0)

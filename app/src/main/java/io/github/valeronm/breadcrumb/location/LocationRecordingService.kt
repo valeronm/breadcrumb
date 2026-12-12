@@ -39,7 +39,6 @@ import io.github.valeronm.breadcrumb.location.core.DepartureTriggers
 import io.github.valeronm.breadcrumb.location.core.Effect
 import io.github.valeronm.breadcrumb.location.core.Fix
 import io.github.valeronm.breadcrumb.location.core.FixIngest
-import io.github.valeronm.breadcrumb.location.core.GateState
 import io.github.valeronm.breadcrumb.location.core.IngestSettings
 import io.github.valeronm.breadcrumb.location.core.Registration
 import io.github.valeronm.breadcrumb.location.core.ResumeSignal
@@ -900,25 +899,22 @@ class LocationRecordingService : Service() {
 
     private suspend fun ingestLocations(locations: List<Location>) {
         val trackId = openTrack?.id ?: return
-        val ingested = ingest.onFixes(
+        val (ingested, firstFixWaitedMs) = core.onFixes(
             trackId = trackId,
             fixes = locations.map { it.toFix() },
-            // The *stop* specifically: carrier evidence counts time a STILL sat parked under moving
-            // ground, and a walking reading can now be parked too — one that would credit body-still
-            // time for a reading saying the opposite.
-            gate = GateState(core.confirmed, stillParked = core.parked == ActivityType.STILL),
             settings = IngestSettings(
                 maxAccuracyM = Settings.accuracyGateM(this).toFloat(),
                 requireGnss = Settings.requireGnssFix(this),
             ),
             readings = SensorReadings(gnss.state, steps.history),
+            elapsedMs = SystemClock.elapsedRealtime(),
         )
         for (point in ingested.points) {
             if (point.ignoreReason == IgnoreReason.NO_GNSS.code) {
                 DebugLog.i(TAG, "fix dropped — no recent GNSS backing (acc=${point.accuracy})")
             }
         }
-        core.onFixBatch(ingested, SystemClock.elapsedRealtime())?.let { waitedMs ->
+        firstFixWaitedMs?.let { waitedMs ->
             DebugLog.i(TAG, "no-fix guard: first fix after ${waitedMs / 1000}s")
         }
         // The only database write of the hot path: the points themselves. The track row is not

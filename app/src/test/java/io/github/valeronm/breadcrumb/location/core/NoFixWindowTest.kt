@@ -30,7 +30,7 @@ class NoFixWindowTest : ActivityIngestFixture() {
     @Test fun `an accepted fix runs the window again from that fix`() {
         drive()
         val fixAt = 200_000L
-        core.onFixBatch(fix(T0 + fixAt, 0.0), E0 + fixAt)
+        fix(T0 + fixAt, 0.0)
 
         assertTrue(tick(E0 + fixAt + GIVE_UP_MS - 1).isEmpty())
         assertTrue(Effect.StopGps in tick(E0 + fixAt + GIVE_UP_MS))
@@ -55,7 +55,7 @@ class NoFixWindowTest : ActivityIngestFixture() {
 
     @Test fun `the veto lapses once the ground stops proving movement`() {
         drive()
-        driveFrom(T0, until = T0 + MINUTE)
+        flyFrom(T0, until = T0 + MINUTE)
 
         assertTrue(core.onGnssTick(T0 + MINUTE, E0 + GIVE_UP_MS, GIVE_UP_MS, settings).isEmpty())
         assertTrue(Effect.StopGps in core.onGnssTick(T0 + 3 * MINUTE, E0 + GIVE_UP_MS + 1, GIVE_UP_MS, settings))
@@ -83,7 +83,7 @@ class NoFixWindowTest : ActivityIngestFixture() {
         tick(E0 + 1_000_000 + GIVE_UP_MS)
         assertEquals("fixture precondition", 240_000L, retryGated())
         retry(E0 + 2_000_000)
-        core.onFixBatch(fix(T0 + 2_010_000, 0.0), E0 + 2_010_000)
+        fix(T0 + 2_010_000, 0.0)
         tick(E0 + 2_010_000 + GIVE_UP_MS)
         assertEquals("a loss after a fix holds no retry", ActivityIngest.GiveUp.KeptOpen(0, noFixAtAll = false), core.giveUp)
 
@@ -114,15 +114,15 @@ class NoFixWindowTest : ActivityIngestFixture() {
     @Test fun `a rejected fix ends a walk's first-fix wait, timed from the search's start`() {
         walk()
 
-        assertEquals(10_000L, core.onFixBatch(fix(T0 + 10_000, 0.0, accuracyM = 500f), E0 + 10_000))
-        assertNull("only the first fix is timed", core.onFixBatch(fix(T0 + 11_000, 0.0, accuracyM = 500f), E0 + 11_000))
+        assertEquals(10_000L, fix(T0 + 10_000, 0.0, accuracyM = 500f).firstFixWaitedMs)
+        assertNull("only the first fix is timed", fix(T0 + 11_000, 0.0, accuracyM = 500f).firstFixWaitedMs)
         assertTrue(tick(E0 + FIRST_FIX_WAIT).isEmpty())
         assertTrue(Effect.StopGps in tick(E0 + GIVE_UP_MS))
     }
 
     @Test fun `a retry waits for its own first fix`() {
         walk()
-        core.onFixBatch(fix(T0 + 10_000, 0.0, accuracyM = 500f), E0 + 10_000)
+        fix(T0 + 10_000, 0.0, accuracyM = 500f)
         tick(E0 + GIVE_UP_MS)
         val retryAt = E0 + 500_000
         retry(retryAt)
@@ -149,12 +149,12 @@ class NoFixWindowTest : ActivityIngestFixture() {
         walk()
         core.onResumeSignal(ResumeSignal.WIFI_LOST, E0 + 50_000, settings)
 
-        assertEquals(70_000L, core.onFixBatch(fix(T0 + 70_000, 0.0), E0 + 70_000))
+        assertEquals(70_000L, fix(T0 + 70_000, 0.0).firstFixWaitedMs)
     }
 
     @Test fun `a fix leaves no first-fix wait for a lost network to restart`() {
         walk()
-        core.onFixBatch(fix(T0 + 10_000, 0.0), E0 + 10_000)
+        fix(T0 + 10_000, 0.0)
 
         core.onResumeSignal(ResumeSignal.WIFI_LOST, E0 + 50_000, settings)
 
@@ -170,13 +170,6 @@ class NoFixWindowTest : ActivityIngestFixture() {
 
         assertTrue(Effect.EnsureGps in out)
         assertFalse(core.firstFixWaitRestarted)
-    }
-
-    @Test fun `moving ground vetoes a walk's first-fix wait`() {
-        walk()
-        driveFrom(T0, until = T0 + MINUTE)
-
-        assertTrue(core.onGnssTick(T0 + MINUTE, E0 + FIRST_FIX_WAIT, GIVE_UP_MS, settings).isEmpty())
     }
 
     private fun drive() {

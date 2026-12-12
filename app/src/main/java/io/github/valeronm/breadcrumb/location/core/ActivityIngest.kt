@@ -324,7 +324,7 @@ class ActivityIngest(private val ingest: FixIngest) {
         out += Effect.StopGps
         out += Effect.ArmResumeSignals
         val suspended = running.gaveUp(elapsedMs)
-        controller.onGps(suspended)
+        controller.updateGps { suspended }
         giveUp = GiveUp.KeptOpen(
             retryGatedMs = suspended.retryFromMs - elapsedMs,
             noFixAtAll = running.waitingForFirstFix,
@@ -348,27 +348,52 @@ class ActivityIngest(private val ingest: FixIngest) {
     fun giveUpDue(elapsedMs: Long, giveUpMs: Long): Boolean =
         (gps as? Gps.Running)?.shouldGiveUp(elapsedMs, giveUpMs, firstFixWaitMs = firstFixWaitMs) == true
 
+    /** What a batch of fixes came to, and how long the search waited when it held the first fix. */
+    data class FixBatch(val ingested: Ingested, val firstFixWaitedMs: Long?)
+
     /**
-     * A batch the fix path judged, on the guard's monotonic [elapsedMs]. Returns how long the search
-     * waited when the batch holds its first fix, and null otherwise. Once per batch rather than per
-     * fix: the guard records only *when* a fix last arrived, and a batch's fixes arrive together. A
-     * point ignored as [IgnoreReason.NO_GNSS] has no satellites behind it and ends no wait.
+     * A batch of fixes for the open track [trackId], judged by the fix path against this gate and
+     * fed to the search on the monotonic [elapsedMs].
      */
-    fun onFixBatch(ingested: Ingested, elapsedMs: Long): Long? {
-        var now = gps ?: return null
+    fun onFixes(
+        trackId: Long,
+        fixes: List<Fix>,
+        settings: IngestSettings,
+        readings: SensorReadings,
+        elapsedMs: Long,
+    ): FixBatch {
+        val ingested = ingest.onFixes(
+            trackId = trackId,
+            fixes = fixes,
+            // The *stop* specifically: carrier evidence counts time a STILL sat parked under moving
+            // ground, and a parked walking reading would credit body-still time for a reading saying
+            // the opposite.
+            gate = GateState(gate.confirmed, stillParked = gate.parked == ActivityType.STILL),
+            settings = settings,
+            readings = readings,
+        )
+        return FixBatch(ingested, onSearchFed(ingested, elapsedMs))
+    }
+
+    /**
+     * Once per batch rather than per fix: the search records only *when* a fix last arrived, and a
+     * batch's fixes arrive together. A point ignored as [IgnoreReason.NO_GNSS] has no satellites
+     * behind it and ends no wait.
+     */
+    private fun onSearchFed(ingested: Ingested, elapsedMs: Long): Long? {
         val sawSky = ingested.points.any { it.ignoreReason != IgnoreReason.NO_GNSS.code }
-        val waitedMs = if (sawSky) now.firstFixWaited(elapsedMs) else null
-        if (sawSky) now = now.received()
-        if (ingested.accepted > 0) now = now.accepted(elapsedMs)
-        controller.onGps(now)
+        val waitedMs = if (sawSky) gps?.firstFixWaited(elapsedMs) else null
+        controller.updateGps { was ->
+            val received = if (sawSky) was.received() else was
+            if (ingested.accepted > 0) received.accepted(elapsedMs) else received
+        }
         return waitedMs
     }
 
     /** A GPS request is starting; after a no-fix suspension nothing watched the ground since the last fix. */
     fun onSearchStarted(elapsedMs: Long) {
-        val was = gps ?: return
-        if (was is Gps.Suspended) ingest.markSegmentStart()
-        controller.onGps(was.searchStarted(elapsedMs))
+        if (gps is Gps.Suspended) ingest.markSegmentStart()
+        controller.updateGps { it.searchStarted(elapsedMs) }
     }
 
     /**
@@ -464,8 +489,8 @@ class ActivityIngest(private val ingest: FixIngest) {
         // burst could not improve on.
         if (recording) {
             if (signal == ResumeSignal.WIFI_LOST) {
-                gps?.restartedWait(elapsedMs, firstFixWaitMs)?.let {
-                    controller.onGps(it)
+                gps?.restartedWait(elapsedMs, firstFixWaitMs)?.let { restarted ->
+                    controller.updateGps { restarted }
                     firstFixWaitRestarted = true
                 }
             }

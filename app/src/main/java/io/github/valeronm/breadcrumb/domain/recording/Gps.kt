@@ -25,12 +25,12 @@ sealed interface Gps {
          * Whether the search has run [giveUpMs] with nothing accepted, measured from its start or its
          * last accepted fix; [giveUpMs] ≤ 0 disables the guard. **A [Motion.Moving] verdict vetoes the
          * give-up**: it is positive evidence that fixes are arriving and the sky is visible, so the
-         * guard's premise — GPS cannot get a fix here — is false. The guard is *likelier* to reach
-         * that state on a carrier than anywhere else: only fixes that passed the quality gates count
-         * as accepted, so a journey whose fixes are all rejected against a pedestrian ceiling starves
-         * the guard despite perfect reception, and turning GPS off there would lose exactly the
-         * journey the cross-check exists to keep. [Motion.Stopped] gives up like [Motion.Unknown], a
-         * standstill being no reason to keep a fruitless search running.
+         * guard's premise — GPS cannot get a fix here — is false. The verdict raises a ground
+         * label's jump ceiling up to the highest ground label's, so only ground faster than that (a
+         * flight) has every fix rejected and starves the guard despite perfect reception; turning
+         * GPS off there would lose the journey the cross-check exists to keep. [Motion.Stopped]
+         * gives up like [Motion.Unknown], a standstill being no reason to keep a fruitless search
+         * running.
          *
          * **Until the search's first fix the window is [firstFixWaitMs]** when that is positive: a fix
          * of any kind ends it, since even one the accuracy gate rejects proves the sky is visible.
