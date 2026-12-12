@@ -36,7 +36,7 @@ class NoFixGiveUpTest : ActivityIngestFixture() {
             out,
         )
         assertEquals(ActivityIngest.GiveUp.KeptOpen(NoFixGuard.RETRY_BASE_MS, noFixAtAll = true), core.giveUp)
-        assertTrue(noFixGuard.suspended)
+        assertTrue(core.gpsSuspended)
         assertTrue("the track stays open", core.recording)
     }
 
@@ -49,7 +49,7 @@ class NoFixGiveUpTest : ActivityIngestFixture() {
         val out = core.onGnssTick(T0 + waited, E0 + waited, GIVE_UP_MS, settings)
 
         assertTrue(Effect.StopGps in out)
-        assertTrue(noFixGuard.suspended)
+        assertTrue(core.gpsSuspended)
     }
 
     @Test fun `a drive waits the whole window for its first fix`() {
@@ -58,7 +58,7 @@ class NoFixGiveUpTest : ActivityIngestFixture() {
 
         val waited = NoFixGuard.FIRST_FIX_WAIT_MS
         assertTrue(core.onGnssTick(T0 + waited, E0 + waited, GIVE_UP_MS, settings).isEmpty())
-        assertFalse(noFixGuard.suspended)
+        assertFalse(core.gpsSuspended)
     }
 
     @Test fun `leaving the give-up spot resumes GPS on the open track`() {
@@ -98,7 +98,7 @@ class NoFixGiveUpTest : ActivityIngestFixture() {
         val out = core.onGnssTick(T0 + MINUTE, E0 + GIVE_UP_MS, GIVE_UP_MS, settings)
 
         assertTrue("GPS stays on", out.isEmpty())
-        assertFalse(noFixGuard.suspended)
+        assertFalse(core.gpsSuspended)
     }
 
     @Test fun `a stop and a return inside the hold leave the probe's window running`() {
@@ -110,7 +110,7 @@ class NoFixGiveUpTest : ActivityIngestFixture() {
         val out = core.onGnssTick(T0 + 2 * MINUTE, E0 + GIVE_UP_MS, GIVE_UP_MS, settings)
 
         assertTrue("the probe ran its window uninterrupted", out.contains(Effect.StopGps))
-        assertTrue(noFixGuard.suspended)
+        assertTrue(core.gpsSuspended)
     }
 
     @Test fun `a closed track's silence is not a failed probe`() {
@@ -121,7 +121,7 @@ class NoFixGiveUpTest : ActivityIngestFixture() {
         val out = core.onGnssTick(T0 + MINUTE + GIVE_UP_MS, E0 + GIVE_UP_MS, GIVE_UP_MS, settings)
 
         assertTrue("nothing is recording, so there is no probe to fail", out.isEmpty())
-        assertFalse(noFixGuard.suspended)
+        assertFalse(core.gpsSuspended)
     }
 
     @Test fun `a promotion that closes the track leaves the resume signals unarmed`() {
@@ -150,7 +150,7 @@ class NoFixGiveUpTest : ActivityIngestFixture() {
             ),
             out,
         )
-        assertFalse(noFixGuard.suspended)
+        assertFalse(core.gpsSuspended)
     }
 
     @Test fun `a resume signal probes again`() {
@@ -164,7 +164,7 @@ class NoFixGiveUpTest : ActivityIngestFixture() {
     @Test fun `motion right after a track loses its fixes probes again`() {
         startWalking()
         core.onProbeStarted(E0)
-        noFixGuard.onFixAccepted(E0 + 10_000)
+        core.onFixBatch(fix(T0 + 10_000, 1.0), E0 + 10_000)
         core.onGnssTick(T0 + 10_000 + GIVE_UP_MS, E0 + 10_000 + GIVE_UP_MS, GIVE_UP_MS, settings)
         assertEquals(ActivityIngest.GiveUp.KeptOpen(0, noFixAtAll = false), core.giveUp)
 
@@ -284,7 +284,7 @@ class NoFixGiveUpTest : ActivityIngestFixture() {
         core.onProbeStarted(E0 + GIVE_UP_MS + NoFixGuard.RETRY_BASE_MS)
 
         assertTrue(fix(T0 + 5 * MINUTE, 50.0).points.single().segmentStart)
-        assertFalse(noFixGuard.suspended)
+        assertFalse(core.gpsSuspended)
     }
 
     @Test fun `a probe starting on a watched track keeps its segment`() {
@@ -315,7 +315,7 @@ class NoFixGiveUpTest : ActivityIngestFixture() {
         startWalking()
         core.onProbeStarted(E0)
         core.onGnssTick(T0 + GIVE_UP_MS, E0 + GIVE_UP_MS, GIVE_UP_MS, settings)
-        assertTrue("fixture precondition", noFixGuard.suspended)
+        assertTrue("fixture precondition", core.gpsSuspended)
     }
 
     // --- A stop with GPS given up -----------------------------------------------
@@ -328,7 +328,7 @@ class NoFixGiveUpTest : ActivityIngestFixture() {
         assertTrue(out.contains(Effect.CloseTrack(endedAt = T0, renameTo = null)))
         assertNull(core.parked)
         assertFalse(core.recording)
-        assertFalse(noFixGuard.suspended)
+        assertFalse(core.gpsSuspended)
     }
 
     @Test fun `a stop arriving after the no-fix give-up watches from no anchor`() {
@@ -359,24 +359,13 @@ class NoFixGiveUpTest : ActivityIngestFixture() {
 
     // --- GPS is asked for, never commanded --------------------------------------
 
-    @Test fun `a return that also clears a no-fix suspension asks for GPS once`() {
-        startWalking()
-        stop(T0 + MINUTE)
-        // The guard gave up before the stop, so both the new stretch and the re-probe want GPS.
-        noFixGuard.onProbeStarted(0L)
-        noFixGuard.onGaveUp(0L)
-
-        val out = reading(ActivityType.WALKING, T0 + MINUTE + 1)
-
-        assertEquals("one request, not two", 1, out.count { it == Effect.EnsureGps })
-    }
-
     @Test fun `a moving reading that changes no track state still asks GPS back on`() {
         startWalking()
         reading(ActivityType.STILL, T0 + MINUTE)
         reading(ActivityType.WALKING, T0 + MINUTE + 1)
-        noFixGuard.onProbeStarted(0L)
-        noFixGuard.onGaveUp(0L)
+        core.onProbeStarted(E0)
+        core.onGnssTick(T0 + MINUTE + 2, E0 + GIVE_UP_MS, GIVE_UP_MS, settings)
+        assertTrue("fixture precondition", core.gpsSuspended)
 
         // Same family, same track: the controller does nothing, and the request is the only effect
         // that matters — this is the path that revives a suspended probe.

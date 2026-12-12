@@ -93,15 +93,14 @@ class ArrivalCloseTest : ActivityIngestFixture() {
             ),
             out,
         )
-        assertFalse("the close winds GPS down, so no resume signals on top", noFixGuard.suspended)
+        assertFalse("the close winds GPS down, so no resume signals on top", core.gpsSuspended)
         assertEquals(ActivityIngest.GiveUp.ClosedUnnamed, core.giveUp)
     }
 
     @Test fun `a give-up closes a trigger-opened track at the last fix it did get`() {
         departure(T0, settings)
         core.onProbeStarted(E0)
-        fix(T0 + MINUTE, eastM = 100.0)
-        noFixGuard.onFixAccepted(E0 + MINUTE)
+        core.onFixBatch(fix(T0 + MINUTE, eastM = 100.0), E0 + MINUTE)
 
         val out =
             core.onGnssTick(T0 + MINUTE + GIVE_UP_MS, E0 + MINUTE + GIVE_UP_MS, GIVE_UP_MS, settings)
@@ -117,7 +116,7 @@ class ArrivalCloseTest : ActivityIngestFixture() {
             ),
             out,
         )
-        assertFalse("the close winds GPS down, so no resume signals on top", noFixGuard.suspended)
+        assertFalse("the close winds GPS down, so no resume signals on top", core.gpsSuspended)
     }
 
     @Test fun `a departure after the arrival asks for a track, watched again`() {

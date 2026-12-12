@@ -19,6 +19,7 @@ import io.github.valeronm.breadcrumb.domain.recording.RecordingAction
 import io.github.valeronm.breadcrumb.domain.recording.StaleReadingOracle
 import io.github.valeronm.breadcrumb.domain.recording.TrackController
 import io.github.valeronm.breadcrumb.domain.timeline.ReadingClock
+import io.github.valeronm.breadcrumb.domain.tracks.IgnoreReason
 import io.github.valeronm.breadcrumb.location.DepartureFence
 import io.github.valeronm.breadcrumb.location.GnssWatch
 import io.github.valeronm.breadcrumb.location.LocationRecordingService
@@ -28,17 +29,16 @@ import io.github.valeronm.breadcrumb.location.LocationRecordingService
  * have a suite of their own; this is the loop that sequences them, which is what decides where
  * tracks begin and end, and it runs off the device for the same reason they do.
  *
- * It owns the two state machines ([ActivityGate], [TrackController]), the reading clock and the
- * deafness bookkeeping — everything that persists across readings. [FixIngest] and [NoFixGuard] are
- * shared with the fix path rather than owned, because both paths move them: a fix feeds the guard
- * and the witness, while an activity change opens and closes the track they accumulate over.
+ * It owns the two state machines ([ActivityGate], [TrackController]), the no-fix guard, the reading
+ * clock and the deafness bookkeeping — everything that persists across readings. [FixIngest] is
+ * shared with the fix path rather than owned, because both paths move it: a fix feeds the witness,
+ * while an activity change opens and closes the track it accumulates over.
  *
  * Callers hold whatever lock they serialize the recorder with; nothing here is thread-safe on its own.
  */
-class ActivityIngest(
-    private val ingest: FixIngest,
-    private val noFixGuard: NoFixGuard,
-) {
+class ActivityIngest(private val ingest: FixIngest) {
+
+    private val noFixGuard = NoFixGuard()
 
     private val gate = ActivityGate(TrackQuality.FOOT_CEILING)
     private val controller = TrackController()
@@ -331,6 +331,29 @@ class ActivityIngest(
         return out
     }
 
+    /** Whether GPS is handed off to the resume signals: a track is open and its probe gave up. */
+    val gpsSuspended: Boolean get() = noFixGuard.suspended
+
+    /**
+     * The racy pre-filter the caller may run outside its lock before [onGnssTick], which alone can
+     * veto the give-up on the movement witness's verdict.
+     */
+    fun giveUpDue(elapsedMs: Long, giveUpMs: Long): Boolean =
+        noFixGuard.shouldGiveUp(elapsedMs, giveUpMs, firstFixWaitMs = firstFixWaitMs)
+
+    /**
+     * A batch the fix path judged, on the guard's monotonic [elapsedMs]. Returns how long the probe
+     * waited when the batch holds its first fix, and null otherwise. Once per batch rather than per
+     * fix: the guard records only *when* a fix last arrived, and a batch's fixes arrive together. A
+     * point ignored as [IgnoreReason.NO_GNSS] has no satellites behind it and ends no wait.
+     */
+    fun onFixBatch(ingested: Ingested, elapsedMs: Long): Long? {
+        val sawSky = ingested.points.any { it.ignoreReason != IgnoreReason.NO_GNSS.code }
+        val waitedMs = if (sawSky) noFixGuard.onFixReceived(elapsedMs) else null
+        if (ingested.accepted > 0) noFixGuard.onFixAccepted(elapsedMs)
+        return waitedMs
+    }
+
     /** A GPS request is starting; after a no-fix suspension nothing watched the ground since the last fix. */
     fun onProbeStarted(elapsedMs: Long) {
         if (noFixGuard.suspended) ingest.markSegmentStart()
@@ -457,7 +480,7 @@ class ActivityIngest(
         out += Effect.StartDepartureProbe(DepartureTriggers.MOTION_INTERVAL_MS, DepartureTriggers.MOTION_WINDOW_MS)
     }
 
-    val firstFixWaitMs: Long get() = NoFixGuard.firstFixWaitFor(ingest.openTrackActivity)
+    private val firstFixWaitMs: Long get() = NoFixGuard.firstFixWaitFor(ingest.openTrackActivity)
 
     /** Disarming: close whatever is open, without a publish — the caller resets the status wholesale. */
     fun closeOpenTrack(nowMs: Long): List<Effect> = ArrayList<Effect>().also { close(nowMs, it) }

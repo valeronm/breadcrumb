@@ -7,7 +7,6 @@ import io.github.valeronm.breadcrumb.domain.ORIGIN_LAT
 import io.github.valeronm.breadcrumb.domain.flatDistance
 import io.github.valeronm.breadcrumb.domain.lonAt
 import io.github.valeronm.breadcrumb.domain.recording.Motion
-import io.github.valeronm.breadcrumb.domain.recording.NoFixGuard
 import io.github.valeronm.breadcrumb.domain.tracks.KeepRule
 import io.github.valeronm.breadcrumb.domain.tracks.Speed
 
@@ -22,8 +21,7 @@ import io.github.valeronm.breadcrumb.domain.tracks.Speed
 abstract class ActivityIngestFixture {
 
     protected val ingest = FixIngest(flatDistance)
-    protected val noFixGuard = NoFixGuard()
-    protected val core = ActivityIngest(ingest, noFixGuard)
+    protected val core = ActivityIngest(ingest)
 
     protected val signalBurst = Effect.StartDepartureProbe(
         DepartureTriggers.MOTION_INTERVAL_MS,

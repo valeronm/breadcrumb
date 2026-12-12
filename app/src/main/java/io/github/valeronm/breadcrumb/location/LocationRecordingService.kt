@@ -27,7 +27,6 @@ import io.github.valeronm.breadcrumb.domain.MeasuredPosition
 import io.github.valeronm.breadcrumb.domain.recording.DepartureWatch
 import io.github.valeronm.breadcrumb.domain.recording.Motion
 import io.github.valeronm.breadcrumb.domain.recording.MovementConfirmer
-import io.github.valeronm.breadcrumb.domain.recording.NoFixGuard
 import io.github.valeronm.breadcrumb.domain.recording.RecordCardState
 import io.github.valeronm.breadcrumb.domain.recording.recordCardState
 import io.github.valeronm.breadcrumb.domain.recording.recorderText
@@ -107,20 +106,15 @@ class LocationRecordingService : Service() {
     // [startLocationUpdates] included (always reached through a withContext from inside the lock).
     private val ingest = FixIngest(AndroidDistance)
 
-    // The no-fix give-up guard's decisions (when to give up, backoff gating, what a resume signal
-    // means) live in the pure [NoFixGuard]; this service owns only the side effects — GPS on/off,
-    // the significant-motion sensor, and the passive listener, all further down. Guard state is
-    // touched under [mutex] except the benign racy pre-check in [maybeGiveUpOnNoFix]. Declared here
-    // because both paths move it, and [core] below reads it at construction.
-    private val noFixGuard = NoFixGuard()
-
     private val geoid by lazy { GeoidModel.of(this) }
 
     // The activity path, likewise Android-free: readings in, [Effect]s out. It owns the gate that
     // debounces raw readings into a trusted activity, the controller that turns those into track
-    // lifecycle decisions, and the deafness bookkeeping. This service performs what it decides and
-    // nothing more — see [dispatch], which is the only place those effects are carried out.
-    private val core = ActivityIngest(ingest, noFixGuard)
+    // lifecycle decisions, the no-fix give-up guard, and the deafness bookkeeping. This service
+    // performs what it decides and nothing more — see [dispatch], which is the only place those
+    // effects are carried out. Touched under [mutex] except the benign racy pre-check in
+    // [maybeGiveUpOnNoFix].
+    private val core = ActivityIngest(ingest)
 
     // Set while the service is armed; duplicate ACTION_STARTs while armed are no-ops.
     @Volatile private var armed = false
@@ -763,14 +757,7 @@ class LocationRecordingService : Service() {
      */
     private fun maybeGiveUpOnNoFix() {
         val giveUpMs = Settings.gpsGiveUpSec(this) * 1000L
-        // The un-vetoed check is the cheap racy pre-filter; the veto needs the verdict, and the
-        // verdict needs the lock.
-        val waitMs = core.firstFixWaitMs
-        if (gpsListener == null ||
-            !noFixGuard.shouldGiveUp(SystemClock.elapsedRealtime(), giveUpMs, firstFixWaitMs = waitMs)
-        ) {
-            return
-        }
+        if (gpsListener == null || !core.giveUpDue(SystemClock.elapsedRealtime(), giveUpMs)) return
         launchArmed("no-fix give-up") {
             // GPS is this service's own resource, so its own guard; whether the recording rules
             // the give-up out is the recorder's, and [ActivityIngest.onGnssTick] keeps it.
@@ -931,15 +918,9 @@ class LocationRecordingService : Service() {
                 DebugLog.i(TAG, "fix dropped — no recent GNSS backing (acc=${point.accuracy})")
             }
         }
-        // Once per batch rather than per accepted fix: the guard only records *when* a fix last
-        // arrived, and a batch's fixes are delivered together.
-        // A position with no satellites behind it is the platform's invention, not a view of the sky.
-        if (ingested.points.any { it.ignoreReason != IgnoreReason.NO_GNSS.code }) {
-            noFixGuard.onFixReceived(SystemClock.elapsedRealtime())?.let { waitedMs ->
-                DebugLog.i(TAG, "no-fix guard: first fix after ${waitedMs / 1000}s")
-            }
+        core.onFixBatch(ingested, SystemClock.elapsedRealtime())?.let { waitedMs ->
+            DebugLog.i(TAG, "no-fix guard: first fix after ${waitedMs / 1000}s")
         }
-        if (ingested.accepted > 0) noFixGuard.onFixAccepted(SystemClock.elapsedRealtime())
         // The only database write of the hot path: the points themselves. The track row is not
         // touched — a write to `tracks` per fix would wake every timeline query once a second (see
         // [TrackDao]), for a row nothing reads while the track is open. Its aggregates are computed
@@ -960,7 +941,7 @@ class LocationRecordingService : Service() {
     private fun publishStatus(motion: Motion? = null) {
         val activity = ingest.displayActivity(core.confirmed, motion ?: core.motionVerdict(now()))
         val rec = activity.recording
-        val suspended = rec && noFixGuard.suspended
+        val suspended = rec && core.gpsSuspended
         // Held in locals because the notification below is classified from the very same values the
         // UI receives — two surfaces reading one set of inputs, not each sampling its own.
         val points = if (rec) ingest.pointCount else 0

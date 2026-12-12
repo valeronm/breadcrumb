@@ -45,20 +45,20 @@ class DepartureTriggerTest : ActivityIngestFixture() {
     @Test fun `each trigger is armed only when it is switched on`() {
         assertEquals(
             listOf(Effect.ArmDepartureFence(from = null), anchorBurst),
-            ActivityIngest(ingest, noFixGuard).onArmed(T0, triggers(fence = true)),
+            ActivityIngest(ingest).onArmed(T0, triggers(fence = true)),
         )
         assertEquals(
             listOf(Effect.StartDepartureProbe(DepartureTriggers.CONTINUOUS_INTERVAL_MS, durationMs = 0)),
-            ActivityIngest(ingest, noFixGuard).onArmed(T0, triggers(continuous = true)),
+            ActivityIngest(ingest).onArmed(T0, triggers(continuous = true)),
         )
         assertEquals(
             listOf(anchorBurst, Effect.ArmSignificantMotion),
-            ActivityIngest(ingest, noFixGuard).onArmed(T0, triggers(motion = true)),
+            ActivityIngest(ingest).onArmed(T0, triggers(motion = true)),
         )
-        assertEquals(listOf(anchorBurst), ActivityIngest(ingest, noFixGuard).onArmed(T0, triggers(wifi = true)))
+        assertEquals(listOf(anchorBurst), ActivityIngest(ingest).onArmed(T0, triggers(wifi = true)))
         // Every trigger off is a recorder that will not notice a departure at all — which is the
         // user's to choose, and must not quietly leave one of them running.
-        assertTrue(ActivityIngest(ingest, noFixGuard).onArmed(T0, triggers()).isEmpty())
+        assertTrue(ActivityIngest(ingest).onArmed(T0, triggers()).isEmpty())
     }
 
     @Test fun `a stop arms the fence at the last good fix`() {
