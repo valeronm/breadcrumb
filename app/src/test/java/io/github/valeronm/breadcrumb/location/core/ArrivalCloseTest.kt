@@ -71,17 +71,16 @@ class ArrivalCloseTest : ActivityIngestFixture() {
         assertGroundNeverCloses()
     }
 
-    @Test fun `a probe that never got a fix closes the track its departure opened`() {
+    @Test fun `a probe that never got a fix ends its departure with nothing to close`() {
         departure(T0, settings)
         core.onSearchStarted(E0)
 
         val out = core.onGnssTick(T0 + GIVE_UP_MS, E0 + GIVE_UP_MS, GIVE_UP_MS, settings)
 
-        assertFalse(core.recording)
+        assertFalse(core.underWay)
         assertEquals(
             listOf(
                 Effect.StopGps,
-                Effect.CloseTrack(endedAt = T0 + GIVE_UP_MS, renameTo = null),
                 // The burst below is what anchors the next watch, there being no fix to arm on.
                 Effect.ArmDepartureFence(null),
                 Effect.StartDepartureProbe(
@@ -93,7 +92,7 @@ class ArrivalCloseTest : ActivityIngestFixture() {
             ),
             out,
         )
-        assertFalse("the close winds GPS down, so no resume signals on top", core.gpsSuspended)
+        assertFalse("the end winds GPS down, so no resume signals on top", core.gpsSuspended)
         assertEquals(ActivityIngest.GiveUp.ClosedUnnamed, core.giveUp)
     }
 
@@ -119,7 +118,7 @@ class ArrivalCloseTest : ActivityIngestFixture() {
         assertFalse("the close winds GPS down, so no resume signals on top", core.gpsSuspended)
     }
 
-    @Test fun `a departure after the arrival asks for a track, watched again`() {
+    @Test fun `a departure after the arrival asks for GPS, watched again`() {
         departure(T0, settings)
         val provenAt = standstill(T0 + 10 * MINUTE, eastM = 500.0)
         arrivalTick(provenAt)
@@ -131,10 +130,7 @@ class ArrivalCloseTest : ActivityIngestFixture() {
 
         val out = departure(firedAt + MINUTE, settings)
         assertTrue("nothing left to close", out.none { it is Effect.CloseTrack })
-        assertEquals(
-            ActivityType.UNKNOWN,
-            out.filterIsInstance<Effect.OpenTrack>().single().activity,
-        )
+        assertTrue(Effect.EnsureGps in out)
         // The opener's provenance follows the new stretch, and the fire spent the old standstill:
         // arriving again takes a full fresh floor.
         assertTrue(core.watchingArrival)

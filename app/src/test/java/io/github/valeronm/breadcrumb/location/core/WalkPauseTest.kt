@@ -153,8 +153,8 @@ class WalkPauseTest : ActivityIngestFixture() {
                 timestamp = T0 + s * 1000L,
             )
         }
-        core.onReading(ActivityType.WALKING, at, at, REGISTRATION, settings)
-        core.onTrackResolved(ActivityType.WALKING, stitched = true, points = stored)
+        reading(ActivityType.WALKING, at)
+        fix(at, WALKING.mps * 60, stitched = true, stored = stored)
     }
 
     /**

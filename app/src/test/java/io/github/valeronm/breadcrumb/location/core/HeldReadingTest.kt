@@ -246,14 +246,14 @@ class HeldReadingTest : ActivityIngestFixture() {
 
         val out = core.onMotion(Motion.Moving(WALKING), T0 + 40_000, settings)
 
-        assertTrue("the walk opens its own track", out.any { it is Effect.OpenTrack })
+        assertTrue("the walk closes the drive", out.any { it is Effect.CloseTrack })
         assertEquals(ActivityType.WALKING, core.confirmed)
     }
 
     @Test fun `a walk beginning from a standstill is never delayed`() {
         val out = reading(ActivityType.WALKING, T0)
 
-        assertTrue(out.any { it is Effect.OpenTrack })
+        assertTrue(Effect.EnsureGps in out)
         assertNull(core.parked)
     }
 
@@ -273,7 +273,7 @@ class HeldReadingTest : ActivityIngestFixture() {
 
         assertNull("nothing is held", core.parked)
         assertTrue("the drive is closed", out.any { it is Effect.CloseTrack })
-        assertTrue("and a foot track opened in its place", out.any { it is Effect.OpenTrack })
+        assertTrue("and GPS searches for the walk in its place", Effect.EnsureGps in out)
     }
 
     private companion object {

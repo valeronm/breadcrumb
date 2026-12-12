@@ -30,10 +30,11 @@ import io.github.valeronm.breadcrumb.location.LocationRecordingService
  * have a suite of their own; this is the loop that sequences them, which is what decides where
  * tracks begin and end, and it runs off the device for the same reason they do.
  *
- * It owns the two state machines ([ActivityGate], and [TrackController], whose open track carries
- * its [Gps]), the reading clock and the deafness bookkeeping — everything that persists across
- * readings. [FixIngest] is shared with the fix path rather than owned, because both paths move it:
- * a fix feeds the witness, while an activity change opens and closes the track it accumulates over.
+ * It owns the two state machines ([ActivityGate], and [TrackController], whose stretch under way
+ * carries its [Gps]), the reading clock and the deafness bookkeeping — everything that persists
+ * across readings. [FixIngest] is shared with the fix path rather than owned, because both paths
+ * move it: a fix feeds the witness, while an activity change starts the wait for a track's first
+ * fix and closes the track it accumulates over.
  *
  * Callers hold whatever lock they serialize the recorder with; nothing here is thread-safe on its own.
  */
@@ -94,17 +95,17 @@ class ActivityIngest(private val ingest: FixIngest) {
 
     /** Whether a track is open. The phase itself is nobody's business outside this file. */
     val recording: Boolean get() = controller.phase is TrackController.Phase.Recording
+
+    /** Whether a stretch of movement is under way: GPS asked for, with or without its track yet. */
+    val underWay: Boolean get() = controller.phase is TrackController.Phase.UnderWay
     val deaf: Boolean get() = deafnessWarning.warned
 
     /**
-     * Whether the arrival watch has anything to judge: a track recording live that no reading has
+     * Whether the arrival watch has anything to judge: a stretch under way that no reading has
      * named ([ActivityType.UNKNOWN], which [ActivityInterpreter] never forwards). Read off-mutex by
      * the service as a cheap racy pre-filter, like [parked]; [onArrivalTick] re-checks.
      */
-    val watchingArrival: Boolean get() = recordingActivity == ActivityType.UNKNOWN
-
-    private val recordingActivity: ActivityType?
-        get() = (controller.phase as? TrackController.Phase.Recording)?.activity
+    val watchingArrival: Boolean get() = controller.activity == ActivityType.UNKNOWN
 
     /** When the standstill behind the last arrival close began — for the dispatcher's log. */
     var arrivalStoppedSinceMs: Long = 0L
@@ -114,7 +115,7 @@ class ActivityIngest(private val ingest: FixIngest) {
     var giveUp: GiveUp? = null
         private set
 
-    /** Whether the last [onResumeSignal] restarted the open track's wait for its first fix. */
+    /** Whether the last [onResumeSignal] restarted the wait for a first fix. */
     var firstFixWaitRestarted: Boolean = false
         private set
 
@@ -169,7 +170,7 @@ class ActivityIngest(private val ingest: FixIngest) {
         if (gps is Gps.Suspended) return StopPolicy.LAND
         val outlast = settings.waitOutWalkPauses &&
             settings.stitchWindowMs > 0 &&
-            recordingActivity?.trackGroup == TrackGroup.FOOT &&
+            controller.activity?.trackGroup == TrackGroup.FOOT &&
             ingest.trackClearsKeepBar(settings.keep)
         return if (outlast) StopPolicy.OUTLAST else StopPolicy.CORROBORATE
     }
@@ -198,8 +199,8 @@ class ActivityIngest(private val ingest: FixIngest) {
     }
 
     /**
-     * The arm-time snapshot, applied like [onReading] while nothing is recording and dropped after
-     * the preamble otherwise: a departure trigger can open a track before it lands, and a raw
+     * The arm-time snapshot, applied like [onReading] while nothing is under way and dropped after
+     * the preamble otherwise: a departure trigger can start a stretch before it lands, and a raw
      * classifier sample ([ActivityInterpreter.interpretSnapshot]) is no ground to name or close one on.
      */
     fun onSnapshot(
@@ -209,7 +210,7 @@ class ActivityIngest(private val ingest: FixIngest) {
         registration: Registration,
         settings: ActivitySettings,
     ): List<Effect> {
-        if (!recording) return onReading(raw, eventTimeMs, nowMs, registration, settings)
+        if (!underWay) return onReading(raw, eventTimeMs, nowMs, registration, settings)
         return ArrayList<Effect>().also { intake(eventTimeMs, nowMs, registration, it) }
     }
 
@@ -234,20 +235,19 @@ class ActivityIngest(private val ingest: FixIngest) {
 
     /**
      * The phone has left where it last stopped, on evidence that is not Play Services' — the
-     * departure fence, or the coarse probe ([onProbeFix]). **Opens a track on the trigger alone**:
-     * there is no walking-valid speed to
-     * gate on (settling GPS drifts at a walking pace), and the shipped witness is a *carrier*
-     * detector by construction, so gating here would quietly make this vehicle-only. Over-recording
-     * is what `EdgeStayDetector` trims and `KeepRule` discards; under-recording is not repairable at
-     * all, which is the whole trade.
+     * departure fence, or the coarse probe ([onProbeFix]). **Starts a stretch on the trigger alone**:
+     * there is no walking-valid speed to gate on (settling GPS drifts at a walking pace), and the
+     * shipped witness is a *carrier* detector by construction, so gating here would quietly make
+     * this vehicle-only. Over-recording is what `EdgeStayDetector` trims and `KeepRule` discards;
+     * under-recording is not repairable at all, which is the whole trade.
      *
-     * Empty while a track is already running with GPS on — something got there first, and a second
-     * opinion about a journey under way is not news. With GPS given up on the open track, leaving the
-     * spot it gave up at resumes GPS on that track instead. The activity is [ActivityType.UNKNOWN]:
+     * Empty while a stretch is already under way with GPS on — something got there first, and a
+     * second opinion about a journey under way is not news. With GPS given up on that stretch,
+     * leaving the spot it gave up at resumes GPS instead. The activity is [ActivityType.UNKNOWN]:
      * the trigger knows the ground moved and nothing about what carried it.
      */
     fun onDeparture(nowMs: Long, settings: ActivitySettings): List<Effect> {
-        if (recording) return if (gps is Gps.Suspended) resumed() else emptyList()
+        if (underWay) return if (gps is Gps.Suspended) resumed() else emptyList()
         val out = ArrayList<Effect>()
         // Without the adopt, the STILL that ends this journey is no change at all.
         adoptAndApply(ActivityType.UNKNOWN, nowMs, settings, out)
@@ -297,10 +297,10 @@ class ActivityIngest(private val ingest: FixIngest) {
         settings: ActivitySettings,
     ): List<Effect> {
         giveUp = null
-        // The phase is what says a track exists, as it is in [close] — not the id the dispatcher
-        // holds, which after a failed insert says the opposite and would hold the give-up off for
-        // the rest of the outing.
-        if (!recording) return emptyList()
+        // The phase is what says a stretch is under way, as it is in [close] — not the id the
+        // dispatcher holds, which after a failed insert says the opposite and would hold the give-up
+        // off for the rest of the outing.
+        if (!underWay) return emptyList()
         val motion = motionVerdict(nowMs)
         val running = gps as? Gps.Running ?: return emptyList()
         if (!running.shouldGiveUp(elapsedMs, giveUpMs, motion, firstFixWaitMs)) return emptyList()
@@ -309,13 +309,13 @@ class ActivityIngest(private val ingest: FixIngest) {
         val out = ArrayList(applyReleased(gate.onMotion(motion) ?: gate.releaseHeld(), nowMs, settings))
         // The promotion may have closed the track, which stops GPS and re-arms the cheap signals on
         // its own way down. Asked of the phase rather than of the effects, since it is the same
-        // question [close] answers: nothing is recording, so there is nothing left to wind down.
-        if (!recording) {
+        // question [close] answers: nothing is under way, so there is nothing left to wind down.
+        if (!underWay) {
             giveUp = GiveUp.ClosedByRelease
             return out
         }
         // The give-up says the ground cannot be measured, and the reporter that stayed silent
-        // through the departure owes this track no stop, so nothing is left for it to wait for.
+        // through the departure owes this stretch no stop, so nothing is left for it to wait for.
         if (watchingArrival) {
             giveUp = GiveUp.ClosedUnnamed
             adoptAndApply(ActivityType.STILL, nowMs, settings, out)
@@ -336,7 +336,7 @@ class ActivityIngest(private val ingest: FixIngest) {
         return out
     }
 
-    /** Whether GPS is handed off to the resume signals: a track is open and its search gave up. */
+    /** Whether GPS is handed off to the resume signals: a stretch is under way and its search gave up. */
     val gpsSuspended: Boolean get() = gps is Gps.Suspended
 
     private val gps: Gps? get() = controller.gps
@@ -348,32 +348,70 @@ class ActivityIngest(private val ingest: FixIngest) {
     fun giveUpDue(elapsedMs: Long, giveUpMs: Long): Boolean =
         (gps as? Gps.Running)?.shouldGiveUp(elapsedMs, giveUpMs, firstFixWaitMs = firstFixWaitMs) == true
 
-    /** What a batch of fixes came to, and how long the search waited when it held the first fix. */
-    data class FixBatch(val ingested: Ingested, val firstFixWaitedMs: Long?)
+    /**
+     * What a batch of fixes came to: the [points] to write to the open track, the [effects] the
+     * dispatcher owes the batch, the witness's [motion] verdict as of its last fix, the accuracies
+     * of the fixes dropped for want of satellites behind them, and how long the search waited when
+     * it held the first fix.
+     */
+    data class FixBatch(
+        val points: List<TrackPoint>,
+        val effects: List<Effect>,
+        val motion: Motion,
+        val noGnssAccuraciesM: List<Float?>,
+        val firstFixWaitedMs: Long?,
+    )
+
+    /** One delivery from the location request: its [fixes], and the sensors and monotonic clock as it arrived. */
+    data class FixDelivery(
+        val fixes: List<Fix>,
+        val readings: SensorReadings,
+        val elapsedMs: Long,
+    )
 
     /**
-     * A batch of fixes for the open track [trackId], judged by the fix path against this gate and
-     * fed to the search on the monotonic [elapsedMs].
+     * A [delivery] of fixes, for the open track [trackId] when there is one, judged by the fix path
+     * against this gate and fed to the search.
      */
     fun onFixes(
-        trackId: Long,
-        fixes: List<Fix>,
+        trackId: Long?,
+        delivery: FixDelivery,
         settings: IngestSettings,
-        readings: SensorReadings,
-        elapsedMs: Long,
+        stitchWindowMs: Long,
     ): FixBatch {
+        val phase = controller.phase
+        // Idle hears only a delivery outliving its request, and a phase recording with no row is the
+        // torn dispatch [Effect] describes: neither has a track these fixes could belong to.
+        if (phase == TrackController.Phase.Idle || (phase is TrackController.Phase.Recording && trackId == null)) {
+            return FixBatch(emptyList(), emptyList(), Motion.Unknown, emptyList(), null)
+        }
         val ingested = ingest.onFixes(
-            trackId = trackId,
-            fixes = fixes,
+            trackId = trackId ?: NO_TRACK,
+            fixes = delivery.fixes,
             // The *stop* specifically: carrier evidence counts time a STILL sat parked under moving
             // ground, and a parked walking reading would credit body-still time for a reading saying
             // the opposite.
             gate = GateState(gate.confirmed, stillParked = gate.parked == ActivityType.STILL),
             settings = settings,
-            readings = readings,
+            readings = delivery.readings,
         )
-        return FixBatch(ingested, onSearchFed(ingested, elapsedMs))
+        val waitedMs = onSearchFed(ingested, delivery.elapsedMs)
+        val noGnss = ingested.points.filter { it.ignoreReason == IgnoreReason.NO_GNSS.code }.map { it.accuracy }
+        if (phase !is TrackController.Phase.Ready) {
+            return FixBatch(ingested.points, emptyList(), ingested.motion, noGnss, waitedMs)
+        }
+        // The track starts at its first good fix, which the finished track's clock also starts at;
+        // the fixes before it are no part of any track.
+        val first = ingested.points.indexOfFirst { !it.ignored }
+        if (first < 0) return FixBatch(emptyList(), emptyList(), ingested.motion, noGnss, waitedMs)
+        opening = ingested.points.drop(first)
+        controller.onRecording(phase.activity)
+        val open = Effect.OpenTrack(phase.activity, opening.first().timestamp, stitchWindowMs)
+        return FixBatch(emptyList(), listOf(open), ingested.motion, noGnss, waitedMs)
     }
+
+    // The fixes that opened a track, held from the batch until [onTrackResolved] names their row.
+    private var opening: List<TrackPoint> = emptyList()
 
     /**
      * Once per batch rather than per fix: the search records only *when* a fix last arrived, and a
@@ -392,7 +430,7 @@ class ActivityIngest(private val ingest: FixIngest) {
 
     /** A GPS request is starting; after a no-fix suspension nothing watched the ground since the last fix. */
     fun onSearchStarted(elapsedMs: Long) {
-        if (gps is Gps.Suspended) ingest.markSegmentStart()
+        if (recording && gps is Gps.Suspended) ingest.markSegmentStart()
         controller.updateGps { it.searchStarted(elapsedMs) }
     }
 
@@ -485,9 +523,9 @@ class ActivityIngest(private val ingest: FixIngest) {
             }
             return resumed()
         }
-        // A running track already has the ground under continuous observation at a resolution a
+        // A stretch under way already has the ground under continuous observation at a resolution a
         // burst could not improve on.
-        if (recording) {
+        if (underWay) {
             if (signal == ResumeSignal.WIFI_LOST) {
                 gps?.restartedWait(elapsedMs, firstFixWaitMs)?.let { restarted ->
                     controller.updateGps { restarted }
@@ -520,7 +558,8 @@ class ActivityIngest(private val ingest: FixIngest) {
         out += Effect.StartDepartureProbe(DepartureTriggers.MOTION_INTERVAL_MS, DepartureTriggers.MOTION_WINDOW_MS)
     }
 
-    private val firstFixWaitMs: Long get() = NoFixGuard.firstFixWaitFor(ingest.openTrackActivity)
+    private val firstFixWaitMs: Long
+        get() = NoFixGuard.firstFixWaitFor(ingest.openTrackActivity ?: controller.activity)
 
     /** Disarming: close whatever is open, without a publish — the caller resets the status wholesale. */
     fun closeOpenTrack(nowMs: Long): List<Effect> = ArrayList<Effect>().also { close(nowMs, it) }
@@ -603,8 +642,8 @@ class ActivityIngest(private val ingest: FixIngest) {
 
     /**
      * The apply tail: a confirmed activity change becomes a track action and its effects. [nowMs] is
-     * when it is being applied, and stamps the track rows — a reading drained late out of Doze opens
-     * and closes tracks at the wall clock.
+     * when it is being applied, and stamps the closes that end at no fix — a reading drained late
+     * out of Doze closes tracks at the wall clock.
      *
      * The change's *own* time is deliberately not passed: whether a returning stretch continues the
      * last track is measured against that track's last recorded point, so a stop applied an hour
@@ -628,8 +667,10 @@ class ActivityIngest(private val ingest: FixIngest) {
                 // A cross-family switch ends the track where the recorder stands, not at its last
                 // fix: the phone is demonstrably still moving, so there is no overrun to trim back.
                 close(nowMs, out)
-                open(action.activity, nowMs, settings, out)
+                open(action.activity, out)
             }
+
+            is RecordingAction.Await -> controller.onReady(action.activity)
 
             is RecordingAction.ContinueSameTrack -> controller.onRecording(action.activity)
 
@@ -651,7 +692,8 @@ class ActivityIngest(private val ingest: FixIngest) {
     /**
      * A trusted stop. The track **closes** — for the reader it is finished, and it reaches the
      * timeline with its stats and its stays — and the recorder starts watching for the next
-     * departure from where the phone is standing.
+     * departure from where the phone is standing. A stretch still waiting for its first good fix has
+     * no track to close and just ends.
      *
      * Nothing is kept against the chance that the stop was premature. Whether the next stretch of
      * movement belongs to this track is asked of the stored history when it arrives
@@ -756,23 +798,22 @@ class ActivityIngest(private val ingest: FixIngest) {
         }
 
     /**
-     * Ask for a track to record [activity] into. Which one that turns out to be is the dispatcher's
-     * to resolve — the last track if the stored history says this stretch continues it, a fresh row
-     * otherwise — so everything that depends on the answer waits for [onTrackResolved].
+     * Wait for a first good fix, at which [onFixes] opens a track for [activity]. Which track that
+     * turns out to be is the dispatcher's to resolve — the last track if the stored history says
+     * this stretch continues it, a fresh row otherwise — so everything that depends on the answer
+     * waits for [onTrackResolved].
      *
      * Stops watching for departures: one has happened, or something else got there first, and the
      * ground is now under continuous observation at a resolution no probe could improve on. Not
      * merely tidy — the fence would otherwise stay armed on the last stop's anchor for the whole
      * track, and a standing probe would keep asking for positions alongside a live GPS request.
      */
-    private fun open(
-        activity: ActivityType,
-        startedAt: Long,
-        settings: ActivitySettings,
-        out: MutableList<Effect>,
-    ) {
-        controller.onRecording(activity)
-        out += Effect.OpenTrack(activity, startedAt, settings.stitchWindowMs)
+    private fun open(activity: ActivityType, out: MutableList<Effect>) {
+        controller.onReady(activity)
+        ingest.onReady()
+        // Any standstill the arrival watch had accumulated ended when this stretch began; a new
+        // arrival needs the full floor of fresh evidence.
+        arrival.reset()
         startGps(out)
     }
 
@@ -782,17 +823,22 @@ class ActivityIngest(private val ingest: FixIngest) {
      * both the fix ceilings and the finish's own rename verdict have to read.
      *
      * The core cannot answer this itself: whether a stretch continues the last track is decided
-     * against the stored history at dispatch. [stitched] says it did, which is what owes the next fix
-     * a segment break — marked here rather than where the track was asked for, since
-     * [FixIngest.onTrackOpened] clears the pending mark. [points] are the fixes the row already
-     * holds.
+     * against the stored history at dispatch. [stitched] says it did, which owes the first fix of
+     * this stretch a segment break. [points] are the fixes the row already holds. Returns the fixes
+     * that opened the track, stamped for row [trackId], for the dispatcher to write.
      */
-    fun onTrackResolved(label: ActivityType, stitched: Boolean, points: List<TrackPoint> = emptyList()) {
-        ingest.onTrackOpened(label, points)
-        // Any standstill the arrival watch had accumulated ended when this stretch began; a new
-        // arrival needs the full floor of fresh evidence.
-        arrival.reset()
-        if (stitched) ingest.markSegmentStart()
+    fun onTrackResolved(
+        trackId: Long,
+        label: ActivityType,
+        stitched: Boolean,
+        points: List<TrackPoint> = emptyList(),
+    ): List<TrackPoint> {
+        val written = opening.mapIndexed { i, point ->
+            point.copy(trackId = trackId, segmentStart = point.segmentStart || (stitched && i == 0))
+        }
+        opening = emptyList()
+        ingest.onTrackOpened(label, points + written)
+        return written
     }
 
     /**
@@ -804,7 +850,11 @@ class ActivityIngest(private val ingest: FixIngest) {
      */
     private fun close(endedAt: Long, out: MutableList<Effect>) {
         out += Effect.StopGps
-        if (!recording) return
+        if (!recording) {
+            // A stretch that found no good fix has no row to finish.
+            controller.onClosed()
+            return
+        }
         // The evidence verdict travels into the finish transaction: which labels rename, and to what,
         // is the domain's decision (CarrierEvidence.renameFor) — a proven carried journey on a foot
         // label finishes as "Moving" with its warm-up jump flags restored. The evidence is restarted
@@ -822,14 +872,18 @@ class ActivityIngest(private val ingest: FixIngest) {
          */
         data class KeptOpen(val retryGatedMs: Long, val noFixAtAll: Boolean) : GiveUp
 
-        /** The held reading the give-up let through ended the track. */
+        /** The held reading the give-up let through ended the stretch. */
         data object ClosedByRelease : GiveUp
 
-        /** No reading had named the track, and nothing was left to measure it with. */
+        /** No reading had named the stretch, and nothing was left to measure it with. */
         data object ClosedUnnamed : GiveUp
     }
 
     companion object {
+        // What a waiting stretch's fixes are judged under until their row exists; [onTrackResolved]
+        // stamps the real one.
+        private const val NO_TRACK = 0L
+
         // A false departure with GPS given up on the open track costs one more GPS search rather
         // than a track. Standstill wander clears the combined error by this much on about one
         // give-up in twenty-five.

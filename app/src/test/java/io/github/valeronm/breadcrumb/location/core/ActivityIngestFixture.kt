@@ -1,6 +1,7 @@
 package io.github.valeronm.breadcrumb.location.core
 
 import io.github.valeronm.breadcrumb.data.Settings
+import io.github.valeronm.breadcrumb.data.db.TrackPoint
 import io.github.valeronm.breadcrumb.domain.ActivityType
 import io.github.valeronm.breadcrumb.domain.MeasuredPosition
 import io.github.valeronm.breadcrumb.domain.ORIGIN_LAT
@@ -46,11 +47,36 @@ abstract class ActivityIngestFixture {
      * Always an insert, never a continuation: what the repository would have answered is
      * `StitchRule`'s question and has its own suite, so nothing here needs a database to guess it.
      */
-    protected fun resolved(effects: List<Effect>): List<Effect> = effects.also {
+    protected fun resolved(
+        effects: List<Effect>,
+        stitched: Boolean = false,
+        stored: List<TrackPoint> = emptyList(),
+    ): List<Effect> = effects.also {
         for (effect in it) {
-            if (effect is Effect.OpenTrack) core.onTrackResolved(effect.activity, stitched = false)
+            when (effect) {
+                is Effect.OpenTrack -> {
+                    openTrackId = TRACK_ID
+                    openingPoints = core.onTrackResolved(TRACK_ID, effect.activity, stitched, stored)
+                }
+
+                is Effect.CloseTrack -> openTrackId = null
+
+                else -> Unit
+            }
         }
     }
+
+    /** The row the dispatcher holds open, as [resolved] answered it. */
+    protected var openTrackId: Long? = null
+        private set
+
+    /** What the last resolved open handed back to be written to its row. */
+    protected var openingPoints: List<TrackPoint> = emptyList()
+        private set
+
+    /** The activity a batch's open asked for, or null when it opened nothing. */
+    protected fun openedBy(batch: ActivityIngest.FixBatch): ActivityType? =
+        batch.effects.filterIsInstance<Effect.OpenTrack>().singleOrNull()?.activity
 
     /** A reading whose event time is its apply time — the ordinary live delivery. */
     protected fun reading(
@@ -87,31 +113,40 @@ abstract class ActivityIngestFixture {
      * Feeds one fix through [ActivityIngest.onFixes], so the track has a last-good point to end at
      * and the GPS search is fed. One less accurate than the gate allows is stored as ignored.
      */
-    protected fun fix(atMs: Long, eastM: Double, accuracyM: Float = 5f): ActivityIngest.FixBatch =
+    protected fun fix(
+        atMs: Long,
+        eastM: Double,
+        accuracyM: Float = 5f,
+        stitched: Boolean = false,
+        stored: List<TrackPoint> = emptyList(),
+    ): ActivityIngest.FixBatch =
         core.onFixes(
-            trackId = 1L,
-            fixes = listOf(
-                Fix(
-                    latitude = ORIGIN_LAT,
-                    longitude = lonAt(eastM),
-                    altitude = null,
-                    accuracy = accuracyM,
-                    speed = null,
-                    bearing = null,
-                    timeMs = atMs,
-                    verticalAccuracy = null,
-                    speedAccuracy = null,
-                    bearingAccuracy = null,
-                    elapsedRealtimeMs = atMs,
+            trackId = openTrackId,
+            delivery = ActivityIngest.FixDelivery(
+                fixes = listOf(
+                    Fix(
+                        latitude = ORIGIN_LAT,
+                        longitude = lonAt(eastM),
+                        altitude = null,
+                        accuracy = accuracyM,
+                        speed = null,
+                        bearing = null,
+                        timeMs = atMs,
+                        verticalAccuracy = null,
+                        speedAccuracy = null,
+                        bearingAccuracy = null,
+                        elapsedRealtimeMs = atMs,
+                    ),
                 ),
+                readings = SensorReadings(
+                    GnssState(satellitesInFix = null, cn0Top4 = null, lastFixElapsedMs = atMs),
+                    steps = StepHistory.EMPTY,
+                ),
+                elapsedMs = E0 + (atMs - T0),
             ),
             settings = IngestSettings(maxAccuracyM = 50f, requireGnss = false),
-            readings = SensorReadings(
-                GnssState(satellitesInFix = null, cn0Top4 = null, lastFixElapsedMs = atMs),
-                steps = StepHistory.EMPTY,
-            ),
-            elapsedMs = E0 + (atMs - T0),
-        )
+            stitchWindowMs = STITCH_WINDOW_MS,
+        ).also { resolved(it.effects, stitched, stored) }
 
     /** Ground moving away from the origin at a steady [speed], one fix a second. */
     protected fun groundAt(speed: Speed, fromMs: Long, until: Long) {
@@ -131,8 +166,8 @@ abstract class ActivityIngestFixture {
      */
     protected fun flyFrom(fromMs: Long, until: Long) {
         groundAt(AIRLINER, fromMs, until - 1000)
-        val last = fix(until, eastAt(AIRLINER, until)).ingested
-        check(last.accepted == 0 && last.motion is Motion.Moving) { "the fixes must starve the search" }
+        val last = fix(until, eastAt(AIRLINER, until))
+        check(last.points.all { it.ignored } && last.motion is Motion.Moving) { "the fixes must starve the search" }
     }
 
     /**
@@ -165,6 +200,7 @@ abstract class ActivityIngestFixture {
         const val HOUR = 60 * MINUTE
         const val STITCH_WINDOW_MS = Settings.DEFAULT_STITCH_WINDOW_SEC * 1000L
         const val GIVE_UP_MS = 120_000L
+        const val TRACK_ID = 1L
 
         /** How long a stop the ground could not vouch for is held before it lands anyway. */
         const val HOLD_CAP_MS = 35_000L

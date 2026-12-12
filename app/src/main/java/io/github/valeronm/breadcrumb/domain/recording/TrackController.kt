@@ -6,7 +6,8 @@ import io.github.valeronm.breadcrumb.domain.ActivityType
  * Owns the track lifecycle: turns trusted activity changes (from [ActivityGate]) into
  * track-lifecycle actions, holding the current [Phase]. A stop **closes** the track — the row
  * reaches the timeline with its stats and its stays derived, and the recorder reads as idle — so
- * nothing here is held open waiting to be continued. Whether the next stretch of movement belongs to
+ * nothing here is held open waiting to be continued. A stretch that has not yet found its first good
+ * fix has no track, and a stop just ends it. Whether the next stretch of movement belongs to
  * that track is asked of the stored history when it arrives ([StitchRule]), which is why this has no
  * window, no deadline and no clock in it at all.
  *
@@ -14,21 +15,35 @@ import io.github.valeronm.breadcrumb.domain.ActivityType
  * splits — and the naming of a track with no label yet ([RecordingAction.Relabel]), unless the
  * ground proved that stretch something the name cannot be.
  * Pure and Android-free; the ingest performs the returned [RecordingAction] and moves the
- * phase as it opens and closes the track, through [onRecording] / [onClosed] — the same calls the
- * paths that never ask [onActivity] (a departure, an arrival, a disarm) move it by.
+ * phase through [onReady] / [onRecording] / [onClosed] as a stretch starts, its track opens and it
+ * ends — the same calls the paths that never ask [onActivity] (a departure, an arrival, a disarm)
+ * move it by.
  */
 class TrackController {
 
     sealed interface Phase {
         data object Idle : Phase
-        data class Recording(val activity: ActivityType, val gps: Gps = Gps.Requested) : Phase
+
+        /** A stretch of movement, with GPS asked for on its behalf. */
+        sealed interface UnderWay : Phase {
+            val activity: ActivityType
+            val gps: Gps
+        }
+
+        /** No track yet: one opens at the first good fix. */
+        data class Ready(override val activity: ActivityType, override val gps: Gps) : UnderWay
+
+        data class Recording(override val activity: ActivityType, override val gps: Gps = Gps.Requested) : UnderWay
     }
 
     var phase: Phase = Phase.Idle
         private set
 
-    /** What GPS is doing for the open track; null while nothing is open. */
-    val gps: Gps? get() = (phase as? Phase.Recording)?.gps
+    /** What GPS is doing for the stretch under way; null while idle. */
+    val gps: Gps? get() = (phase as? Phase.UnderWay)?.gps
+
+    /** The activity the stretch under way is recorded as; null while idle. */
+    val activity: ActivityType? get() = (phase as? Phase.UnderWay)?.activity
 
     /**
      * A trusted activity change. [contradicted] is the ground's verdict on an unlabelled track: true
@@ -38,8 +53,8 @@ class TrackController {
         if (!activity.recording) onStop() else onMoving(activity, contradicted)
 
     private fun onStop(): RecordingAction = when (phase) {
-        is Phase.Recording -> RecordingAction.Close
-        else -> RecordingAction.Noop // nothing open to close
+        Phase.Idle -> RecordingAction.Noop
+        is Phase.UnderWay -> RecordingAction.Close
     }
 
     private fun onMoving(activity: ActivityType, contradicted: Boolean): RecordingAction = when (val p = phase) {
@@ -49,18 +64,28 @@ class TrackController {
             else -> RecordingAction.StartNew(activity)
         }
 
+        is Phase.Ready -> RecordingAction.Await(activity)
+
         Phase.Idle -> RecordingAction.StartNew(activity)
     }
 
-    /** A track opened from idle, or the open one carrying on as [activity] with its GPS as it was. */
+    /** Waiting for a first good fix as [activity], with GPS as it was. */
+    fun onReady(activity: ActivityType) {
+        phase = Phase.Ready(activity, gps ?: Gps.Requested)
+    }
+
+    /** A track opened at its first good fix, or the open one carrying on as [activity], with GPS as it was. */
     fun onRecording(activity: ActivityType) {
         phase = Phase.Recording(activity, gps ?: Gps.Requested)
     }
 
-    /** Moves the open track's GPS on by [transform]; nothing while no track is open. */
+    /** Moves GPS on by [transform]; nothing while idle. */
     fun updateGps(transform: (Gps) -> Gps) {
-        val recording = phase as? Phase.Recording ?: return
-        phase = recording.copy(gps = transform(recording.gps))
+        phase = when (val p = phase) {
+            Phase.Idle -> return
+            is Phase.Ready -> p.copy(gps = transform(p.gps))
+            is Phase.Recording -> p.copy(gps = transform(p.gps))
+        }
     }
 
     fun onClosed() {
@@ -72,11 +97,14 @@ class TrackController {
 sealed interface RecordingAction {
     data object Noop : RecordingAction
 
-    /** Close the open track. */
+    /** End the stretch under way, closing its track if one has opened. */
     data object Close : RecordingAction
 
-    /** Close whatever is open and ask for a track to record [activity] into. */
+    /** Close whatever is open and wait for a first good fix to open a track for [activity]. */
     data class StartNew(val activity: ActivityType) : RecordingAction
+
+    /** No track is open yet: wait for its first good fix as [activity] instead. */
+    data class Await(val activity: ActivityType) : RecordingAction
 
     /**
      * Keep the live track open across a same-family activity switch. The track keeps its original

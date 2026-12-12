@@ -241,6 +241,18 @@ class FixIngest(internal val distance: DistanceFn) {
     }
 
     /**
+     * Waiting for a track's first good fix: aggregates start fresh, so a stretch that finds none
+     * ends at none of the last track's fixes, and no label is left for the carrier case to judge.
+     */
+    fun onReady() {
+        accumulator = TrackStats.Accumulator(distance)
+        openTrackLabel = null
+        pendingSegmentStart = false
+        lastFixAccuracyM = null
+        lastFixRejectedByAccuracy = false
+    }
+
+    /**
      * A track opened under [activity], holding [points] already: aggregates over those, and a fresh
      * carrier case.
      */
@@ -249,8 +261,6 @@ class FixIngest(internal val distance: DistanceFn) {
         openTrackLabel = activity
         carrierEvidence = newCarrierEvidence()
         pendingSegmentStart = false
-        lastFixAccuracyM = null
-        lastFixRejectedByAccuracy = false
     }
 
     /**
@@ -263,7 +273,7 @@ class FixIngest(internal val distance: DistanceFn) {
 
     /**
      * The track closed. Only the pending segment break is dropped: the aggregates and the carrier
-     * case are read *after* this by the finish, and [onTrackOpened] is what clears them.
+     * case are read *after* this by the finish, and [onReady] and [onTrackOpened] are what clear them.
      */
     fun onTrackClosed() {
         pendingSegmentStart = false

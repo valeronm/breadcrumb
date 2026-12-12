@@ -281,7 +281,7 @@ class NoFixGiveUpTest : ActivityIngestFixture() {
 
         core.onSearchStarted(E0 + GIVE_UP_MS + NoFixGuard.RETRY_BASE_MS)
 
-        assertTrue(fix(T0 + 5 * MINUTE, 50.0).ingested.points.single().segmentStart)
+        assertTrue(fix(T0 + 5 * MINUTE, 50.0).points.single().segmentStart)
         assertFalse(core.gpsSuspended)
     }
 
@@ -290,7 +290,7 @@ class NoFixGiveUpTest : ActivityIngestFixture() {
 
         core.onSearchStarted(E0)
 
-        assertFalse(fix(T0 + 1000, 1.0).ingested.points.single().segmentStart)
+        assertFalse(fix(T0 + 1000, 1.0).points.single().segmentStart)
     }
 
     @Test fun `a signal arriving while GPS was never suspended asks for nothing`() {

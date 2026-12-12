@@ -30,7 +30,6 @@ import io.github.valeronm.breadcrumb.domain.recording.MovementConfirmer
 import io.github.valeronm.breadcrumb.domain.recording.RecordCardState
 import io.github.valeronm.breadcrumb.domain.recording.recordCardState
 import io.github.valeronm.breadcrumb.domain.recording.recorderText
-import io.github.valeronm.breadcrumb.domain.tracks.IgnoreReason
 import io.github.valeronm.breadcrumb.domain.tracks.SeaLevel
 import io.github.valeronm.breadcrumb.domain.tracks.TrackOrigin
 import io.github.valeronm.breadcrumb.location.core.ActivityIngest
@@ -369,7 +368,7 @@ class LocationRecordingService : Service() {
     fun onSnapshot(activity: ActivityType, eventTimeMs: Long?, onApplied: () -> Unit) {
         applyAsync("snapshot", onApplied) {
             // The receiver has already logged this snapshot as acting.
-            if (core.recording) DebugLog.i(TAG, "snapshot dropped — already recording")
+            if (core.underWay) DebugLog.i(TAG, "snapshot dropped — already recording")
             applyActivity(activity, eventTimeMs, core::onSnapshot)
         }
     }
@@ -387,14 +386,12 @@ class LocationRecordingService : Service() {
             // re-armed on a fresh probe position carries a stamp minutes younger than the stop it
             // is still centred on, and reporting against that would flatter it by the whole gap.
             val latency = watchedForMs(nowMs)
+            val resuming = core.gpsSuspended
             val effects = core.onDeparture(nowMs, activitySettings())
             when {
                 effects.isEmpty() -> DebugLog.i(TAG, "departure ignored — already recording ($latency)")
-
-                effects.none { it is Effect.OpenTrack } ->
-                    DebugLog.i(TAG, "departure: left the give-up spot — resuming GPS ($latency)")
-
-                else -> DebugLog.i(TAG, "departure: opening a Moving track ($latency)")
+                resuming -> DebugLog.i(TAG, "departure: left the give-up spot — resuming GPS ($latency)")
+                else -> DebugLog.i(TAG, "departure: waiting for a Moving track's first fix ($latency)")
             }
             dispatch(effects)
         }
@@ -498,8 +495,8 @@ class LocationRecordingService : Service() {
                     }
 
                 // Guarded like EnsureGps above, and for the same reason DepartureFence.disarm guards
-                // itself: this rides along with every track that opens and every stitch that resumes,
-                // and a main-thread hop taken with the recorder's mutex held is not free.
+                // itself: this rides along with every stretch that starts, and a main-thread hop
+                // taken with the recorder's mutex held is not free.
                 Effect.StopDepartureProbe ->
                     if (departureProbe.running) withContext(Dispatchers.Main) { departureProbe.stop() }
 
@@ -511,7 +508,9 @@ class LocationRecordingService : Service() {
                     val resolved =
                         repository.openOrStitch(effect.activity, effect.startedAt, effect.stitchWindowMs)
                     openTrack = TrackingStatus.OpenTrack(resolved.trackId, resolved.label, resolved.startedAt)
-                    core.onTrackResolved(resolved.label, resolved.stitched, resolved.points)
+                    val opening =
+                        core.onTrackResolved(resolved.trackId, resolved.label, resolved.stitched, resolved.points)
+                    if (opening.isNotEmpty()) repository.addPoints(opening)
                     val what = if (resolved.stitched) "continued" else "opened"
                     DebugLog.i(TAG, "  -> $what ${resolved.label} track ${resolved.trackId}")
                 }
@@ -575,7 +574,7 @@ class LocationRecordingService : Service() {
     }
 
     /**
-     * A tick's worth of "has this signal-opened track arrived?" — the rule and its whole argument
+     * A tick's worth of "has this signal-started stretch arrived?" — the rule and its whole argument
      * are [io.github.valeronm.breadcrumb.domain.recording.ArrivalWatch]'s. The off-mutex pre-check (as in
      * [checkParkedReading]) costs at most one tick's delay on a stale read.
      */
@@ -780,7 +779,7 @@ class LocationRecordingService : Service() {
                     DebugLog.i(TAG, "no-fix guard: giving up — released the held ${core.confirmed}")
 
                 ActivityIngest.GiveUp.ClosedUnnamed ->
-                    DebugLog.i(TAG, "no-fix guard: nothing left to measure — closed the track the triggers opened")
+                    DebugLog.i(TAG, "no-fix guard: nothing left to measure — ended the stretch the triggers started")
 
                 null -> Unit
             }
@@ -814,6 +813,7 @@ class LocationRecordingService : Service() {
             val nowMs = now()
             // Read before the pass, which stops the watch and takes the stamp with it.
             val latency = watchedForMs(nowMs)
+            val resuming = core.gpsSuspended
             val effects = core.onProbeFix(
                 MeasuredPosition(Coordinate(latitude, longitude), accuracyM),
                 nowMs,
@@ -833,7 +833,7 @@ class LocationRecordingService : Service() {
                     DebugLog.i(
                         TAG,
                         "departure: probe saw the phone leave " +
-                            (if (effects.none { it is Effect.OpenTrack }) "the give-up spot — resuming GPS " else "") +
+                            (if (resuming) "the give-up spot — resuming GPS " else "") +
                             "($latency, ${measured(verdict.gapM, verdict.barM, verdict.marginM)}, $quality)",
                     )
 
@@ -898,23 +898,23 @@ class LocationRecordingService : Service() {
     )
 
     private suspend fun ingestLocations(locations: List<Location>) {
-        val trackId = openTrack?.id ?: return
-        val (ingested, firstFixWaitedMs) = core.onFixes(
-            trackId = trackId,
-            fixes = locations.map { it.toFix() },
+        val batch = core.onFixes(
+            trackId = openTrack?.id,
+            delivery = ActivityIngest.FixDelivery(
+                fixes = locations.map { it.toFix() },
+                readings = SensorReadings(gnss.state, steps.history),
+                elapsedMs = SystemClock.elapsedRealtime(),
+            ),
             settings = IngestSettings(
                 maxAccuracyM = Settings.accuracyGateM(this).toFloat(),
                 requireGnss = Settings.requireGnssFix(this),
             ),
-            readings = SensorReadings(gnss.state, steps.history),
-            elapsedMs = SystemClock.elapsedRealtime(),
+            stitchWindowMs = activitySettings().stitchWindowMs,
         )
-        for (point in ingested.points) {
-            if (point.ignoreReason == IgnoreReason.NO_GNSS.code) {
-                DebugLog.i(TAG, "fix dropped — no recent GNSS backing (acc=${point.accuracy})")
-            }
+        for (accuracyM in batch.noGnssAccuraciesM) {
+            DebugLog.i(TAG, "fix dropped — no recent GNSS backing (acc=$accuracyM)")
         }
-        firstFixWaitedMs?.let { waitedMs ->
+        batch.firstFixWaitedMs?.let { waitedMs ->
             DebugLog.i(TAG, "no-fix guard: first fix after ${waitedMs / 1000}s")
         }
         // The only database write of the hot path: the points themselves. The track row is not
@@ -922,11 +922,12 @@ class LocationRecordingService : Service() {
         // [TrackDao]), for a row nothing reads while the track is open. Its aggregates are computed
         // from these points when the track is finished; the live figures the UI shows come from the
         // ingest's accumulator, via [TrackingStatus] below.
-        if (ingested.points.isNotEmpty()) repository.addPoints(ingested.points)
+        if (batch.points.isNotEmpty()) repository.addPoints(batch.points)
+        dispatch(batch.effects)
         // The batch's last verdict, handed to the publish so the display doesn't walk the
         // confirmer's window a second time per fix — the verdict is O(window), and this path runs
         // per second.
-        publishStatus(ingested.motion)
+        publishStatus(batch.motion)
     }
 
     /**

@@ -45,8 +45,8 @@ sealed interface Effect {
     /**
      * GPS is off for want of a fix rather than for want of a journey — arm the cheap signals that
      * say conditions may have changed. Deliberately not folded into [StopGps]: a stop turns GPS off
-     * too, and arms only the departure triggers. A give-up arms both, and the open track is what
-     * makes a departure resume GPS rather than open a track.
+     * too, and arms only the departure triggers. A give-up arms both, and the stretch under way is
+     * what makes a departure resume GPS rather than start one.
      */
     data object ArmResumeSignals : Effect
 
@@ -104,12 +104,14 @@ sealed interface Effect {
     data object StopDepartureProbe : Effect
 
     /**
-     * Give the recorder a track to record [activity] into, from [startedAt]. **Which** track is the
-     * dispatcher's to resolve — the last one where the stored history says this stretch continues it
-     * (`StitchRule`), a fresh row otherwise — and it reports the answer back through
+     * Give the recorder a track to record [activity] into, emitted by [ActivityIngest.onFixes] at a
+     * stretch's first good fix, whose time is [startedAt]. **Which** track is the dispatcher's to
+     * resolve — the last one where the stored history says this stretch continues it (`StitchRule`),
+     * a fresh row otherwise — and it reports the answer back through
      * [ActivityIngest.onTrackResolved], since the label to record under is the row's and may not be
-     * the one asked for. Nothing here needs the id, which is what lets this core stay synchronous
-     * while the write it asks for is awaited.
+     * the one asked for. That reply hands back the fixes that opened the track, for the dispatcher to
+     * write; nothing else here needs the id, which is what lets this core stay synchronous while the
+     * write it asks for is awaited.
      *
      * [stitchWindowMs] rides along for the reason [CloseTrack]'s values do — decided when this is
      * built rather than read back at dispatch, so the pass and the write it asks for cannot judge

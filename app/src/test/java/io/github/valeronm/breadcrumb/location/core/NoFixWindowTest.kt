@@ -93,14 +93,14 @@ class NoFixWindowTest : ActivityIngestFixture() {
         assertEquals(ActivityIngest.GiveUp.KeptOpen(NoFixGuard.RETRY_BASE_MS, noFixAtAll = true), core.giveUp)
     }
 
-    @Test fun `a new track starts back at the base backoff`() {
+    @Test fun `a new stretch starts back at the base backoff`() {
         drive()
         tick(E0 + GIVE_UP_MS)
         retry(E0 + 1_000_000)
         tick(E0 + 1_000_000 + GIVE_UP_MS)
         assertEquals("fixture precondition", 240_000L, retryGated())
         reading(ActivityType.STILL, T0 + 1_500_000)
-        assertFalse("fixture precondition", core.recording)
+        assertFalse("fixture precondition", core.underWay)
 
         reading(ActivityType.DRIVING, T0 + 1_600_000)
         core.onSearchStarted(E0 + 2_000_000)

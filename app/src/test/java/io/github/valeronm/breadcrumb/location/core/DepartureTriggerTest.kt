@@ -246,7 +246,7 @@ class DepartureTriggerTest : ActivityIngestFixture() {
 
     // --- What a position is worth -----------------------------------------------
 
-    @Test fun `a probe position past the margin opens a track, one inside it does not`() {
+    @Test fun `a probe position past the margin starts a stretch, one inside it does not`() {
         core.onArmed(T0, settings)
         // The anchorless case: the first position establishes where the phone is.
         probeFix(probeAt(0.0), T0, settings)
@@ -255,7 +255,7 @@ class DepartureTriggerTest : ActivityIngestFixture() {
         assertTrue("still inside the margin", near.isEmpty())
 
         val far = probeFix(probeAt(1_000.0), T0 + 60_000, settings)
-        assertEquals(ActivityType.UNKNOWN, far.filterIsInstance<Effect.OpenTrack>().single().activity)
+        assertTrue(Effect.EnsureGps in far)
     }
 
     @Test fun `a probe position decides nothing once the watch has been torn down`() {
@@ -271,11 +271,11 @@ class DepartureTriggerTest : ActivityIngestFixture() {
 
     // --- Opening on the trigger alone -------------------------------------------
 
-    @Test fun `a departure opens a Moving track and stops watching`() {
+    @Test fun `a departure starts a Moving stretch and stops watching`() {
         val effects = departure(nowMs = T0, settings = settings)
 
-        val opened = effects.filterIsInstance<Effect.OpenTrack>().single()
-        assertEquals(ActivityType.UNKNOWN, opened.activity)
+        assertTrue(effects.contains(Effect.EnsureGps))
+        assertTrue("no reading has named it", core.watchingArrival)
         assertTrue(effects.contains(Effect.DisarmDepartureFence))
         assertTrue(effects.contains(Effect.StopDepartureProbe))
     }
@@ -293,6 +293,7 @@ class DepartureTriggerTest : ActivityIngestFixture() {
      */
     @Test fun `a STILL after a departure closes the track it opened`() {
         departure(nowMs = T0, settings = settings)
+        fix(T0 + 1_000, 0.0)
 
         val effects = stop(atMs = T0 + 60_000)
 
@@ -315,8 +316,8 @@ class DepartureTriggerTest : ActivityIngestFixture() {
 
         assertTrue(out.contains(Effect.DisarmDepartureFence))
         assertTrue(out.contains(Effect.StopDepartureProbe))
-        // The departure they were watching for has happened, whichever row the ask lands on.
-        assertTrue(out.any { it is Effect.OpenTrack })
+        // The departure they were watching for has happened, and GPS is back on for it.
+        assertTrue(out.contains(Effect.EnsureGps))
     }
 
     /**
@@ -330,7 +331,7 @@ class DepartureTriggerTest : ActivityIngestFixture() {
 
         val out = probeFix(probeAt(500.0), T0 + 20_000, settings)
 
-        assertTrue(out.any { it is Effect.OpenTrack })
+        assertTrue(out.contains(Effect.EnsureGps))
         assertTrue(core.lastProbeVerdict is DepartureWatch.Verdict.Departed)
     }
 }

@@ -23,7 +23,7 @@ class ActivityIngestTest : ActivityIngestFixture() {
 
     // --- Opening, pausing, stitching -------------------------------------------
 
-    @Test fun `the first moving reading opens a track and asks for GPS`() {
+    @Test fun `the first moving reading asks for GPS`() {
         val out = reading(ActivityType.WALKING, T0)
 
         assertEquals(
@@ -32,7 +32,6 @@ class ActivityIngestTest : ActivityIngestFixture() {
                 // The close runs ahead of every open; with nothing open it still stops GPS and
                 // emits no CloseTrack.
                 Effect.StopGps,
-                Effect.OpenTrack(ActivityType.WALKING, T0, STITCH_WINDOW_MS),
                 Effect.EnsureGps,
                 Effect.DisarmDepartureFence,
                 Effect.StopDepartureProbe,
@@ -71,7 +70,7 @@ class ActivityIngestTest : ActivityIngestFixture() {
      * the core asks the same thing however long the stop lasted, and this suite pins that it asks
      * rather than which answer it gets.
      */
-    @Test fun `a return asks for a track like any other`() {
+    @Test fun `a return asks for GPS like any other`() {
         startWalking()
         stop(T0 + MINUTE)
         val returnedAt = T0 + 30 * MINUTE
@@ -84,7 +83,6 @@ class ActivityIngestTest : ActivityIngestFixture() {
                 // what makes one close path safe to run before all of them. No CloseTrack, though:
                 // the stop already closed, and there is nothing left open to end.
                 Effect.StopGps,
-                Effect.OpenTrack(ActivityType.RUNNING, returnedAt, STITCH_WINDOW_MS),
                 Effect.EnsureGps,
                 // The departure being watched for has happened, and the ground is back under GPS —
                 // leaving either armed would run them alongside a live request.
@@ -107,7 +105,6 @@ class ActivityIngestTest : ActivityIngestFixture() {
                 // Ended now rather than at its last fix: the phone is demonstrably still moving,
                 // so unlike a stop there is no overrun to trim back.
                 Effect.CloseTrack(endedAt = T0 + MINUTE, renameTo = null),
-                Effect.OpenTrack(ActivityType.DRIVING, T0 + MINUTE, STITCH_WINDOW_MS),
                 Effect.EnsureGps,
                 Effect.DisarmDepartureFence,
                 Effect.StopDepartureProbe,
@@ -115,6 +112,7 @@ class ActivityIngestTest : ActivityIngestFixture() {
             ),
             out.drop(1),
         )
+        assertEquals(ActivityType.DRIVING, openedBy(fix(T0 + MINUTE + 1000, 30.0)))
     }
 
     @Test fun `a same-family switch keeps the track and its segment`() {
@@ -124,11 +122,12 @@ class ActivityIngestTest : ActivityIngestFixture() {
             listOf(Effect.StampReading(T0 + MINUTE), Effect.Publish),
             reading(ActivityType.RUNNING, T0 + MINUTE),
         )
-        assertFalse(fix(T0 + MINUTE + 1000, 3.0).ingested.points.single().segmentStart)
+        assertFalse(fix(T0 + MINUTE + 1000, 3.0).points.single().segmentStart)
     }
 
     @Test fun `the first reading onto a trigger-opened track names it rather than splitting it`() {
         departure(T0)
+        fix(T0 + 1000, 0.0)
 
         assertEquals(
             listOf(Effect.StampReading(T0 + MINUTE), Effect.RelabelTrack(ActivityType.WALKING), Effect.Publish),
@@ -144,8 +143,8 @@ class ActivityIngestTest : ActivityIngestFixture() {
         val out = reading(ActivityType.WALKING, T0 + 5 * MINUTE)
 
         assertEquals(Effect.CloseTrack(endedAt = T0 + 5 * MINUTE, renameTo = null), out.filterIsInstance<Effect.CloseTrack>().single())
-        assertEquals(ActivityType.WALKING, out.filterIsInstance<Effect.OpenTrack>().single().activity)
         assertTrue(out.none { it is Effect.RelabelTrack })
+        assertEquals(ActivityType.WALKING, openedBy(fix(T0 + 5 * MINUTE + 1000, eastAt(VEHICLE, T0 + 4 * MINUTE))))
     }
 
     @Test fun `a carried stretch held still under the ground starts a track of its own too`() {
@@ -157,7 +156,8 @@ class ActivityIngestTest : ActivityIngestFixture() {
 
         val out = reading(ActivityType.WALKING, T0 + 170_000)
 
-        assertEquals(ActivityType.WALKING, out.filterIsInstance<Effect.OpenTrack>().single().activity)
+        assertTrue(out.any { it is Effect.CloseTrack })
+        assertEquals(ActivityType.WALKING, openedBy(fix(T0 + 171_000, eastAt(VEHICLE, T0 + 110_000))))
     }
 
     @Test fun `a foot reading onto a Moving track walked at foot pace names it`() {
@@ -192,11 +192,10 @@ class ActivityIngestTest : ActivityIngestFixture() {
         assertTrue(out.none { it is Effect.CloseTrack })
     }
 
-    @Test fun `a snapshot opens a track from idle like a transition does`() {
-        assertEquals(
-            ActivityType.WALKING,
-            snapshot(ActivityType.WALKING, T0).filterIsInstance<Effect.OpenTrack>().single().activity,
-        )
+    @Test fun `a snapshot starts a stretch from idle like a transition does`() {
+        snapshot(ActivityType.WALKING, T0)
+
+        assertEquals(ActivityType.WALKING, openedBy(fix(T0 + 1000, 0.0)))
     }
 
     @Test fun `a snapshot onto a recording track is dropped`() {
@@ -228,14 +227,13 @@ class ActivityIngestTest : ActivityIngestFixture() {
 
     @Test fun `a late-drained change still stamps its tracks at the wall clock`() {
         startWalking()
-        stop(atMs = T0 + HOUR, eventTimeMs = T0 + MINUTE)
 
-        val out = reading(ActivityType.WALKING, T0 + HOUR + 1)
+        val out = reading(ActivityType.DRIVING, atMs = T0 + HOUR, eventTimeMs = T0 + MINUTE)
 
         assertEquals(
-            "the new track begins when it is opened, not when the stale reading claims",
-            Effect.OpenTrack(ActivityType.WALKING, T0 + HOUR + 1, STITCH_WINDOW_MS),
-            out.first { it is Effect.OpenTrack },
+            "the split ends the track when it is applied, not when the stale reading claims",
+            Effect.CloseTrack(endedAt = T0 + HOUR, renameTo = null),
+            out.first { it is Effect.CloseTrack },
         )
     }
 
