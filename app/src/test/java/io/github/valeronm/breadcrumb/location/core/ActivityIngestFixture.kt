@@ -83,8 +83,11 @@ abstract class ActivityIngestFixture {
         settings: ActivitySettings = this.settings,
     ) = resolved(core.onProbeFix(position, nowMs, settings))
 
-    /** Feeds one accepted fix into the fix path, so the track has a last-good point to end at. */
-    protected fun fix(atMs: Long, eastM: Double): Ingested =
+    /**
+     * Feeds one fix into the fix path, so the track has a last-good point to end at. One less
+     * accurate than the gate allows is stored as ignored.
+     */
+    protected fun fix(atMs: Long, eastM: Double, accuracyM: Float = 5f): Ingested =
         ingest.onFixes(
             trackId = 1L,
             fixes = listOf(
@@ -92,7 +95,7 @@ abstract class ActivityIngestFixture {
                     latitude = ORIGIN_LAT,
                     longitude = lonAt(eastM),
                     altitude = null,
-                    accuracy = 5f,
+                    accuracy = accuracyM,
                     speed = null,
                     bearing = null,
                     timeMs = atMs,
