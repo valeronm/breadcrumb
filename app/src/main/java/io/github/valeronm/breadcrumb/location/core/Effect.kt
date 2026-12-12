@@ -3,7 +3,7 @@ package io.github.valeronm.breadcrumb.location.core
 import io.github.valeronm.breadcrumb.domain.ActivityType
 import io.github.valeronm.breadcrumb.domain.Coordinate
 import io.github.valeronm.breadcrumb.domain.MeasuredPosition
-import io.github.valeronm.breadcrumb.domain.recording.NoFixGuard
+import io.github.valeronm.breadcrumb.domain.recording.Gps
 import io.github.valeronm.breadcrumb.domain.recording.RecordingAction
 import io.github.valeronm.breadcrumb.domain.tracks.KeepRule
 import io.github.valeronm.breadcrumb.location.LocationRecordingService
@@ -19,24 +19,24 @@ import io.github.valeronm.breadcrumb.location.LocationRecordingService
  * of describing effects rather than performing them, and it is why [EnsureGps] asks for a state
  * rather than commanding a transition.
  *
- * **Two pieces of state move at dispatch instead, both deliberately.** [NoFixGuard]'s probe clock
- * starts where GPS actually starts, inside the dispatch of [EnsureGps], so a pass reads a guard that
- * still describes the world before it — the right way round, since a probe that never started must
- * not be timed as though it had. And the track [OpenTrack] resolves to is not knowable until the
- * write returns, so everything keyed to the row's identity is committed by
+ * **Two pieces of state move at dispatch instead, both deliberately.** A search's clock
+ * ([Gps.Searching]) starts where GPS actually starts, inside the dispatch of [EnsureGps], so a pass
+ * reads a [Gps] that still describes the world before it — the right way round, since a search
+ * that never started must not be timed as though it had. And the track [OpenTrack] resolves to is
+ * not knowable until the write returns, so everything keyed to the row's identity is committed by
  * [ActivityIngest.onTrackResolved]. The cost of the second is that a dispatch failing there leaves
- * the core torn: the controller says recording while the fix path and the guard say nothing is open.
+ * the core torn: the controller says recording while the fix path says nothing is open.
  * The next pass's [StopGps] settles it, and the row itself is whatever the transaction committed.
  */
 sealed interface Effect {
 
     /**
      * GPS should be live. Deliberately not "start GPS": the dispatcher checks whether it already is,
-     * so a pass that both resumes a track and re-probes after a no-fix give-up asks twice and starts
-     * once. Starting twice tears the request down and rebuilds it, which empties the movement
-     * witness's window mid-track (see [LocationRecordingService.startLocationUpdates]). Asking for
-     * the state also keeps the answer where the truth is: a start is refused outright without the
-     * fine-location grant, and a core mirroring "GPS is on" would not know.
+     * so asking for GPS an earlier pass already started starts nothing. Starting twice tears the
+     * request down and rebuilds it, which empties the movement witness's window mid-track (see
+     * [LocationRecordingService.startLocationUpdates]). Asking for the state also keeps the answer
+     * where the truth is: a start is refused outright without the fine-location grant, and a core
+     * mirroring "GPS is on" would not know.
      */
     data object EnsureGps : Effect
 

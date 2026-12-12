@@ -77,7 +77,7 @@ class WalkPauseTest : ActivityIngestFixture() {
 
     @Test fun `GPS giving up during the wait closes the walk on the way down`() {
         val stillAt = moveThenStand(ActivityType.WALKING, WALKING)
-        core.onProbeStarted(E0)
+        core.onSearchStarted(E0)
         reading(ActivityType.STILL, stillAt)
 
         val out = core.onGnssTick(stillAt + MINUTE, E0 + GIVE_UP_MS, GIVE_UP_MS, settings)

@@ -103,7 +103,7 @@ class NoFixWindowTest : ActivityIngestFixture() {
         assertFalse("fixture precondition", core.recording)
 
         reading(ActivityType.DRIVING, T0 + 1_600_000)
-        core.onProbeStarted(E0 + 2_000_000)
+        core.onSearchStarted(E0 + 2_000_000)
         tick(E0 + 2_000_000 + GIVE_UP_MS)
 
         assertEquals(NoFixGuard.RETRY_BASE_MS, retryGated())
@@ -181,12 +181,12 @@ class NoFixWindowTest : ActivityIngestFixture() {
 
     private fun drive() {
         reading(ActivityType.DRIVING, T0)
-        core.onProbeStarted(E0)
+        core.onSearchStarted(E0)
     }
 
     private fun walk() {
         reading(ActivityType.WALKING, T0)
-        core.onProbeStarted(E0)
+        core.onSearchStarted(E0)
     }
 
     /** A satellite tick at [elapsedMs], with wall time moving in step with it from [T0]. */
@@ -196,7 +196,7 @@ class NoFixWindowTest : ActivityIngestFixture() {
     /** A passive fix asks for GPS past any backoff, and the dispatcher starts the search at once. */
     private fun retry(atElapsedMs: Long) {
         assertTrue(Effect.EnsureGps in core.onResumeSignal(ResumeSignal.PASSIVE_FIX, atElapsedMs, settings))
-        core.onProbeStarted(atElapsedMs)
+        core.onSearchStarted(atElapsedMs)
     }
 
     private fun retryGated(): Long = (core.giveUp as ActivityIngest.GiveUp.KeptOpen).retryGatedMs

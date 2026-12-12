@@ -73,7 +73,7 @@ class ArrivalCloseTest : ActivityIngestFixture() {
 
     @Test fun `a probe that never got a fix closes the track its departure opened`() {
         departure(T0, settings)
-        core.onProbeStarted(E0)
+        core.onSearchStarted(E0)
 
         val out = core.onGnssTick(T0 + GIVE_UP_MS, E0 + GIVE_UP_MS, GIVE_UP_MS, settings)
 
@@ -99,7 +99,7 @@ class ArrivalCloseTest : ActivityIngestFixture() {
 
     @Test fun `a give-up closes a trigger-opened track at the last fix it did get`() {
         departure(T0, settings)
-        core.onProbeStarted(E0)
+        core.onSearchStarted(E0)
         core.onFixBatch(fix(T0 + MINUTE, eastM = 100.0), E0 + MINUTE)
 
         val out =

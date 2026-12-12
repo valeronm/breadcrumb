@@ -21,11 +21,14 @@ class TrackController {
 
     sealed interface Phase {
         data object Idle : Phase
-        data class Recording(val activity: ActivityType) : Phase
+        data class Recording(val activity: ActivityType, val gps: Gps = Gps.Requested) : Phase
     }
 
     var phase: Phase = Phase.Idle
         private set
+
+    /** What GPS is doing for the open track; null while nothing is open. */
+    val gps: Gps? get() = (phase as? Phase.Recording)?.gps
 
     /**
      * A trusted activity change. [contradicted] is the ground's verdict on an unlabelled track: true
@@ -49,8 +52,15 @@ class TrackController {
         Phase.Idle -> RecordingAction.StartNew(activity)
     }
 
+    /** A track opened from idle, or the open one carrying on as [activity] with its GPS as it was. */
     fun onRecording(activity: ActivityType) {
-        phase = Phase.Recording(activity)
+        phase = Phase.Recording(activity, gps ?: Gps.Requested)
+    }
+
+    /** The open track's GPS moved to [gps]; nothing while no track is open. */
+    fun onGps(gps: Gps) {
+        val recording = phase as? Phase.Recording ?: return
+        phase = recording.copy(gps = gps)
     }
 
     fun onClosed() {

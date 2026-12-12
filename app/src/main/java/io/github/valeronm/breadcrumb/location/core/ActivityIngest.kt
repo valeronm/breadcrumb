@@ -13,6 +13,7 @@ import io.github.valeronm.breadcrumb.domain.recording.ActivityInterpreter
 import io.github.valeronm.breadcrumb.domain.recording.ArrivalWatch
 import io.github.valeronm.breadcrumb.domain.recording.DeafnessWarning
 import io.github.valeronm.breadcrumb.domain.recording.DepartureWatch
+import io.github.valeronm.breadcrumb.domain.recording.Gps
 import io.github.valeronm.breadcrumb.domain.recording.Motion
 import io.github.valeronm.breadcrumb.domain.recording.NoFixGuard
 import io.github.valeronm.breadcrumb.domain.recording.RecordingAction
@@ -29,16 +30,14 @@ import io.github.valeronm.breadcrumb.location.LocationRecordingService
  * have a suite of their own; this is the loop that sequences them, which is what decides where
  * tracks begin and end, and it runs off the device for the same reason they do.
  *
- * It owns the two state machines ([ActivityGate], [TrackController]), the no-fix guard, the reading
- * clock and the deafness bookkeeping — everything that persists across readings. [FixIngest] is
- * shared with the fix path rather than owned, because both paths move it: a fix feeds the witness,
- * while an activity change opens and closes the track it accumulates over.
+ * It owns the two state machines ([ActivityGate], and [TrackController], whose open track carries
+ * its [Gps]), the reading clock and the deafness bookkeeping — everything that persists across
+ * readings. [FixIngest] is shared with the fix path rather than owned, because both paths move it:
+ * a fix feeds the witness, while an activity change opens and closes the track it accumulates over.
  *
  * Callers hold whatever lock they serialize the recorder with; nothing here is thread-safe on its own.
  */
 class ActivityIngest(private val ingest: FixIngest) {
-
-    private val noFixGuard = NoFixGuard()
 
     private val gate = ActivityGate(TrackQuality.FOOT_CEILING)
     private val controller = TrackController()
@@ -167,7 +166,7 @@ class ActivityIngest(private val ingest: FixIngest) {
      * ([ActivitySettings.waitOutWalkPauses]).
      */
     private fun stopPolicy(settings: ActivitySettings): StopPolicy {
-        if (noFixGuard.suspended) return StopPolicy.LAND
+        if (gps is Gps.Suspended) return StopPolicy.LAND
         val outlast = settings.waitOutWalkPauses &&
             settings.stitchWindowMs > 0 &&
             recordingActivity?.trackGroup == TrackGroup.FOOT &&
@@ -248,7 +247,7 @@ class ActivityIngest(private val ingest: FixIngest) {
      * the trigger knows the ground moved and nothing about what carried it.
      */
     fun onDeparture(nowMs: Long, settings: ActivitySettings): List<Effect> {
-        if (recording) return if (noFixGuard.suspended) resumed() else emptyList()
+        if (recording) return if (gps is Gps.Suspended) resumed() else emptyList()
         val out = ArrayList<Effect>()
         // Without the adopt, the STILL that ends this journey is no change at all.
         adoptAndApply(ActivityType.UNKNOWN, nowMs, settings, out)
@@ -285,10 +284,10 @@ class ActivityIngest(private val ingest: FixIngest) {
     }
 
     /**
-     * A [GnssWatch] tick's worth of "has this probe run its window with nothing to show?".
-     * [elapsedMs] is monotonic (the guard's only clock: a probe outlives a wall-clock step), [nowMs]
+     * A [GnssWatch] tick's worth of "has this search run its window with nothing to show?".
+     * [elapsedMs] is monotonic (the guard's only clock: a search outlives a wall-clock step), [nowMs]
      * is wall time for everything else.
-     * Empty unless the probe has genuinely failed. Whether GPS is even on is the caller's own
+     * Empty unless the search has genuinely failed. Whether GPS is even on is the caller's own
      * resource and its guard to keep; everything about the recording belongs here.
      */
     fun onGnssTick(
@@ -303,9 +302,10 @@ class ActivityIngest(private val ingest: FixIngest) {
         // the rest of the outing.
         if (!recording) return emptyList()
         val motion = motionVerdict(nowMs)
-        if (!noFixGuard.shouldGiveUp(elapsedMs, giveUpMs, motion, firstFixWaitMs)) return emptyList()
+        val running = gps as? Gps.Running ?: return emptyList()
+        if (!running.shouldGiveUp(elapsedMs, giveUpMs, motion, firstFixWaitMs)) return emptyList()
         // GPS is about to go, and with it the satellite tick that revisits a held reading. Past
-        // [NoFixGuard.shouldGiveUp] the ground cannot be reading as moving.
+        // [Gps.Running.shouldGiveUp] the ground cannot be reading as moving.
         val out = ArrayList(applyReleased(gate.onMotion(motion) ?: gate.releaseHeld(), nowMs, settings))
         // The promotion may have closed the track, which stops GPS and re-arms the cheap signals on
         // its own way down. Asked of the phase rather than of the effects, since it is the same
@@ -323,7 +323,12 @@ class ActivityIngest(private val ingest: FixIngest) {
         }
         out += Effect.StopGps
         out += Effect.ArmResumeSignals
-        giveUp = GiveUp.KeptOpen(noFixGuard.onGaveUp(elapsedMs), noFixGuard.waitingForFirstFix)
+        val suspended = running.gaveUp(elapsedMs)
+        controller.onGps(suspended)
+        giveUp = GiveUp.KeptOpen(
+            retryGatedMs = suspended.retryFromMs - elapsedMs,
+            noFixAtAll = running.waitingForFirstFix,
+        )
         // Watched from where the phone is now rather than from the last good fix: in a tunnel that
         // fix is the entrance, and a watch anchored there would resume GPS underground at once.
         watchForDeparture(null, nowMs, settings.triggers, out)
@@ -331,33 +336,39 @@ class ActivityIngest(private val ingest: FixIngest) {
         return out
     }
 
-    /** Whether GPS is handed off to the resume signals: a track is open and its probe gave up. */
-    val gpsSuspended: Boolean get() = noFixGuard.suspended
+    /** Whether GPS is handed off to the resume signals: a track is open and its search gave up. */
+    val gpsSuspended: Boolean get() = gps is Gps.Suspended
+
+    private val gps: Gps? get() = controller.gps
 
     /**
      * The racy pre-filter the caller may run outside its lock before [onGnssTick], which alone can
      * veto the give-up on the movement witness's verdict.
      */
     fun giveUpDue(elapsedMs: Long, giveUpMs: Long): Boolean =
-        noFixGuard.shouldGiveUp(elapsedMs, giveUpMs, firstFixWaitMs = firstFixWaitMs)
+        (gps as? Gps.Running)?.shouldGiveUp(elapsedMs, giveUpMs, firstFixWaitMs = firstFixWaitMs) == true
 
     /**
-     * A batch the fix path judged, on the guard's monotonic [elapsedMs]. Returns how long the probe
+     * A batch the fix path judged, on the guard's monotonic [elapsedMs]. Returns how long the search
      * waited when the batch holds its first fix, and null otherwise. Once per batch rather than per
      * fix: the guard records only *when* a fix last arrived, and a batch's fixes arrive together. A
      * point ignored as [IgnoreReason.NO_GNSS] has no satellites behind it and ends no wait.
      */
     fun onFixBatch(ingested: Ingested, elapsedMs: Long): Long? {
+        var now = gps ?: return null
         val sawSky = ingested.points.any { it.ignoreReason != IgnoreReason.NO_GNSS.code }
-        val waitedMs = if (sawSky) noFixGuard.onFixReceived(elapsedMs) else null
-        if (ingested.accepted > 0) noFixGuard.onFixAccepted(elapsedMs)
+        val waitedMs = if (sawSky) now.firstFixWaited(elapsedMs) else null
+        if (sawSky) now = now.received()
+        if (ingested.accepted > 0) now = now.accepted(elapsedMs)
+        controller.onGps(now)
         return waitedMs
     }
 
     /** A GPS request is starting; after a no-fix suspension nothing watched the ground since the last fix. */
-    fun onProbeStarted(elapsedMs: Long) {
-        if (noFixGuard.suspended) ingest.markSegmentStart()
-        noFixGuard.onProbeStarted(elapsedMs)
+    fun onSearchStarted(elapsedMs: Long) {
+        val was = gps ?: return
+        if (was is Gps.Suspended) ingest.markSegmentStart()
+        controller.onGps(was.searchStarted(elapsedMs))
     }
 
     /**
@@ -373,7 +384,7 @@ class ActivityIngest(private val ingest: FixIngest) {
         nowMs: Long,
         settings: ActivitySettings,
     ): List<Effect> {
-        val resuming = recording && noFixGuard.suspended
+        val resuming = gps is Gps.Suspended
         val verdict = watch.judge(position, if (resuming) RESUME_MARGIN_M else DepartureWatch.SOLO_MARGIN_M)
         lastProbeVerdict = verdict
         return when (verdict) {
@@ -434,15 +445,16 @@ class ActivityIngest(private val ingest: FixIngest) {
     ): List<Effect> {
         firstFixWaitRestarted = false
         if (signal == ResumeSignal.WIFI_LOST && !settings.triggers.wifi) return emptyList()
-        if (noFixGuard.suspended) {
+        val suspended = gps
+        if (suspended is Gps.Suspended) {
             val respectBackoff = when (signal) {
                 ResumeSignal.MOTION -> true
                 ResumeSignal.PASSIVE_FIX, ResumeSignal.WIFI_LOST -> false
             }
-            // Too soon after the last failed probe to retry blind, so a burst asks whether the phone
+            // Too soon after the last failed search to retry blind, so a burst asks whether the phone
             // has left the spot GPS gave up at. The standing request already asks, and a burst would
             // replace it with one that lapses.
-            if (!noFixGuard.shouldProbe(elapsedMs, respectBackoff)) {
+            if (!suspended.maySearch(elapsedMs, respectBackoff)) {
                 val burst = settings.triggers.motion && !settings.triggers.continuous
                 return if (burst) motionBurst() else listOf(Effect.ArmSignificantMotion)
             }
@@ -452,7 +464,10 @@ class ActivityIngest(private val ingest: FixIngest) {
         // burst could not improve on.
         if (recording) {
             if (signal == ResumeSignal.WIFI_LOST) {
-                firstFixWaitRestarted = noFixGuard.restartFirstFixWait(elapsedMs, firstFixWaitMs)
+                gps?.restartedWait(elapsedMs, firstFixWaitMs)?.let {
+                    controller.onGps(it)
+                    firstFixWaitRestarted = true
+                }
             }
             return emptyList()
         }
@@ -599,12 +614,10 @@ class ActivityIngest(private val ingest: FixIngest) {
                 out += Effect.RelabelTrack(action.activity)
             }
         }
-        // A confirmed moving reading while the no-fix guard has GPS off is a resume signal too. The
-        // two checks guard different things and neither subsumes the other: the dispatcher's asks
-        // whether GPS is on *now*, across passes and after a permission refusal, while this one asks
-        // whether this pass has already said so — [resume] asks for GPS without clearing the
-        // suspension, and the suspension only lifts when the probe it describes actually starts.
-        if (noFixGuard.suspended && gate.confirmed.recording && Effect.EnsureGps !in out) {
+        // A confirmed moving reading while the no-fix guard has GPS off is a resume signal too. It
+        // asks for GPS without clearing the suspension, which lifts only when the search it
+        // describes actually starts.
+        if (gps is Gps.Suspended && gate.confirmed.recording) {
             startGps(out)
         }
         out += Effect.Publish
@@ -628,7 +641,7 @@ class ActivityIngest(private val ingest: FixIngest) {
         // With GPS given up, nothing has measured the phone since that fix, and it may have gone on
         // from there. Read before the close, which clears the suspension.
         val standingAt =
-            if (noFixGuard.suspended) {
+            if (gps is Gps.Suspended) {
                 null
             } else {
                 lastGood?.let {
@@ -751,7 +764,6 @@ class ActivityIngest(private val ingest: FixIngest) {
      */
     fun onTrackResolved(label: ActivityType, stitched: Boolean, points: List<TrackPoint> = emptyList()) {
         ingest.onTrackOpened(label, points)
-        noFixGuard.onTrackOpened()
         // Any standstill the arrival watch had accumulated ended when this stretch began; a new
         // arrival needs the full floor of fresh evidence.
         arrival.reset()
@@ -775,14 +787,13 @@ class ActivityIngest(private val ingest: FixIngest) {
         val renameTo = ingest.renameForOpenTrack()
         controller.onClosed()
         ingest.onTrackClosed()
-        noFixGuard.onStopped()
         out += Effect.CloseTrack(endedAt, renameTo)
     }
 
     sealed interface GiveUp {
         /**
          * [retryGatedMs] is how long a blind motion-triggered retry is held off; [noFixAtAll] is set
-         * when the probe never saw the sky.
+         * when the search never saw the sky.
          */
         data class KeptOpen(val retryGatedMs: Long, val noFixAtAll: Boolean) : GiveUp
 

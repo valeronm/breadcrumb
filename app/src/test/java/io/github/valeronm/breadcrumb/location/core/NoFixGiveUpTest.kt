@@ -20,7 +20,7 @@ class NoFixGiveUpTest : ActivityIngestFixture() {
 
     @Test fun `a probe that runs its window with nothing accepted hands GPS to the cheap signals`() {
         startWalking()
-        core.onProbeStarted(E0)
+        core.onSearchStarted(E0)
 
         val out = core.onGnssTick(T0 + GIVE_UP_MS, E0 + GIVE_UP_MS, GIVE_UP_MS, settings)
 
@@ -42,7 +42,7 @@ class NoFixGiveUpTest : ActivityIngestFixture() {
 
     @Test fun `a walk with no fix at all gives up at the first-fix wait`() {
         reading(ActivityType.WALKING, T0)
-        core.onProbeStarted(E0)
+        core.onSearchStarted(E0)
 
         val waited = NoFixGuard.FIRST_FIX_WAIT_MS
         assertTrue(core.onGnssTick(T0 + waited - 1, E0 + waited - 1, GIVE_UP_MS, settings).isEmpty())
@@ -54,7 +54,7 @@ class NoFixGiveUpTest : ActivityIngestFixture() {
 
     @Test fun `a drive waits the whole window for its first fix`() {
         reading(ActivityType.DRIVING, T0)
-        core.onProbeStarted(E0)
+        core.onSearchStarted(E0)
 
         val waited = NoFixGuard.FIRST_FIX_WAIT_MS
         assertTrue(core.onGnssTick(T0 + waited, E0 + waited, GIVE_UP_MS, settings).isEmpty())
@@ -90,7 +90,7 @@ class NoFixGiveUpTest : ActivityIngestFixture() {
 
     @Test fun `moving ground vetoes the give-up, however long the probe has run`() {
         reading(ActivityType.DRIVING, T0)
-        core.onProbeStarted(E0)
+        core.onSearchStarted(E0)
         // Fixes are arriving and the ground is provably moving: the guard's premise — GPS cannot get
         // a fix here — is simply false, whatever its own window says.
         driveFrom(T0, until = T0 + MINUTE)
@@ -103,7 +103,7 @@ class NoFixGiveUpTest : ActivityIngestFixture() {
 
     @Test fun `a stop and a return inside the hold leave the probe's window running`() {
         startWalking()
-        core.onProbeStarted(E0)
+        core.onSearchStarted(E0)
         reading(ActivityType.STILL, T0 + MINUTE)
         reading(ActivityType.WALKING, T0 + MINUTE + HOLD_CAP_MS - 1)
 
@@ -115,7 +115,7 @@ class NoFixGiveUpTest : ActivityIngestFixture() {
 
     @Test fun `a closed track's silence is not a failed probe`() {
         startWalking()
-        core.onProbeStarted(E0)
+        core.onSearchStarted(E0)
         stop(T0 + MINUTE)
 
         val out = core.onGnssTick(T0 + MINUTE + GIVE_UP_MS, E0 + GIVE_UP_MS, GIVE_UP_MS, settings)
@@ -130,7 +130,7 @@ class NoFixGiveUpTest : ActivityIngestFixture() {
         reading(ActivityType.DRIVING, T0)
         driveFrom(T0, until = T0 + MINUTE)
         reading(ActivityType.STILL, T0 + MINUTE)
-        core.onProbeStarted(E0)
+        core.onSearchStarted(E0)
 
         // The carrier has stopped: the window has aged out, so the hold is released here, on the way
         // down — this tick is the last one there will be until GPS comes back.
@@ -163,7 +163,7 @@ class NoFixGiveUpTest : ActivityIngestFixture() {
 
     @Test fun `motion right after a track loses its fixes probes again`() {
         startWalking()
-        core.onProbeStarted(E0)
+        core.onSearchStarted(E0)
         core.onFixBatch(fix(T0 + 10_000, 1.0), E0 + 10_000)
         core.onGnssTick(T0 + 10_000 + GIVE_UP_MS, E0 + 10_000 + GIVE_UP_MS, GIVE_UP_MS, settings)
         assertEquals(ActivityIngest.GiveUp.KeptOpen(0, noFixAtAll = false), core.giveUp)
@@ -184,7 +184,7 @@ class NoFixGiveUpTest : ActivityIngestFixture() {
     @Test fun `motion too soon leaves the standing request running`() {
         val continuous = settings.copy(triggers = TRIGGERS.copy(continuous = true))
         startWalking()
-        core.onProbeStarted(E0)
+        core.onSearchStarted(E0)
         core.onGnssTick(T0 + GIVE_UP_MS, E0 + GIVE_UP_MS, GIVE_UP_MS, continuous)
 
         val out = core.onResumeSignal(ResumeSignal.MOTION, E0 + GIVE_UP_MS + 1, continuous)
@@ -254,7 +254,7 @@ class NoFixGiveUpTest : ActivityIngestFixture() {
 
     @Test fun `a lost Wi-Fi network restarts no wait on a drive`() {
         reading(ActivityType.DRIVING, T0)
-        core.onProbeStarted(E0)
+        core.onSearchStarted(E0)
 
         core.onResumeSignal(ResumeSignal.WIFI_LOST, E0 + 50_000, settings)
 
@@ -281,7 +281,7 @@ class NoFixGiveUpTest : ActivityIngestFixture() {
     @Test fun `a probe resuming a suspended track opens a new segment`() {
         givenGpsSuspended()
 
-        core.onProbeStarted(E0 + GIVE_UP_MS + NoFixGuard.RETRY_BASE_MS)
+        core.onSearchStarted(E0 + GIVE_UP_MS + NoFixGuard.RETRY_BASE_MS)
 
         assertTrue(fix(T0 + 5 * MINUTE, 50.0).points.single().segmentStart)
         assertFalse(core.gpsSuspended)
@@ -290,14 +290,14 @@ class NoFixGiveUpTest : ActivityIngestFixture() {
     @Test fun `a probe starting on a watched track keeps its segment`() {
         startWalking()
 
-        core.onProbeStarted(E0)
+        core.onSearchStarted(E0)
 
         assertFalse(fix(T0 + 1000, 1.0).points.single().segmentStart)
     }
 
     @Test fun `a signal arriving while GPS was never suspended asks for nothing`() {
         startWalking()
-        core.onProbeStarted(E0)
+        core.onSearchStarted(E0)
 
         assertTrue(core.onResumeSignal(ResumeSignal.PASSIVE_FIX, E0 + GIVE_UP_MS, settings).isEmpty())
     }
@@ -307,13 +307,13 @@ class NoFixGiveUpTest : ActivityIngestFixture() {
 
     private fun givenWalkAwaitingFirstFix() {
         reading(ActivityType.WALKING, T0)
-        core.onProbeStarted(E0)
+        core.onSearchStarted(E0)
     }
 
     /** A walk whose probe ran its window with nothing accepted, so GPS is off and waiting. */
     private fun givenGpsSuspended() {
         startWalking()
-        core.onProbeStarted(E0)
+        core.onSearchStarted(E0)
         core.onGnssTick(T0 + GIVE_UP_MS, E0 + GIVE_UP_MS, GIVE_UP_MS, settings)
         assertTrue("fixture precondition", core.gpsSuspended)
     }
@@ -344,7 +344,7 @@ class NoFixGiveUpTest : ActivityIngestFixture() {
 
     @Test fun `a stop still held when the no-fix guard gives up lands on the way down`() {
         startWalking()
-        core.onProbeStarted(E0)
+        core.onSearchStarted(E0)
         reading(ActivityType.STILL, T0 + GIVE_UP_MS - 1000)
         assertEquals("fixture precondition", ActivityType.STILL, core.parked)
 
@@ -363,7 +363,7 @@ class NoFixGiveUpTest : ActivityIngestFixture() {
         startWalking()
         reading(ActivityType.STILL, T0 + MINUTE)
         reading(ActivityType.WALKING, T0 + MINUTE + 1)
-        core.onProbeStarted(E0)
+        core.onSearchStarted(E0)
         core.onGnssTick(T0 + MINUTE + 2, E0 + GIVE_UP_MS, GIVE_UP_MS, settings)
         assertTrue("fixture precondition", core.gpsSuspended)
 
