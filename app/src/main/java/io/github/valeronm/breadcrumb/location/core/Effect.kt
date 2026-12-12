@@ -1,5 +1,6 @@
 package io.github.valeronm.breadcrumb.location.core
 
+import io.github.valeronm.breadcrumb.data.db.TrackPoint
 import io.github.valeronm.breadcrumb.domain.ActivityType
 import io.github.valeronm.breadcrumb.domain.Coordinate
 import io.github.valeronm.breadcrumb.domain.MeasuredPosition
@@ -105,13 +106,13 @@ sealed interface Effect {
 
     /**
      * Give the recorder a track to record [activity] into, emitted by [ActivityIngest.onFixes] at a
-     * stretch's first good fix, whose time is [startedAt]. **Which** track is the dispatcher's to
-     * resolve — the last one where the stored history says this stretch continues it (`StitchRule`),
-     * a fresh row otherwise — and it reports the answer back through
+     * stretch's first good fix, [first], with the batch's [rest] after it. **Which** track is the
+     * dispatcher's to resolve — the last one where the stored history says this stretch continues it
+     * (`StitchRule`), a fresh row otherwise — and it reports the answer back through
      * [ActivityIngest.onTrackResolved], since the label to record under is the row's and may not be
-     * the one asked for. That reply hands back the fixes that opened the track, for the dispatcher to
-     * write; nothing else here needs the id, which is what lets this core stay synchronous while the
-     * write it asks for is awaited.
+     * the one asked for. That reply stamps these fixes for the row and hands them back to be
+     * written; nothing else here needs the id, which is what lets this core stay synchronous while
+     * the write it asks for is awaited.
      *
      * [stitchWindowMs] rides along for the reason [CloseTrack]'s values do — decided when this is
      * built rather than read back at dispatch, so the pass and the write it asks for cannot judge
@@ -119,9 +120,12 @@ sealed interface Effect {
      */
     data class OpenTrack(
         val activity: ActivityType,
-        val startedAt: Long,
+        val first: TrackPoint,
+        val rest: List<TrackPoint>,
         val stitchWindowMs: Long,
-    ) : Effect
+    ) : Effect {
+        val startedAt: Long get() = first.timestamp
+    }
 
     /**
      * Finish whatever track is open. [endedAt] and [renameTo] are decided when this is built rather

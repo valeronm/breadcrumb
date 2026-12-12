@@ -85,7 +85,9 @@ sealed interface Gps {
     }
 
     /** Whether a search is under way that has seen no fix of any kind yet. */
-    val waitingForFirstFix: Boolean get() = this is Searching && waitFromMs != null
+    val waitingForFirstFix: Boolean get() = waiting != null
+
+    private val waiting: Searching? get() = (this as? Searching)?.takeIf { it.waitFromMs != null }
 
     /** A GPS request started at [nowMs]: a new stretch of movement, or a retry. */
     fun searchStarted(nowMs: Long): Searching {
@@ -98,7 +100,7 @@ sealed interface Gps {
     }
 
     /** How long the search waited, when a fix arriving at [nowMs] is its first; null otherwise. */
-    fun firstFixWaited(nowMs: Long): Long? = if (waitingForFirstFix) nowMs - (this as Searching).startedMs else null
+    fun firstFixWaited(nowMs: Long): Long? = waiting?.let { nowMs - it.startedMs }
 
     /** A fix arrived, accepted or not: the receiver can see the sky. */
     fun received(): Gps = if (this is Searching) copy(waitFromMs = null) else this
@@ -111,6 +113,6 @@ sealed interface Gps {
     }
 
     /** The first-fix wait run again from [nowMs], or null where none is running to restart. */
-    fun restartedWait(nowMs: Long, firstFixWaitMs: Long): Gps? =
-        if (waitingForFirstFix && firstFixWaitMs > 0) (this as Searching).copy(waitFromMs = nowMs) else null
+    fun restartedWait(nowMs: Long, firstFixWaitMs: Long): Searching? =
+        waiting?.takeIf { firstFixWaitMs > 0 }?.copy(waitFromMs = nowMs)
 }

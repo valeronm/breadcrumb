@@ -1,6 +1,7 @@
 package io.github.valeronm.breadcrumb.location.core
 
 import io.github.valeronm.breadcrumb.data.TrackQuality
+import io.github.valeronm.breadcrumb.data.db.NO_TRACK
 import io.github.valeronm.breadcrumb.data.db.TrackPoint
 import io.github.valeronm.breadcrumb.domain.ActivityType
 import io.github.valeronm.breadcrumb.domain.Coordinate
@@ -301,8 +302,8 @@ class ActivityIngest(private val ingest: FixIngest) {
         // dispatcher holds, which after a failed insert says the opposite and would hold the give-up
         // off for the rest of the outing.
         if (!underWay) return emptyList()
-        val motion = motionVerdict(nowMs)
         val running = gps as? Gps.Running ?: return emptyList()
+        val motion = motionVerdict(nowMs)
         if (!running.shouldGiveUp(elapsedMs, giveUpMs, motion, firstFixWaitMs)) return emptyList()
         // GPS is about to go, and with it the satellite tick that revisits a held reading. Past
         // [Gps.Running.shouldGiveUp] the ground cannot be reading as moving.
@@ -371,21 +372,21 @@ class ActivityIngest(private val ingest: FixIngest) {
 
     /**
      * A [delivery] of fixes, for the open track [trackId] when there is one, judged by the fix path
-     * against this gate and fed to the search.
+     * against this gate and fed to the search. Null where no track could hold the delivery: one
+     * outliving its request, or the torn dispatch [Effect] describes.
      */
     fun onFixes(
         trackId: Long?,
         delivery: FixDelivery,
         settings: IngestSettings,
         stitchWindowMs: Long,
-    ): FixBatch {
+    ): FixBatch? {
         val phase = controller.phase
-        // Idle hears only a delivery outliving its request, and a phase recording with no row is the
-        // torn dispatch [Effect] describes: neither has a track these fixes could belong to.
         if (phase == TrackController.Phase.Idle || (phase is TrackController.Phase.Recording && trackId == null)) {
-            return FixBatch(emptyList(), emptyList(), Motion.Unknown, emptyList(), null)
+            return null
         }
         val ingested = ingest.onFixes(
+            // A waiting stretch's fixes have no row yet; [onTrackResolved] stamps the real id.
             trackId = trackId ?: NO_TRACK,
             fixes = delivery.fixes,
             // The *stop* specifically: carrier evidence counts time a STILL sat parked under moving
@@ -403,15 +404,14 @@ class ActivityIngest(private val ingest: FixIngest) {
         // The track starts at its first good fix, which the finished track's clock also starts at;
         // the fixes before it are no part of any track.
         val first = ingested.points.indexOfFirst { !it.ignored }
-        if (first < 0) return FixBatch(emptyList(), emptyList(), ingested.motion, noGnss, waitedMs)
-        opening = ingested.points.drop(first)
-        controller.onRecording(phase.activity)
-        val open = Effect.OpenTrack(phase.activity, opening.first().timestamp, stitchWindowMs)
-        return FixBatch(emptyList(), listOf(open), ingested.motion, noGnss, waitedMs)
+        val open = if (first < 0) {
+            null
+        } else {
+            controller.onRecording(phase.activity)
+            Effect.OpenTrack(phase.activity, ingested.points[first], ingested.points.drop(first + 1), stitchWindowMs)
+        }
+        return FixBatch(emptyList(), listOfNotNull(open), ingested.motion, noGnss, waitedMs)
     }
-
-    // The fixes that opened a track, held from the batch until [onTrackResolved] names their row.
-    private var opening: List<TrackPoint> = emptyList()
 
     /**
      * Once per batch rather than per fix: the search records only *when* a fix last arrived, and a
@@ -430,7 +430,7 @@ class ActivityIngest(private val ingest: FixIngest) {
 
     /** A GPS request is starting; after a no-fix suspension nothing watched the ground since the last fix. */
     fun onSearchStarted(elapsedMs: Long) {
-        if (recording && gps is Gps.Suspended) ingest.markSegmentStart()
+        if (gps is Gps.Suspended) ingest.markSegmentStart()
         controller.updateGps { it.searchStarted(elapsedMs) }
     }
 
@@ -818,25 +818,24 @@ class ActivityIngest(private val ingest: FixIngest) {
     }
 
     /**
-     * Which track the dispatcher resolved an [Effect.OpenTrack] to, and under which label — the
-     * **row's**, which a carrier rename may have rewritten since the recorder last saw it, and which
-     * both the fix ceilings and the finish's own rename verdict have to read.
+     * Which track the dispatcher resolved [open] to, and under which label — the **row's**, which a
+     * carrier rename may have rewritten since the recorder last saw it, and which both the fix
+     * ceilings and the finish's own rename verdict have to read.
      *
      * The core cannot answer this itself: whether a stretch continues the last track is decided
-     * against the stored history at dispatch. [stitched] says it did, which owes the first fix of
-     * this stretch a segment break. [points] are the fixes the row already holds. Returns the fixes
-     * that opened the track, stamped for row [trackId], for the dispatcher to write.
+     * against the stored history at dispatch. [stitched] says it did, which owes [open]'s first fix
+     * a segment break. [points] are the fixes the row already holds. Returns [open]'s fixes, stamped
+     * for row [trackId], for the dispatcher to write.
      */
     fun onTrackResolved(
+        open: Effect.OpenTrack,
         trackId: Long,
         label: ActivityType,
         stitched: Boolean,
-        points: List<TrackPoint> = emptyList(),
+        points: List<TrackPoint>,
     ): List<TrackPoint> {
-        val written = opening.mapIndexed { i, point ->
-            point.copy(trackId = trackId, segmentStart = point.segmentStart || (stitched && i == 0))
-        }
-        opening = emptyList()
+        val first = open.first.copy(trackId = trackId, segmentStart = stitched)
+        val written = listOf(first) + open.rest.map { it.copy(trackId = trackId) }
         ingest.onTrackOpened(label, points + written)
         return written
     }
@@ -850,19 +849,17 @@ class ActivityIngest(private val ingest: FixIngest) {
      */
     private fun close(endedAt: Long, out: MutableList<Effect>) {
         out += Effect.StopGps
-        if (!recording) {
-            // A stretch that found no good fix has no row to finish.
-            controller.onClosed()
-            return
+        // A stretch that found no good fix has no row to finish.
+        if (recording) {
+            // The evidence verdict travels into the finish transaction: which labels rename, and to
+            // what, is the domain's decision (CarrierEvidence.renameFor) — a proven carried journey on
+            // a foot label finishes as "Moving" with its warm-up jump flags restored. The evidence is
+            // restarted when a track opens, so nothing carries over.
+            val renameTo = ingest.renameForOpenTrack()
+            ingest.onTrackClosed()
+            out += Effect.CloseTrack(endedAt, renameTo)
         }
-        // The evidence verdict travels into the finish transaction: which labels rename, and to what,
-        // is the domain's decision (CarrierEvidence.renameFor) — a proven carried journey on a foot
-        // label finishes as "Moving" with its warm-up jump flags restored. The evidence is restarted
-        // when a track opens, so nothing carries over.
-        val renameTo = ingest.renameForOpenTrack()
         controller.onClosed()
-        ingest.onTrackClosed()
-        out += Effect.CloseTrack(endedAt, renameTo)
     }
 
     sealed interface GiveUp {
@@ -880,10 +877,6 @@ class ActivityIngest(private val ingest: FixIngest) {
     }
 
     companion object {
-        // What a waiting stretch's fixes are judged under until their row exists; [onTrackResolved]
-        // stamps the real one.
-        private const val NO_TRACK = 0L
-
         // A false departure with GPS given up on the open track costs one more GPS search rather
         // than a track. Standstill wander clears the combined error by this much on about one
         // give-up in twenty-five.

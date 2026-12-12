@@ -435,9 +435,11 @@ class LocationRecordingService : Service() {
         dispatch(effects)
     }
 
+    private fun stitchWindowMs() = Settings.stitchWindowSec(this) * 1000L
+
     /** The settings a pass is decided under, read here because this is where they live. */
     private fun activitySettings() = ActivitySettings(
-        stitchWindowMs = Settings.stitchWindowSec(this) * 1000L,
+        stitchWindowMs = stitchWindowMs(),
         // Long enough that the witness has had a fair chance to answer: its own window span, plus
         // room for GPS to reacquire after the resume that so often precedes the question. Derived
         // rather than configured — a cap shorter than the window it waits on would hold nothing.
@@ -509,8 +511,8 @@ class LocationRecordingService : Service() {
                         repository.openOrStitch(effect.activity, effect.startedAt, effect.stitchWindowMs)
                     openTrack = TrackingStatus.OpenTrack(resolved.trackId, resolved.label, resolved.startedAt)
                     val opening =
-                        core.onTrackResolved(resolved.trackId, resolved.label, resolved.stitched, resolved.points)
-                    if (opening.isNotEmpty()) repository.addPoints(opening)
+                        core.onTrackResolved(effect, resolved.trackId, resolved.label, resolved.stitched, resolved.points)
+                    repository.addPoints(opening)
                     val what = if (resolved.stitched) "continued" else "opened"
                     DebugLog.i(TAG, "  -> $what ${resolved.label} track ${resolved.trackId}")
                 }
@@ -909,8 +911,8 @@ class LocationRecordingService : Service() {
                 maxAccuracyM = Settings.accuracyGateM(this).toFloat(),
                 requireGnss = Settings.requireGnssFix(this),
             ),
-            stitchWindowMs = activitySettings().stitchWindowMs,
-        )
+            stitchWindowMs = stitchWindowMs(),
+        ) ?: return
         for (accuracyM in batch.noGnssAccuraciesM) {
             DebugLog.i(TAG, "fix dropped — no recent GNSS backing (acc=$accuracyM)")
         }

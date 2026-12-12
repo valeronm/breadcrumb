@@ -22,7 +22,7 @@ class ReadyPhaseTest : ActivityIngestFixture() {
 
         val batch = fix(T0 + 20_000, 0.0)
 
-        assertEquals(listOf(Effect.OpenTrack(ActivityType.WALKING, T0 + 20_000, STITCH_WINDOW_MS)), batch.effects)
+        assertOpens(ActivityType.WALKING, T0 + 20_000, batch)
         assertTrue(core.recording)
     }
 
@@ -31,7 +31,7 @@ class ReadyPhaseTest : ActivityIngestFixture() {
 
         val batch = fix(T0 + 30_000, 0.0)
 
-        assertEquals(listOf(Effect.OpenTrack(ActivityType.UNKNOWN, T0 + 30_000, STITCH_WINDOW_MS)), batch.effects)
+        assertOpens(ActivityType.UNKNOWN, T0 + 30_000, batch)
     }
 
     @Test fun `fixes before the first good one are not written`() {
@@ -83,10 +83,7 @@ class ReadyPhaseTest : ActivityIngestFixture() {
         val out = reading(ActivityType.DRIVING, T0 + 10_000)
 
         assertTrue(out.none { it is Effect.StopGps || it is Effect.CloseTrack })
-        assertEquals(
-            listOf(Effect.OpenTrack(ActivityType.DRIVING, T0 + 20_000, STITCH_WINDOW_MS)),
-            fix(T0 + 20_000, 0.0).effects,
-        )
+        assertOpens(ActivityType.DRIVING, T0 + 20_000, fix(T0 + 20_000, 0.0))
     }
 
     @Test fun `a give-up before the first good fix keeps the activity waiting`() {
@@ -98,10 +95,7 @@ class ReadyPhaseTest : ActivityIngestFixture() {
         assertTrue(Effect.EnsureGps in core.onResumeSignal(ResumeSignal.PASSIVE_FIX, E0 + GIVE_UP_MS + 1, settings))
         core.onSearchStarted(E0 + GIVE_UP_MS + 1)
 
-        assertEquals(
-            listOf(Effect.OpenTrack(ActivityType.DRIVING, T0 + 3 * MINUTE, STITCH_WINDOW_MS)),
-            fix(T0 + 3 * MINUTE, 0.0).effects,
-        )
+        assertOpens(ActivityType.DRIVING, T0 + 3 * MINUTE, fix(T0 + 3 * MINUTE, 0.0))
     }
 
     @Test fun `a track opened after a give-up before its first fix starts no segment`() {
@@ -121,5 +115,12 @@ class ReadyPhaseTest : ActivityIngestFixture() {
         reading(ActivityType.WALKING, T0 + 10_000)
 
         assertEquals(ActivityType.WALKING, openedBy(fix(T0 + 20_000, 0.0)))
+    }
+
+    private fun assertOpens(activity: ActivityType, atMs: Long, batch: ActivityIngest.FixBatch) {
+        val open = batch.effects.single() as Effect.OpenTrack
+        assertEquals(activity, open.activity)
+        assertEquals(atMs, open.startedAt)
+        assertEquals(STITCH_WINDOW_MS, open.stitchWindowMs)
     }
 }

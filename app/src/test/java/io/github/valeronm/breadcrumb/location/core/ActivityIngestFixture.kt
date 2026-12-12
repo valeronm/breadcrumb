@@ -56,7 +56,7 @@ abstract class ActivityIngestFixture {
             when (effect) {
                 is Effect.OpenTrack -> {
                     openTrackId = TRACK_ID
-                    openingPoints = core.onTrackResolved(TRACK_ID, effect.activity, stitched, stored)
+                    openingPoints = core.onTrackResolved(effect, TRACK_ID, effect.activity, stitched, stored)
                 }
 
                 is Effect.CloseTrack -> openTrackId = null
@@ -119,8 +119,8 @@ abstract class ActivityIngestFixture {
         accuracyM: Float = 5f,
         stitched: Boolean = false,
         stored: List<TrackPoint> = emptyList(),
-    ): ActivityIngest.FixBatch =
-        core.onFixes(
+    ): ActivityIngest.FixBatch {
+        val batch = core.onFixes(
             trackId = openTrackId,
             delivery = ActivityIngest.FixDelivery(
                 fixes = listOf(
@@ -146,7 +146,10 @@ abstract class ActivityIngestFixture {
             ),
             settings = IngestSettings(maxAccuracyM = 50f, requireGnss = false),
             stitchWindowMs = STITCH_WINDOW_MS,
-        ).also { resolved(it.effects, stitched, stored) }
+        )
+        return checkNotNull(batch) { "fixes fed with no stretch under way" }
+            .also { resolved(it.effects, stitched, stored) }
+    }
 
     /** Ground moving away from the origin at a steady [speed], one fix a second. */
     protected fun groundAt(speed: Speed, fromMs: Long, until: Long) {
