@@ -19,7 +19,10 @@ class TrackControllerTest {
     private val UNKNOWN = ActivityType.UNKNOWN
 
     private fun recording(activity: ActivityType): TrackController =
-        TrackController().apply { onRecording(activity) }
+        TrackController().apply {
+            onReady(activity)
+            onRecording(activity)
+        }
 
     // --- Starting and switching while live -------------------------------
 
@@ -56,17 +59,26 @@ class TrackControllerTest {
         val c = TrackController()
         assertEquals(TrackController.Phase.Idle, c.phase)
 
+        c.onReady(WALKING)
+        assertEquals(TrackController.Phase.Ready(WALKING, Gps.Requested), c.phase)
+
         c.onRecording(WALKING)
-        assertEquals(TrackController.Phase.Recording(WALKING), c.phase)
+        assertEquals(TrackController.Phase.Recording(WALKING, Gps.Requested), c.phase)
 
         c.onClosed()
+        assertEquals(TrackController.Phase.Idle, c.phase)
+    }
+
+    @Test fun `an idle controller ignores a recording callback`() {
+        val c = TrackController()
+        c.onRecording(WALKING)
         assertEquals(TrackController.Phase.Idle, c.phase)
     }
 
     @Test fun `a same-family switch tracks the new sub-activity`() {
         val c = recording(WALKING)
         c.onRecording(RUNNING)
-        assertEquals(TrackController.Phase.Recording(RUNNING), c.phase)
+        assertEquals(TrackController.Phase.Recording(RUNNING, Gps.Requested), c.phase)
     }
 
     // --- The witness ------------------------------------------------------

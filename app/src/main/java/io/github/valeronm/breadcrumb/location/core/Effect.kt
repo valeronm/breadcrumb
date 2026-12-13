@@ -110,13 +110,12 @@ sealed interface Effect {
      * dispatcher's to resolve — the last one where the stored history says this stretch continues it
      * (`StitchRule`), a fresh row otherwise — and it reports the answer back through
      * [ActivityIngest.onTrackResolved], since the label to record under is the row's and may not be
-     * the one asked for. That reply stamps these fixes for the row and hands them back to be
-     * written; nothing else here needs the id, which is what lets this core stay synchronous while
-     * the write it asks for is awaited.
+     * the one asked for. That reply stamps these fixes with the row's id and hands them back to be
+     * written. Nothing else in this core needs the id, so the core never waits on the write.
      *
-     * [stitchWindowMs] rides along for the reason [CloseTrack]'s values do — decided when this is
-     * built rather than read back at dispatch, so the pass and the write it asks for cannot judge
-     * the same stop under two settings. It is the same number the arrival floor is clamped to.
+     * [stitchWindowMs] is fixed when this is built, for the reason [CloseTrack]'s values are: the
+     * pass and the write it asks for judge the same stop under one setting. It is the same number
+     * the arrival floor is clamped to.
      */
     data class OpenTrack(
         val activity: ActivityType,

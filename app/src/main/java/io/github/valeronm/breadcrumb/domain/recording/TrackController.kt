@@ -33,7 +33,7 @@ class TrackController {
         /** No track yet: one opens at the first good fix. */
         data class Ready(override val activity: ActivityType, override val gps: Gps) : UnderWay
 
-        data class Recording(override val activity: ActivityType, override val gps: Gps = Gps.Requested) : UnderWay
+        data class Recording(override val activity: ActivityType, override val gps: Gps) : UnderWay
     }
 
     var phase: Phase = Phase.Idle
@@ -74,9 +74,15 @@ class TrackController {
         phase = Phase.Ready(activity, gps ?: Gps.Requested)
     }
 
-    /** A track opened at its first good fix, or the open one carrying on as [activity], with GPS as it was. */
+    /**
+     * A track opened at its first good fix, or the open one carrying on as [activity], with GPS as it
+     * was; nothing while idle, where no stretch has asked for GPS.
+     */
     fun onRecording(activity: ActivityType) {
-        phase = Phase.Recording(activity, gps ?: Gps.Requested)
+        phase = when (val p = phase) {
+            Phase.Idle -> return
+            is Phase.UnderWay -> Phase.Recording(activity, p.gps)
+        }
     }
 
     /** Moves GPS on by [transform]; nothing while idle. */
