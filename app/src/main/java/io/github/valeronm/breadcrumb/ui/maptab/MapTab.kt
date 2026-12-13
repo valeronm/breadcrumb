@@ -3,6 +3,7 @@ package io.github.valeronm.breadcrumb.ui.maptab
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -55,6 +56,7 @@ import io.github.valeronm.breadcrumb.ui.map.MyLocationControl
 import io.github.valeronm.breadcrumb.ui.map.OpenOverlay
 import io.github.valeronm.breadcrumb.ui.map.OverviewPlace
 import io.github.valeronm.breadcrumb.ui.map.SubjectTrack
+import io.github.valeronm.breadcrumb.ui.map.cornerFabInset
 import io.github.valeronm.breadcrumb.ui.map.liveFixOf
 import io.github.valeronm.breadcrumb.ui.map.rememberDrawnDay
 import io.github.valeronm.breadcrumb.ui.map.rememberMyLocation
@@ -104,7 +106,7 @@ import kotlinx.coroutines.flow.flowOf
 import java.time.LocalDate
 
 /** What the tab keeps while another tab is shown. */
-internal class MapTabState(val map: KeptMap, private val shared: SharedDay) : FollowKeeper {
+internal class MapTabState(val map: KeptMap, shared: SharedDay) : FollowKeeper {
     var day: LocalDate by shared::day
 
     var framing by mutableStateOf(MapFraming())
@@ -155,15 +157,13 @@ internal class MapTabState(val map: KeptMap, private val shared: SharedDay) : Fo
         day = page.day
     }
 
+    fun land(landing: MapLanding) {
+        day = landing.day
+        opened = landing.opened
+    }
+
     /** Whether a trip or stay was open to close. */
     fun close(): Boolean = (opened != null).also { opened = null }
-
-    fun leave() = shared.leaveMapTab()
-
-    /** A trip or stay open on the day the tab was left would contradict a day picked since. */
-    fun enter() {
-        if (shared.returnToMapTab()) opened = null
-    }
 }
 
 /** A trip, a stay or a gap opened over the Map tab's day, one at a time. */
@@ -192,7 +192,12 @@ internal fun MapTab(
     onReplay: (TrackSummary) -> Unit,
     onOpenData: () -> Unit,
     onEditTrip: (TripDraft) -> Unit,
-    onShowOnTimeline: (TimelineJump) -> Unit,
+    onOpenSettings: () -> Unit,
+    onAddTrip: (day: LocalDate) -> Unit,
+    onOpenMissing: (() -> Unit)?,
+    /** A jump meant for the Timeline, landed here in the map layout — see [mapLanding]. */
+    jump: TimelineJump?,
+    onJumpShown: () -> Unit,
 ) {
     // The map and its sheet stand with no history at all: the switch that starts one floats over the map.
     val historyShown = rememberHistoryShown(items, viewModel)
@@ -203,6 +208,11 @@ internal fun MapTab(
     val day = dayShown(state.day, hasRows, today = LocalDate.now(timelineZone()))
 
     val itemsByDay = rememberItemsByDay(shown)
+    LaunchedEffect(jump, hasRows) {
+        if (jump == null || !hasRows) return@LaunchedEffect
+        mapLanding(jump, itemsByDay, LocalDate.now(timelineZone()))?.let(state::land)
+        onJumpShown()
+    }
     val history = remember(itemsByDay) { historyDays(itemsByDay) }
     val dayItems = itemsByDay[day].orEmpty()
     val dayTracks = remember(dayItems) { dayItems.trackParts() }
@@ -383,8 +393,11 @@ internal fun MapTab(
                 corner = { MyLocationControl(myLocation) },
             )
             // Laid over the map rather than above it, which would resize it as the card comes and goes.
-            Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().onSizeChanged { offerPx = it.height }) {
-                RecordingOfferCard(recorder.offer, setup, onTurnOn, onGrantSetupStep, Modifier.padding(horizontal = MapInset, vertical = 8.dp))
+            Row(Modifier.align(Alignment.TopCenter).statusBarsPadding().onSizeChanged { offerPx = it.height }) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+                    RecordingOfferCard(recorder.offer, setup, onTurnOn, onGrantSetupStep, Modifier.padding(start = MapInset, top = 8.dp, bottom = 8.dp))
+                }
+                MapTabMenu(onOpenSettings, { onAddTrip(state.day) }, onOpenMissing, Modifier.padding(top = cornerFabInset(), end = cornerFabInset()))
             }
         },
     ) { subject, sheet ->
@@ -405,21 +418,12 @@ internal fun MapTab(
                     onClose = { state.close() },
                     onEditTrip = onEditTrip,
                     onDelete = writes.onDelete,
-                    onShowOnTimeline = { trip ->
-                        state.close()
-                        onShowOnTimeline(TimelineJump.TripRow(trip))
-                    },
+                    onShowOnTimeline = null,
                 )
 
-                is Shown.OpenStay -> StayPageRows(open.detail, sheet, viewModel, stayWrites, staySheet, onOpenPlace, onClose = { state.close() }) { stay ->
-                    state.close()
-                    onShowOnTimeline(TimelineJump.Visit(stay))
-                }
+                is Shown.OpenStay -> StayPageRows(open.detail, sheet, viewModel, stayWrites, staySheet, onOpenPlace, onClose = { state.close() }, onShowOnTimeline = null)
 
-                is Shown.OpenGap -> GapPageRows(open.detail, sheet, gapSheet, gapActions, saving, onOpenPlace, onClose = { state.close() }) { gap ->
-                    state.close()
-                    onShowOnTimeline(TimelineJump.Gap(gap, atDeparture = true))
-                }
+                is Shown.OpenGap -> GapPageRows(open.detail, sheet, gapSheet, gapActions, saving, onOpenPlace, onClose = { state.close() }, onShowOnTimeline = null)
             }
         }
     }

@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasAnySibling
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -44,7 +46,7 @@ class DebugToolsTest {
         }
 
         compose.onNodeWithText(context.getString(R.string.settings_debug)).performScrollTo().assertIsDisplayed()
-        compose.onNode(isToggleable()).assertIsOn().performClick().assertIsOff()
+        compose.onNode(isToggleable() and hasAnySibling(hasText(context.getString(R.string.settings_debug)))).assertIsOn().performClick().assertIsOff()
         assertFalse(Settings.debugTools(context))
     }
 

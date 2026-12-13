@@ -148,6 +148,7 @@ class MainActivity : FragmentActivity() {
         consumeGpxIntent(intent)
         Privacy.load(this)
         DebugTools.load(this)
+        MapLayout.load(this)
         watchKeyguard(this)
         setContent {
             AppTheme {
@@ -289,13 +290,13 @@ private fun MainScreen(
     val sharedDay = rememberSaveable(saver = SharedDay.Saver) { SharedDay(LocalDate.now(timelineZone())) }
     val mapTabMap = rememberKeptMap()
     val mapTabState = remember { MapTabState(mapTabMap, sharedDay) }
-    val tabs = remember { HomeTabChoice(sharedDay, mapTabState) }
-    val selectedTab = tabs.shown
+    var chosenTab by remember { mutableStateOf(HomeTab.RECORD) }
+    val selectedTab = shownTab(chosenTab, MapLayout.enabled)
     val openWholeTrip: (Long) -> Unit = { backStack.open(Destination.TripPage(it, wholeTrip = true)) }
     val openStay: (Long) -> Unit = { backStack.open(Destination.StayPage(it)) }
     val replay: (TrackSummary) -> Unit = { track ->
         TrackReplayer.start(context, track.id)
-        tabs.select(HomeTab.RECORD)
+        chosenTab = recordingTab(MapLayout.enabled)
     }
     val tabStateHolder = rememberSaveableStateHolder()
     // A tab switch replaces the tab's whole composition, but disposing a focused search field is
@@ -307,7 +308,7 @@ private fun MainScreen(
     val placesMapCamera = remember { CameraCarry() }
     val timelineMap = rememberKeptMap()
     val placesMap = rememberKeptMap()
-    // What another screen has asked the Timeline to land on — see [TimelineJump].
+    // What another screen has asked the timeline tab to land on — see [TimelineJump].
     var timelineJump by remember { mutableStateOf<TimelineJump?>(null) }
     // Tapping the open Places tab sends it home. A counter rather than a slot like the Timeline's,
     // because the map reads it as its frame key — a value that must change, not one that is
@@ -317,12 +318,15 @@ private fun MainScreen(
     // added while looking at a day usually being a trip on it.
     val timelineViewedDay = remember { TimelineViewedDay() }
 
-    // A cross-screen jump to the Timeline tab: the landing is the tabs themselves, so every page closes.
+    // A cross-screen jump to the timeline tab: the landing is the tabs themselves, so every page closes.
     val showOnTimeline: (TimelineJump) -> Unit = { jump ->
         timelineJump = jump
         backStack.clear()
-        tabs.select(HomeTab.TIMELINE)
+        chosenTab = timelineTab(MapLayout.enabled)
     }
+    val openSettings: () -> Unit = { backStack.open(Destination.SettingsHub) }
+    val openMissing: () -> Unit = { backStack.open(Destination.MissingRecordingsPage) }
+    val addTrip: (LocalDate?) -> Unit = { day -> backStack.open(Destination.TripForm(TripDraft(day = day))) }
 
     // Owned here, not in a tab: a tab switch disposes the tab's composition and its coroutine scope,
     // and a snackbar still on its timer with them.
@@ -428,16 +432,14 @@ private fun MainScreen(
                             // shows what a manual entry changes.
                             if (selectedTab == HomeTab.TIMELINE) {
                                 if (hasMissingRecordings) {
-                                    IconButton(onClick = { backStack.open(Destination.MissingRecordingsPage) }) {
+                                    IconButton(onClick = openMissing) {
                                         Icon(
                                             Icons.Filled.HistoryToggleOff,
                                             contentDescription = stringResource(R.string.missing_recordings_title),
                                         )
                                     }
                                 }
-                                IconButton(onClick = {
-                                    backStack.open(Destination.TripForm(TripDraft(day = timelineViewedDay.read())))
-                                }) {
+                                IconButton(onClick = { addTrip(timelineViewedDay.read()) }) {
                                     Icon(
                                         Icons.Filled.Add,
                                         contentDescription = stringResource(R.string.action_add_missing_trip),
@@ -454,7 +456,7 @@ private fun MainScreen(
                                     )
                                 }
                             }
-                            IconButton(onClick = { backStack.open(Destination.SettingsHub) }) {
+                            IconButton(onClick = openSettings) {
                                 Icon(
                                     Icons.Filled.Settings,
                                     contentDescription = stringResource(R.string.action_settings),
@@ -470,7 +472,7 @@ private fun MainScreen(
                         modifier = Modifier.onSizeChanged { tabsBarHeightPx = it.height },
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
-                        for (tab in homeTabs(DebugTools.enabled)) {
+                        for (tab in homeTabs(MapLayout.enabled)) {
                             NavigationBarItem(
                                 selected = selectedTab == tab,
                                 onClick = {
@@ -480,7 +482,7 @@ private fun MainScreen(
                                     // nothing.
                                     val reselected = selectedTab == tab
                                     // Written on a re-tap too: the shown tab can stand in for a hidden choice.
-                                    tabs.select(tab)
+                                    chosenTab = tab
                                     if (reselected) {
                                         when (tab) {
                                             HomeTab.TIMELINE -> timelineJump = TimelineJump.Home
@@ -568,7 +570,11 @@ private fun MainScreen(
                                 onReplay = replay,
                                 onOpenData = openData,
                                 onEditTrip = openTripForm,
-                                onShowOnTimeline = showOnTimeline,
+                                onOpenSettings = openSettings,
+                                onAddTrip = addTrip,
+                                onOpenMissing = openMissing.takeIf { hasMissingRecordings },
+                                jump = timelineJump,
+                                onJumpShown = { timelineJump = null },
                             )
                         }
                     }

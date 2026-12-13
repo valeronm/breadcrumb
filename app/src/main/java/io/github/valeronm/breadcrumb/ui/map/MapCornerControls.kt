@@ -45,6 +45,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.valeronm.breadcrumb.R
 import io.github.valeronm.breadcrumb.data.db.TrackPoint
@@ -74,7 +75,7 @@ internal fun BoxScope.MapCorner(
     corner: @Composable () -> Unit,
 ) {
     Column(
-        Modifier.align(Alignment.BottomEnd).padding(MapInset - touchHalo(SmallFabSize)),
+        Modifier.align(Alignment.BottomEnd).padding(cornerFabInset()),
         verticalArrangement = mapStackArrangement(SmallFabSize),
         horizontalAlignment = Alignment.End,
     ) {
@@ -152,7 +153,7 @@ internal fun MyLocationControl(location: MyLocationState) {
 }
 
 @Composable
-private fun CornerFab(
+internal fun CornerFab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     active: Boolean = false,
@@ -169,6 +170,10 @@ private fun CornerFab(
 
 /** Material's small FAB container, which its library keeps internal. */
 private val SmallFabSize = 40.dp
+
+/** What sets a [CornerFab] [MapInset] from the map's edge, its touch target reaching past what is drawn. */
+@Composable
+internal fun cornerFabInset(): Dp = MapInset - touchHalo(SmallFabSize)
 
 /** How far in from the map's right edge a [MapCorner] control reaches, its inset included. */
 internal val CornerControlReach = MapInset + SmallFabSize

@@ -184,7 +184,7 @@ class GapDetailScreenTest {
         state: GapSheetState = GapSheetState(),
         onFix: (GapDiagnosis.Fix) -> Unit = {},
         onClose: () -> Unit = {},
-        onShowOnTimeline: (StayDeriver.Gap) -> Unit = {},
+        onShowOnTimeline: ((StayDeriver.Gap) -> Unit)? = {},
         alongside: @Composable () -> Unit = {},
     ) {
         val actions = GapSheetActions(onFix = onFix, onSave = {}, onStayedHere = {}, onEdit = {})
@@ -218,6 +218,13 @@ class GapDetailScreenTest {
         compose.onNodeWithText(context.getString(R.string.common_show_on_timeline)).performScrollTo().performClick()
 
         assertEquals(d.gap, shown)
+    }
+
+    @Test
+    fun `a sheet with nowhere to show the gap offers no timeline link`() {
+        sheet(detail(zone), onShowOnTimeline = null)
+
+        compose.onNodeWithText(context.getString(R.string.common_show_on_timeline)).assertDoesNotExist()
     }
 
     @Test

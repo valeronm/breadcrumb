@@ -5,6 +5,7 @@ import io.github.valeronm.breadcrumb.data.JourneyLine
 import io.github.valeronm.breadcrumb.domain.Coordinate
 import io.github.valeronm.breadcrumb.domain.places.PlaceResolver
 import io.github.valeronm.breadcrumb.domain.timeline.TimelineItem
+import io.github.valeronm.breadcrumb.domain.timeline.Trip
 import io.github.valeronm.breadcrumb.domain.timeline.TripFocus
 import io.github.valeronm.breadcrumb.ui.map.GapOverlay
 import io.github.valeronm.breadcrumb.ui.map.MapInsets
@@ -39,12 +40,15 @@ internal class TripTurn(val pages: List<TripPage>, val index: Int) {
 internal fun tripTurn(pages: List<TripPage>, selection: TripSelection, day: LocalDate): TripTurn =
     pages.indexOfFirst { it.selection == selection }.let { at -> if (at >= 0) TripTurn(pages, at) else TripTurn(listOf(TripPage(selection, day)), 0) }
 
+/** A trip's page in its day's swipe: the whole trip where it has parts, which then swipe among themselves. */
+internal val Trip.dayPage: TripSelection get() = TripSelection(main.id, whole = chained)
+
 /** Oldest first. A day's items are newest first. */
 internal fun tripPages(itemsByDay: Map<LocalDate, List<TimelineItem>>): List<TripPage> =
     itemsByDay.entries.sortedBy { it.key }.flatMap { (day, items) ->
         items.asReversed().mapNotNull { item ->
             when (item) {
-                is TimelineItem.TrackItem -> TripSelection(item.trip.main.id, item.trip.chained)
+                is TimelineItem.TrackItem -> item.trip.dayPage
                 is TimelineItem.RecordingItem -> TripSelection(item.trackId, whole = false)
                 is TimelineItem.StayItem, is TimelineItem.GapItem, is TimelineItem.HeadItem -> null
             }?.let { TripPage(it, day) }

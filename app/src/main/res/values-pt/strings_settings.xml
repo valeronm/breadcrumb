@@ -2,6 +2,7 @@
 <resources>
     <string name="settings_title">Definições</string>
     <string name="settings_debug">Ferramentas de depuração</string>
+    <string name="settings_map_layout">Vista com mapa</string>
     <string name="settings_group_recording">Gravação</string>
     <string name="settings_group_display">Apresentação</string>
     <string name="settings_group_notifications">Notificações</string>

@@ -12,6 +12,7 @@ object Settings {
     private const val FILE = "settings"
     private const val KEY_AUTO_RECORD = "auto_record"
     private const val KEY_DEBUG_TOOLS = "debug_tools"
+    private const val KEY_MAP_LAYOUT = "map_layout"
 
     private const val KEY_SAMPLING_MIN_INTERVAL_SEC = "sampling_min_interval_sec"
     private const val KEY_SAMPLING_MIN_DISTANCE_M = "sampling_min_distance_m"
@@ -102,6 +103,12 @@ object Settings {
 
     fun setDebugTools(context: Context, enabled: Boolean) {
         prefs(context).edit { putBoolean(KEY_DEBUG_TOOLS, enabled) }
+    }
+
+    fun mapLayout(context: Context): Boolean = prefs(context).getBoolean(KEY_MAP_LAYOUT, false)
+
+    fun setMapLayout(context: Context, enabled: Boolean) {
+        prefs(context).edit { putBoolean(KEY_MAP_LAYOUT, enabled) }
     }
 
     // --- Recorder disarm bookkeeping -----------------------------------------

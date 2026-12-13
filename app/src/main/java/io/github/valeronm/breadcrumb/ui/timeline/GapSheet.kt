@@ -157,7 +157,8 @@ internal fun GapPageRows(
     saving: Boolean,
     onOpenPlace: (String) -> Unit,
     onClose: () -> Unit,
-    onShowOnTimeline: (StayDeriver.Gap) -> Unit,
+    /** Null where the page is the Map tab's own sheet, already the timeline the link would land on. */
+    onShowOnTimeline: ((StayDeriver.Gap) -> Unit)?,
 ) {
     // Asked of the gap as it stands, so the places and the stay ids come from one reading.
     val choice = detail.takeIf { state.decision == GapDecision.AskingWhere && GapDiagnosis.Fix.STAYED_HERE !in it.verdict.blocked }
@@ -188,12 +189,12 @@ internal fun GapPageRows(
             }
         }
     }
-    if (state.decision == null) GapSheetRaised(detail, state.fetching, actions.onFix) { onShowOnTimeline(detail.gap) }
+    if (state.decision == null) GapSheetRaised(detail, state.fetching, actions.onFix, onShowOnTimeline?.let { show -> { show(detail.gap) } })
     Spacer(Modifier.height(slots.endPadding))
 }
 
 @Composable
-private fun GapSheetRaised(detail: GapDetail, fetching: GapDiagnosis.Fix?, onFix: (GapDiagnosis.Fix) -> Unit, onShowOnTimeline: () -> Unit) {
+private fun GapSheetRaised(detail: GapDetail, fetching: GapDiagnosis.Fix?, onFix: (GapDiagnosis.Fix) -> Unit, onShowOnTimeline: (() -> Unit)?) {
     val verdict = detail.verdict
     val available = verdict.availableOthers
     val unavailable = verdict.others - available.toSet()
@@ -222,10 +223,12 @@ private fun GapSheetRaised(detail: GapDetail, fetching: GapDiagnosis.Fix?, onFix
             }
         }
     }
-    OutlinedButton(
-        onClick = onShowOnTimeline,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-    ) { Text(stringResource(R.string.common_show_on_timeline)) }
+    if (onShowOnTimeline != null) {
+        OutlinedButton(
+            onClick = onShowOnTimeline,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        ) { Text(stringResource(R.string.common_show_on_timeline)) }
+    }
 }
 
 @Composable

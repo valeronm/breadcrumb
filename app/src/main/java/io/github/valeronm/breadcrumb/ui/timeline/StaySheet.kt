@@ -83,7 +83,8 @@ internal fun StayPageRows(
     state: StaySheetState,
     onOpenPlace: (String) -> Unit,
     onClose: () -> Unit,
-    onShowOnTimeline: (StayDeriver.Stay) -> Unit,
+    /** Null where the page is the Map tab's own sheet, already the timeline the link would land on. */
+    onShowOnTimeline: ((StayDeriver.Stay) -> Unit)?,
 ) {
     Column(slots.middle) {
         Column(slots.peek.padding(bottom = LoweredBarGap)) {
@@ -162,7 +163,7 @@ private fun StaySheetRaised(
     state: StaySheetState,
     writes: StayWrites,
     endPadding: Dp,
-    onShowOnTimeline: (StayDeriver.Stay) -> Unit,
+    onShowOnTimeline: ((StayDeriver.Stay) -> Unit)?,
 ) {
     val onAction = { action: StayAction ->
         when (action) {
@@ -172,15 +173,17 @@ private fun StaySheetRaised(
             is StayAction.HideAll -> state.confirmingHideAll = true
         }
     }
-    val showOnTimeline = { onShowOnTimeline(detail.resolved.stay) }
+    val showOnTimeline = onShowOnTimeline?.let { show -> { show(detail.resolved.stay) } }
     if (detail is StayDetail.Unnamed) {
         detail.actions.forEach { action -> StayActionButton(action.label()) { onAction(action) } }
-        StayActionButton(stringResource(R.string.common_show_on_timeline), showOnTimeline)
+        showOnTimeline?.let { StayActionButton(stringResource(R.string.common_show_on_timeline), it) }
     } else {
+        val rows = detail.actions.map<StayAction, @Composable GroupedRowScope.() -> Unit> { action ->
+            { ActionRow(action.label(), action.icon()) { onAction(action) } }
+        } + listOfNotNull<@Composable GroupedRowScope.() -> Unit>(
+            showOnTimeline?.let { { ActionRow(stringResource(R.string.common_show_on_timeline), Icons.Filled.Route, it) } },
+        )
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            val rows = detail.actions.map<StayAction, @Composable GroupedRowScope.() -> Unit> { action ->
-                { ActionRow(action.label(), action.icon()) { onAction(action) } }
-            } + { ActionRow(stringResource(R.string.common_show_on_timeline), Icons.Filled.Route, showOnTimeline) }
             GroupedRows(*rows.toTypedArray())
         }
     }

@@ -69,6 +69,7 @@ import io.github.valeronm.breadcrumb.ui.CollapsingBarScaffold
 import io.github.valeronm.breadcrumb.ui.DebugTools
 import io.github.valeronm.breadcrumb.ui.EmptyState
 import io.github.valeronm.breadcrumb.ui.FilterToggleChip
+import io.github.valeronm.breadcrumb.ui.MapLayout
 import io.github.valeronm.breadcrumb.ui.creditLinks
 import io.github.valeronm.breadcrumb.ui.format.labelRes
 import io.github.valeronm.breadcrumb.ui.icon
@@ -137,6 +138,13 @@ internal fun SettingsScreen(say: (String) -> Unit, onBack: () -> Unit, onOpenPag
                         title = stringResource(R.string.settings_debug),
                         checked = DebugTools.enabled,
                         onCheckedChange = { DebugTools.setEnabled(context, it) },
+                    )
+                },
+                {
+                    SwitchSettingRow(
+                        title = stringResource(R.string.settings_map_layout),
+                        checked = MapLayout.enabled,
+                        onCheckedChange = { MapLayout.setEnabled(context, it) },
                     )
                 },
             )

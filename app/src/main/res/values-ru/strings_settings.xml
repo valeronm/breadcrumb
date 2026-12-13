@@ -2,6 +2,7 @@
 <resources>
     <string name="settings_title">Настройки</string>
     <string name="settings_debug">Инструменты отладки</string>
+    <string name="settings_map_layout">Вид с картой</string>
     <string name="settings_group_recording">Запись</string>
     <string name="settings_group_display">Отображение</string>
     <string name="settings_group_notifications">Уведомления</string>
