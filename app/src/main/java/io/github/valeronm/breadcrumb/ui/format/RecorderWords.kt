@@ -84,6 +84,13 @@ internal fun recorderWords(context: Context): RecorderVocabulary =
             return context.getString(R.string.recorder_recording_activity, what)
         }
 
+        // "Moving" names no activity, and "Detected moving" reads as a fragment: it takes the plain phrase.
+        override fun detected(activity: ActivityType?): String {
+            val what = activity?.takeIf { it != ActivityType.UNKNOWN }?.let(::named)
+                ?: return context.getString(R.string.recorder_detected)
+            return context.getString(R.string.recorder_detected_activity, what)
+        }
+
         override fun idle() = context.getString(R.string.recorder_idle)
 
         override fun detectionStalled() = context.getString(R.string.recorder_detection_stalled)

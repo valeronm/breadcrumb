@@ -95,6 +95,9 @@ interface RecorderVocabulary {
     /** Recording, named after what is being done where the detector has an opinion. */
     fun recording(activity: ActivityType?): String
 
+    /** Movement the detector reported, named where it has an opinion, before a first fix starts the line. */
+    fun detected(activity: ActivityType?): String
+
     fun idle(): String
 
     fun detectionStalled(): String
@@ -146,7 +149,7 @@ class LiveFigures(
  * different wording. Only [RecordCardState.STARTING] has no detail.
  */
 data class RecorderText(val title: String, val detail: String?) {
-    /** The card's single line: "Recording walking · positioning ±78 m". */
+    /** The card's single line: "Detected walking · positioning ±78 m". */
     fun oneLine(): String = if (detail == null) title else "$title · $detail"
 
     /** The detail on a line of its own (the notification's second field), so it leads with a
@@ -175,13 +178,14 @@ fun RecorderVocabulary.recorderText(
     return when (state) {
         RecordCardState.LIVE_MAP -> RecorderText(words.recording(activity), words.trackInProgress())
 
+        // Neither wait has recorded anything yet, so neither claims to be recording.
         RecordCardState.NO_GPS_SIGNAL -> RecorderText(
-            words.recording(activity),
+            words.detected(activity),
             if (live != null) words.noGps(live.gpsSuspendedSinceMs) else words.noGpsSettled(),
         )
 
         RecordCardState.WAITING_FOR_GPS -> RecorderText(
-            words.recording(activity),
+            words.detected(activity),
             // While the accuracy gate rejects fixes, the shrinking radius is the progress indicator.
             if (live != null) words.positioning(live.rejectedAccuracyM) else words.waitingForFix(),
         )

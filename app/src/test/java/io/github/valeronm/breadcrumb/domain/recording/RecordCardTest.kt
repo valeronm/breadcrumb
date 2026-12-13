@@ -166,14 +166,14 @@ class RecordCardTest {
         )
     }
 
-    @Test fun `positioning keeps the recording status in front`() {
+    @Test fun `positioning leads with the movement detected, since nothing is recorded yet`() {
         assertEquals(
-            "recording(WALKING) · positioning(-)",
+            "detected(WALKING) · positioning(-)",
             title(RecordCardState.WAITING_FOR_GPS, activity = ActivityType.WALKING),
         )
         // An old accepted fix (not accuracy-rejected) doesn't fake a radius readout.
         assertEquals(
-            "recording(WALKING) · positioning(-)",
+            "detected(WALKING) · positioning(-)",
             title(
                 RecordCardState.WAITING_FOR_GPS,
                 activity = ActivityType.WALKING,
@@ -184,7 +184,7 @@ class RecordCardTest {
 
     @Test fun `an accuracy-rejected fix shows the current radius`() {
         assertEquals(
-            "recording(WALKING) · positioning(78)",
+            "detected(WALKING) · positioning(78)",
             title(
                 RecordCardState.WAITING_FOR_GPS,
                 activity = ActivityType.WALKING,
@@ -196,7 +196,7 @@ class RecordCardTest {
 
     @Test fun `no gps shows since when the guard suspended`() {
         assertEquals(
-            "recording(DRIVING) · noGps(14:36)",
+            "detected(DRIVING) · noGps(14:36)",
             title(
                 RecordCardState.NO_GPS_SIGNAL,
                 activity = ActivityType.DRIVING,
@@ -204,7 +204,7 @@ class RecordCardTest {
             ),
         )
         assertEquals(
-            "recording(DRIVING) · noGps(-)",
+            "detected(DRIVING) · noGps(-)",
             title(RecordCardState.NO_GPS_SIGNAL, activity = ActivityType.DRIVING),
         )
     }
@@ -231,7 +231,7 @@ class RecordCardTest {
     @Test fun `a track still waiting for its first fix does not claim to be in progress`() {
         // No fix yet is not a track underway; the two states must not share a wording.
         assertEquals(
-            "recording(WALKING)" to "WaitingForFix",
+            "detected(WALKING)" to "WaitingForFix",
             notif(RecordCardState.WAITING_FOR_GPS),
         )
         assertNotEquals(
@@ -242,7 +242,7 @@ class RecordCardTest {
 
     @Test fun `a suspended guard names the missing signal`() {
         assertEquals(
-            "recording(DRIVING)" to "NoGpsSettled",
+            "detected(DRIVING)" to "NoGpsSettled",
             notif(RecordCardState.NO_GPS_SIGNAL, activity = ActivityType.DRIVING),
         )
     }
@@ -322,6 +322,8 @@ private object TestWords : RecorderVocabulary {
     private fun Any?.arg() = this?.toString() ?: "-"
 
     override fun recording(activity: ActivityType?) = "recording(${activity.arg()})"
+
+    override fun detected(activity: ActivityType?) = "detected(${activity.arg()})"
 
     override fun idle() = "idle"
 

@@ -29,6 +29,8 @@
 
     <string name="recorder_recording">Идёт запись</string>
     <string name="recorder_recording_activity">Идёт запись: %1$s</string>
+    <string name="recorder_detected">Обнаружено движение</string>
+    <string name="recorder_detected_activity">Обнаружено: %1$s</string>
     <string name="recorder_idle">Ожидание</string>
     <string name="recorder_detection_stalled">Распознавание не отвечает</string>
     <string name="recorder_starting">Запуск…</string>

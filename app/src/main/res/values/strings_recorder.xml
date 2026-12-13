@@ -41,6 +41,9 @@
     <string name="recorder_recording">Recording</string>
     <!-- Recording, named after what is being done. The activity arrives already lower-cased. -->
     <string name="recorder_recording_activity">Recording %1$s</string>
+    <string name="recorder_detected">Movement detected</string>
+    <!-- Before the first fix: movement reported, nothing recorded yet. The activity arrives already lower-cased. -->
+    <string name="recorder_detected_activity">Detected %1$s</string>
     <string name="recorder_idle">Idle</string>
     <string name="recorder_detection_stalled">Detection stalled</string>
     <string name="recorder_starting">Starting…</string>

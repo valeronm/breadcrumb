@@ -29,6 +29,8 @@
 
     <string name="recorder_recording">A gravar</string>
     <string name="recorder_recording_activity">A gravar %1$s</string>
+    <string name="recorder_detected">Movimento detetado</string>
+    <string name="recorder_detected_activity">Detetado: %1$s</string>
     <string name="recorder_idle">Inativo</string>
     <string name="recorder_detection_stalled">Deteção parada</string>
     <string name="recorder_starting">A iniciar…</string>
