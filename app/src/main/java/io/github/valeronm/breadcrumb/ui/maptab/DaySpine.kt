@@ -28,7 +28,8 @@ import io.github.valeronm.breadcrumb.ui.timeline.rowKey
  * [newestFirst] arrives in the timeline's order. Opened [anchoredAtEnd], the list lays that order
  * out from the bottom up, which reads the same way down and keeps the end of the day in view as the
  * sheet changes height and rows arrive below; otherwise it is reversed and opens at the morning.
- * [header] leads the day and scrolls with its rows, and [openEnd] follows its last.
+ * [header] leads the day and scrolls with its rows, and [openEnd] follows its last. [ongoingNote] is added to the
+ * stay still going on, if the day has one.
  *
  * Rows offer no swipe, since a horizontal swipe on the sheet turns the day.
  */
@@ -39,6 +40,7 @@ internal fun DaySpine(
     actions: TimelineRowActions,
     endPadding: Dp,
     background: Color,
+    ongoingNote: String? = null,
     openEnd: (@Composable (background: Color) -> Unit)? = null,
     header: @Composable () -> Unit = {},
 ) {
@@ -56,11 +58,13 @@ internal fun DaySpine(
         // First on screen, which a reversed layout makes its last item.
         if (!anchoredAtEnd) item(key = HEADER_KEY) { header() }
         if (anchoredAtEnd) openEnd?.let { item(key = OPEN_END_KEY) { it(background) } }
-        items(rows, key = { it.rowKey() }) { SpineEntry(it, look, actions) }
+        items(rows, key = { it.rowKey() }) { SpineEntry(it, look, actions, stayNote = if (it.isOngoingStay()) ongoingNote else null) }
         if (!anchoredAtEnd) openEnd?.let { item(key = OPEN_END_KEY) { it(background) } }
         if (anchoredAtEnd) item(key = HEADER_KEY) { header() }
     }
 }
+
+private fun TimelineItem.isOngoingStay() = this is TimelineItem.StayItem && stay.end == null
 
 private const val HEADER_KEY = "header"
 private const val OPEN_END_KEY = "open end"

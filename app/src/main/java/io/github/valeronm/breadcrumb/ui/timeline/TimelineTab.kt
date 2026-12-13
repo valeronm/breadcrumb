@@ -121,6 +121,8 @@ import io.github.valeronm.breadcrumb.ui.rowCardColors
 import io.github.valeronm.breadcrumb.ui.stickyHeading
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -344,34 +346,63 @@ internal fun TimelineTab(
     }
 }
 
-/** Draws the state that replaces the rows, and returns null while one does. */
+/** The history as a screen can show it: its rows, or the state that stands in for them. */
+internal sealed interface HistoryShown {
+    data class Rows(val items: List<TimelineItem>) : HistoryShown
+
+    sealed interface StandIn : HistoryShown
+
+    data object Deriving : StandIn
+
+    /** Nothing recorded, or a restore or import filling it, whose progress [EmptyTracksState] reports. */
+    data object Empty : StandIn
+}
+
 @Composable
-internal fun shownTimeline(
-    items: List<TimelineItem>?,
-    viewModel: TrackListViewModel,
-    onOpenData: () -> Unit,
-    stateModifier: Modifier = Modifier,
-): List<TimelineItem>? {
+internal fun rememberHistoryShown(items: List<TimelineItem>?, viewModel: TrackListViewModel): HistoryShown {
     // Held on the empty/progress screen for the whole restore or import, not just while the list
     // is empty: the first inserted batch would otherwise replace this screen (and its progress
     // text) with a timeline that keeps re-deriving as tracks pour in. The finished timeline appears
     // at once.
-    val restoreProgress by viewModel.importExport.restoreProgress.collectAsStateWithLifecycle()
-    val googleImportProgress by viewModel.importExport.googleTimelineImportProgress.collectAsStateWithLifecycle()
+    // Whether a run is going, not its progress: the progress ticks per track, and reading it here would
+    // recompose the whole caller on every tick. [EmptyTracksState] reads it in its own scope.
+    val filling by remember(viewModel) {
+        val ops = viewModel.importExport
+        combine(ops.restoreProgress, ops.googleTimelineImportProgress) { restore, import -> restore != null || import != null }
+            .distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = false)
     val recording by viewModel.recordingRow.collectAsStateWithLifecycle()
     // In priority order: a restore or import outranks everything, since that screen reports its
     // progress for the whole run; then "not derived yet"; then a history that really is empty.
-    when {
-        restoreProgress != null || googleImportProgress != null -> EmptyTracksState(viewModel, onOpenData, stateModifier)
+    return when {
+        filling -> HistoryShown.Empty
 
-        items == null -> DerivingState(stateModifier.fillMaxSize())
+        items == null -> HistoryShown.Deriving
 
         // A recording alone is not an empty history: the list shows its row.
-        items.isEmpty() && recording == null -> EmptyTracksState(viewModel, onOpenData, stateModifier)
+        items.isEmpty() && recording == null -> HistoryShown.Empty
 
-        else -> return remember(items, recording) { withRecording(items, recording) }
+        else -> HistoryShown.Rows(remember(items, recording) { withRecording(items, recording) })
+    }
+}
+
+/** Draws the state that replaces the rows, and returns null while one does. */
+@Composable
+internal fun shownTimeline(items: List<TimelineItem>?, viewModel: TrackListViewModel, onOpenData: () -> Unit): List<TimelineItem>? {
+    when (val shown = rememberHistoryShown(items, viewModel)) {
+        is HistoryShown.Rows -> return shown.items
+        is HistoryShown.StandIn -> HistoryStandIn(shown, viewModel, onOpenData, Modifier.fillMaxSize())
     }
     return null
+}
+
+/** What stands in for the rows while [shown] holds none. */
+@Composable
+internal fun HistoryStandIn(shown: HistoryShown.StandIn, viewModel: TrackListViewModel, onOpenData: () -> Unit, modifier: Modifier) {
+    when (shown) {
+        HistoryShown.Deriving -> DerivingState(modifier.padding(24.dp))
+        HistoryShown.Empty -> EmptyTracksState(viewModel, onOpenData, modifier.padding(24.dp))
+    }
 }
 
 /** The trailing stay in [items] closes at the [recording]'s start. */
@@ -1023,7 +1054,7 @@ private fun EmptyTracksState(viewModel: TrackListViewModel, onOpenData: () -> Un
 
         else -> null
     }
-    EmptyState(stringResource(headline), modifier.fillMaxSize().padding(24.dp)) {
+    EmptyState(stringResource(headline), modifier) {
         if (progress == null) {
             RestoreOrImportButton(viewModel, onOpenData)
             return@EmptyState

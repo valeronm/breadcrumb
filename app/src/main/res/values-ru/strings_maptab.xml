@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="maptab_recording_off">Автозапись выключена</string>
+    <string name="maptab_turn_on">Включить</string>
+    <string name="maptab_ready_for_trip">ожидание новой поездки</string>
+</resources>

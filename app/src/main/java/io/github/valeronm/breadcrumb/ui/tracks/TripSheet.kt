@@ -50,7 +50,7 @@ import io.github.valeronm.breadcrumb.data.db.TrackSummary
 import io.github.valeronm.breadcrumb.domain.ActivityType
 import io.github.valeronm.breadcrumb.domain.Coordinate
 import io.github.valeronm.breadcrumb.domain.places.RoutePlaces
-import io.github.valeronm.breadcrumb.domain.recording.RecordCardState
+import io.github.valeronm.breadcrumb.domain.recording.FixWait
 import io.github.valeronm.breadcrumb.domain.recording.recorderText
 import io.github.valeronm.breadcrumb.domain.timeline.Clocks
 import io.github.valeronm.breadcrumb.domain.timeline.StayDeriver
@@ -418,10 +418,10 @@ internal fun TripSheetPeek(sheet: TripSheet, shown: TripFocus) {
 
 /** The stats are laid out unseen beneath the text so the peek keeps its height when the first fix brings them back. */
 @Composable
-private fun RecordingWaitHeader(wait: RecordCardState, stats: @Composable () -> Unit) {
+private fun RecordingWaitHeader(wait: FixWait, stats: @Composable () -> Unit) {
     val context = LocalContext.current
     val words = remember(context) { recorderWords(context) }
-    val text = words.recorderText(wait, activity = null, deaf = false, live = null).detailLine()
+    val text = words.recorderText(wait.state, activity = null, deaf = false, live = null).detailLine()
     Box(contentAlignment = Alignment.Center) {
         Box(Modifier.alpha(0f).clearAndSetSemantics {}) { stats() }
         Text(

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="maptab_recording_off">A gravação automática está desligada</string>
+    <string name="maptab_turn_on">Ligar</string>
+    <string name="maptab_ready_for_trip">à espera de uma nova viagem</string>
+</resources>

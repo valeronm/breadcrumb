@@ -12,8 +12,14 @@ import io.github.valeronm.breadcrumb.util.SliderStops
 import io.github.valeronm.breadcrumb.data.Settings as AppSettings
 
 @Composable
-internal fun RecordingSettingsScreen(onBack: () -> Unit) {
+internal fun RecordingSettingsScreen(armed: Boolean, onToggleAuto: (Boolean) -> Unit, onBack: () -> Unit) {
     SettingsSubScreen(stringResource(R.string.settings_group_recording), onBack) {
+        GroupedRows(
+            {
+                SwitchSettingRow(title = stringResource(R.string.record_auto_recording), checked = armed, onCheckedChange = onToggleAuto)
+            },
+        )
+        Spacer(Modifier.height(24.dp))
         SamplingGroup()
         Spacer(Modifier.height(24.dp))
         PointFilterGroup()

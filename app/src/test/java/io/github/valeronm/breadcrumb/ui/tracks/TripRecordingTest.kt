@@ -4,7 +4,7 @@ import io.github.valeronm.breadcrumb.data.db.TrackPoint
 import io.github.valeronm.breadcrumb.domain.ActivityType
 import io.github.valeronm.breadcrumb.domain.Coordinate
 import io.github.valeronm.breadcrumb.domain.flatDistance
-import io.github.valeronm.breadcrumb.domain.recording.RecordCardState
+import io.github.valeronm.breadcrumb.domain.recording.FixWait
 import io.github.valeronm.breadcrumb.domain.timeline.Trip
 import io.github.valeronm.breadcrumb.domain.timeline.TripFocus
 import io.github.valeronm.breadcrumb.domain.trackSummary
@@ -53,8 +53,8 @@ class TripRecordingTest {
 
     @Test fun `the part being recorded waits for a position until it has a line`() {
         val part = TripFocus.Part(recording, bus)
-        assertEquals(RecordCardState.WAITING_FOR_GPS, recordingWait(part, waiting))
-        assertEquals(RecordCardState.NO_GPS_SIGNAL, recordingWait(part, waiting.copy(gpsSuspended = true)))
+        assertEquals(FixWait.POSITIONING, recordingWait(part, waiting))
+        assertEquals(FixWait.NO_GPS, recordingWait(part, waiting.copy(gpsSuspended = true)))
         assertNull(recordingWait(part, waiting.copy(points = 2)))
     }
 

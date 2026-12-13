@@ -91,10 +91,8 @@ internal fun RecordTab(
     // Collected here, not in MainScreen: the status flow emits per fix, and only this tab reads it.
     val status by TrackingStatus.state.collectAsStateWithLifecycle()
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        // Armed, as against merely flagged: with anything missing the service is never started (see
-        // MainScreen's reconciliation), so the persisted flag and what is happening disagree, and
-        // this is the one the screen speaks from.
-        val armed = autoOn && setup.complete
+        // The persisted flag and what is happening disagree while setup is owed; the screen speaks from the latter.
+        val armed = setup.arms(autoOn)
         // The tab keeps its shape — the toggle it is about at the top, one card between, and the
         // keep-screen-on row at the bottom once there is a recorder for it to be about.
         AutoRecordControls(

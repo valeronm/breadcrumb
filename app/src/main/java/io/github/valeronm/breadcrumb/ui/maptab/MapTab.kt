@@ -1,6 +1,7 @@
 package io.github.valeronm.breadcrumb.ui.maptab
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,8 +21,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -46,6 +49,7 @@ import io.github.valeronm.breadcrumb.ui.map.CameraCarry
 import io.github.valeronm.breadcrumb.ui.map.FollowKeeper
 import io.github.valeronm.breadcrumb.ui.map.KeptMap
 import io.github.valeronm.breadcrumb.ui.map.LocalSmoothTracks
+import io.github.valeronm.breadcrumb.ui.map.MapInset
 import io.github.valeronm.breadcrumb.ui.map.MapLibreDayMap
 import io.github.valeronm.breadcrumb.ui.map.MyLocationControl
 import io.github.valeronm.breadcrumb.ui.map.OpenOverlay
@@ -56,6 +60,8 @@ import io.github.valeronm.breadcrumb.ui.map.rememberDrawnDay
 import io.github.valeronm.breadcrumb.ui.map.rememberMyLocation
 import io.github.valeronm.breadcrumb.ui.map.rememberStayPlaces
 import io.github.valeronm.breadcrumb.ui.places.isListed
+import io.github.valeronm.breadcrumb.ui.record.SetupState
+import io.github.valeronm.breadcrumb.ui.record.SetupStep
 import io.github.valeronm.breadcrumb.ui.rememberVanished
 import io.github.valeronm.breadcrumb.ui.timeline.AwayDay
 import io.github.valeronm.breadcrumb.ui.timeline.DaySelector
@@ -65,7 +71,10 @@ import io.github.valeronm.breadcrumb.ui.timeline.GapPageRows
 import io.github.valeronm.breadcrumb.ui.timeline.GapSheetState
 import io.github.valeronm.breadcrumb.ui.timeline.GapState
 import io.github.valeronm.breadcrumb.ui.timeline.GapWrites
+import io.github.valeronm.breadcrumb.ui.timeline.HistoryShown
+import io.github.valeronm.breadcrumb.ui.timeline.HistoryStandIn
 import io.github.valeronm.breadcrumb.ui.timeline.SharedDay
+import io.github.valeronm.breadcrumb.ui.timeline.SpineRecorderWait
 import io.github.valeronm.breadcrumb.ui.timeline.StayDetail
 import io.github.valeronm.breadcrumb.ui.timeline.StayPageRows
 import io.github.valeronm.breadcrumb.ui.timeline.StaySheetDialogs
@@ -79,9 +88,9 @@ import io.github.valeronm.breadcrumb.ui.timeline.rememberAwayDays
 import io.github.valeronm.breadcrumb.ui.timeline.rememberDayLines
 import io.github.valeronm.breadcrumb.ui.timeline.rememberGapOverlay
 import io.github.valeronm.breadcrumb.ui.timeline.rememberGapSheetActions
+import io.github.valeronm.breadcrumb.ui.timeline.rememberHistoryShown
 import io.github.valeronm.breadcrumb.ui.timeline.rememberItemsByDay
 import io.github.valeronm.breadcrumb.ui.timeline.rememberStayMapContent
-import io.github.valeronm.breadcrumb.ui.timeline.shownTimeline
 import io.github.valeronm.breadcrumb.ui.timeline.stayHasMiddle
 import io.github.valeronm.breadcrumb.ui.timeline.timelineRowActions
 import io.github.valeronm.breadcrumb.ui.timeline.timelineZone
@@ -171,7 +180,9 @@ internal fun MapTab(
     items: List<TimelineItem>?,
     viewModel: TrackListViewModel,
     autoOn: Boolean,
-    setupComplete: Boolean,
+    setup: SetupState,
+    onTurnOn: () -> Unit,
+    onGrantSetupStep: (SetupStep) -> Unit,
     state: MapTabState,
     undo: UndoSnackbar,
     onOpenPlace: (String) -> Unit,
@@ -183,9 +194,13 @@ internal fun MapTab(
     onEditTrip: (TripDraft) -> Unit,
     onShowOnTimeline: (TimelineJump) -> Unit,
 ) {
-    // The tab has no top bar, so whatever it shows keeps clear of the status bar itself.
-    val shown = shownTimeline(items, viewModel, onOpenData, Modifier.statusBarsPadding()) ?: return
-    val day = state.day
+    // The map and its sheet stand with no history at all: the switch that starts one floats over the map.
+    val historyShown = rememberHistoryShown(items, viewModel)
+    val pending = historyShown as? HistoryShown.StandIn
+    val hasRows = pending == null
+    val shown = (historyShown as? HistoryShown.Rows)?.items.orEmpty()
+    val standIn: (@Composable () -> Unit)? = pending?.let { { HistoryStandIn(it, viewModel, onOpenData, Modifier.fillMaxWidth()) } }
+    val day = dayShown(state.day, hasRows, today = LocalDate.now(timelineZone()))
 
     val itemsByDay = rememberItemsByDay(shown)
     val history = remember(itemsByDay) { historyDays(itemsByDay) }
@@ -194,14 +209,16 @@ internal fun MapTab(
     val lines = rememberDayLines(viewModel, dayItems, dayTracks)
     val load = lines.recorded
     val live = lines.live
-    val awayDays = rememberAwayDays(viewModel)
+    // Collected only with rows: while a restore or import fills the history these feed nothing on screen, and each
+    // would redo its work over the whole history per inserted batch. Places stay, framing the map on the history.
+    val awayDays = if (hasRows) rememberAwayDays(viewModel) else emptyMap()
     val summaries by viewModel.places.collectAsStateWithLifecycle()
-    val mergeableAnchors by viewModel.mergeableAnchors.collectAsStateWithLifecycle()
+    val mergeableAnchors = if (hasRows) viewModel.mergeableAnchors.collectAsStateWithLifecycle().value else emptySet()
     val places = rememberStayPlaces(dayItems, summaries, mergeableAnchors)
     val selection = state.selection
     val pages = remember(itemsByDay) { tripPages(itemsByDay) }
     val turn = remember(pages, selection, day) { selection?.let { tripTurn(pages, it, day) } }
-    val tracks by viewModel.tracks.collectAsStateWithLifecycle()
+    val tracks = if (hasRows) viewModel.tracks.collectAsStateWithLifecycle().value else emptyList()
     val sheets = rememberTripSheets(turn, tracks, viewModel, canSplit = true)
     val tripSheet = sheets[selection]
     val vanished = rememberVanished(selection, tripSheet?.trip?.present == true)
@@ -308,6 +325,9 @@ internal fun MapTab(
     val writes = rememberTripWrites(viewModel, undo, state::close)
     val staySheet = remember { StaySheetState() }
     val creditLine = remember { CreditLine() }
+    var offerPx by remember { mutableIntStateOf(0) }
+    val recorder = rememberMapRecorder(autoOn, setup.complete)
+    val readyNote = if (recorder.ready) stringResource(R.string.maptab_ready_for_trip) else null
     val lowerKeys = remember { LowerKeys() }
 
     MapSheetPage(
@@ -350,7 +370,7 @@ internal fun MapTab(
                 camera = state.camera,
                 kept = state.map,
                 coveredPx = state.coveredPx,
-                obscured = { creditLine.insets(obscured(), opened = openShown) },
+                obscured = { creditLine.insets(obscured(), opened = openShown).let { it.copy(top = it.top + offerPx) } },
                 goTo = myLocation.goTo,
                 mark = myLocation.mark,
                 liveHead = framedHead,
@@ -362,14 +382,17 @@ internal fun MapTab(
                 topStart = stayMap?.chip,
                 corner = { MyLocationControl(myLocation) },
             )
+            // Laid over the map rather than above it, which would resize it as the card comes and goes.
+            Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().onSizeChanged { offerPx = it.height }) {
+                RecordingOfferCard(recorder.offer, setup, onTurnOn, onGrantSetupStep, Modifier.padding(horizontal = MapInset, vertical = 8.dp))
+            }
         },
     ) { subject, sheet ->
         DayOrTrip(
             trip = subject as? Shown.Open,
             day = {
-                DayPages(day, history, state, itemsByDay, awayDays, actions, sheet, onOpenJourney) { background ->
-                    RecorderWaitRow(autoOn, setupComplete, background)
-                }
+                val todayEnd = TodayEnd(readyNote, standIn) { background -> recorder.fixWait?.let { SpineRecorderWait(it, background) } }
+                DayPages(day, history, state, itemsByDay, awayDays, actions, sheet, onOpenJourney, todayEnd)
             },
         ) { open ->
             when (open) {
@@ -439,7 +462,7 @@ private fun DayPages(
     actions: TimelineRowActions,
     sheet: SheetSlots,
     onOpenJourney: (TravelNaming.Summary) -> Unit,
-    openEnd: @Composable (background: Color) -> Unit,
+    todayEnd: TodayEnd,
 ) {
     DayPager(shownDay, history, onTurn = { state.day = it }, Modifier.fillMaxSize()) { pageDay ->
         val pageItems = itemsByDay[pageDay].orEmpty()
@@ -449,7 +472,7 @@ private fun DayPages(
             Column((if (pageDay == shownDay) sheet.peek else Modifier).padding(bottom = LoweredBarGap)) {
                 DaySelector(pageDay, history) { state.day = it }
             }
-            DayRows(pageItems, today = pageDay == LocalDate.now(timelineZone()), actions, sheet.endPadding, openEnd = openEnd) {
+            DayRows(pageItems, todayEnd.takeIf { pageDay == LocalDate.now(timelineZone()) }, actions, sheet.endPadding) {
                 DaySummary(awayDays[pageDay], pageItems, onOpenJourney)
             }
         }
@@ -468,25 +491,38 @@ private data class DayDrawing(
     val opened: OpenOverlay?,
 )
 
+/**
+ * What only today's page carries: the [note] on its stay still going, what [standIn] for a history with no rows yet,
+ * and the [openEnd] the day runs on into.
+ */
+internal class TodayEnd(
+    val note: String?,
+    val standIn: (@Composable () -> Unit)?,
+    val openEnd: @Composable (background: Color) -> Unit,
+)
+
+/** A history with no rows to show is shown on today, where its stand-in is, whatever day was chosen. */
+internal fun dayShown(chosen: LocalDate, hasRows: Boolean, today: LocalDate): LocalDate = if (hasRows) chosen else today
+
+/** A day's rows, with [today] given only to today's page. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DayRows(
     items: List<TimelineItem>,
-    today: Boolean,
+    today: TodayEnd?,
     actions: TimelineRowActions,
     endPadding: Dp,
-    openEnd: @Composable (background: Color) -> Unit,
     summary: @Composable () -> Unit,
 ) {
     val background = BottomSheetDefaults.ContainerColor
-    val end = openEnd.takeIf { today }
     if (items.isEmpty()) {
         Column {
             summary()
-            EmptyState(stringResource(R.string.timeline_map_empty_day), Modifier.fillMaxWidth().padding(24.dp))
-            end?.invoke(background)
+            val standIn = today?.standIn
+            if (standIn != null) standIn() else EmptyState(stringResource(R.string.timeline_map_empty_day), Modifier.fillMaxWidth().padding(24.dp))
+            today?.openEnd?.invoke(background)
         }
         return
     }
-    DaySpine(items, anchoredAtEnd = today, actions, endPadding, background, openEnd = end, header = summary)
+    DaySpine(items, anchoredAtEnd = today != null, actions, endPadding, background, today?.note, openEnd = today?.openEnd, header = summary)
 }

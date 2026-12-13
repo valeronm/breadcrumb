@@ -70,16 +70,21 @@ fun recordCardState(
 fun cardStateWithSetup(recorder: RecordCardState, setupComplete: Boolean): RecordCardState =
     if (setupComplete || recorder == RecordCardState.LIVE_MAP) recorder else RecordCardState.SETUP
 
-/**
- * What the recorder waits for while it has no track, read off the Record [card]: movement, or a first fix. Null once
- * a track is open, whose own row stands for the recording, and wherever the card shows something other than a wait.
- */
-fun recorderWait(card: RecordCardState, hasOpenTrack: Boolean): RecordCardState? =
-    card.takeIf { !hasOpenTrack && (it.waitsForFix || it == RecordCardState.WAITING_FOR_MOVEMENT) }
+/** What a recording with no line yet to draw waits for, as the card [state] that says it. */
+enum class FixWait(val state: RecordCardState) {
+    /** GPS is searching for a fix. */
+    POSITIONING(RecordCardState.WAITING_FOR_GPS),
 
-/** Recording, with no line yet to draw: GPS is searching for a fix, or switched off until movement resumes. */
-val RecordCardState.waitsForFix: Boolean
-    get() = this == RecordCardState.WAITING_FOR_GPS || this == RecordCardState.NO_GPS_SIGNAL
+    /** GPS is switched off until movement resumes. */
+    NO_GPS(RecordCardState.NO_GPS_SIGNAL),
+}
+
+val RecordCardState.fixWait: FixWait? get() = FixWait.entries.firstOrNull { it.state == this }
+
+/**
+ * Armed and idle with a detector gone deaf, which no idle wording may pass off as quiet.
+ */
+fun RecordCardState.stalled(deaf: Boolean): Boolean = this == RecordCardState.WAITING_FOR_MOVEMENT && deaf
 
 /**
  * Every word the recorder says, supplied by the host — the seam that keeps this file free of both
@@ -165,8 +170,8 @@ data class RecorderText(val title: String, val detail: String?) {
  * the detail quotes figures ([RecorderVocabulary.positioning], [RecorderVocabulary.noGps]), without
  * it the same state gets a settled phrase ([RecorderVocabulary.waitingForFix],
  * [RecorderVocabulary.noGpsSettled]). Adding a state to [RecordCardState] fails to compile here,
- * which is what keeps the two surfaces in step. [deaf] colors only the idle states: an open track is
- * real recording to report, and a stall is about what happens *next*, not about the track in hand.
+ * which is what keeps the two surfaces in step. [deaf] counts only where [stalled] says so: a stall
+ * is about what happens *next*, not about the track in hand.
  */
 fun RecorderVocabulary.recorderText(
     state: RecordCardState,
@@ -190,7 +195,7 @@ fun RecorderVocabulary.recorderText(
             if (live != null) words.positioning(live.rejectedAccuracyM) else words.waitingForFix(),
         )
 
-        RecordCardState.WAITING_FOR_MOVEMENT -> idleText(live, deaf, words)
+        RecordCardState.WAITING_FOR_MOVEMENT -> if (state.stalled(deaf)) words.stalledText() else idleText(live, words)
 
         RecordCardState.STARTING -> RecorderText(words.starting(), null)
 
@@ -215,8 +220,9 @@ fun RecorderVocabulary.recorderText(
  * was *noticed* would read as when it began; both invite the user to reason about which trips
  * survived. It does carry the remedy, the same one the alerts notification gives for this condition.
  */
-private fun idleText(live: LiveFigures?, deaf: Boolean, words: RecorderVocabulary): RecorderText {
-    if (deaf) return RecorderText(words.detectionStalled(), words.restartAdvice())
+fun RecorderVocabulary.stalledText(): RecorderText = RecorderText(detectionStalled(), restartAdvice())
+
+private fun idleText(live: LiveFigures?, words: RecorderVocabulary): RecorderText {
     // Non-null only with live figures, so it also stands in for "this surface shows figures".
     val quiet = live?.lastReadingAtMs?.let { live.nowMs - it }?.takeIf { it >= 60_000 }
     return RecorderText(words.idle(), words.nothingToRecord(quiet))

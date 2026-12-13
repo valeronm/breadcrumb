@@ -368,11 +368,13 @@ internal fun SettingsSectionPage(
     onUnitChoice: (UnitChoice) -> Unit,
     onMapShade: (MapShade) -> Unit,
     onSmoothTracks: (Boolean) -> Unit,
+    armed: Boolean,
+    onToggleAuto: (Boolean) -> Unit,
     onBack: () -> Unit,
     onOpenTrack: (Long) -> Unit,
 ) {
     when (page) {
-        SettingsPage.Recording -> RecordingSettingsScreen(onBack)
+        SettingsPage.Recording -> RecordingSettingsScreen(armed, onToggleAuto, onBack)
 
         SettingsPage.Notifications -> NotificationsSettingsScreen(onBack)
 

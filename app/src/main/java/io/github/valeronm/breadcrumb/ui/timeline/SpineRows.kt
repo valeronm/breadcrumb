@@ -62,8 +62,7 @@ import io.github.valeronm.breadcrumb.data.db.TrackSummary
 import io.github.valeronm.breadcrumb.domain.ActivityType
 import io.github.valeronm.breadcrumb.domain.places.PlaceCategory
 import io.github.valeronm.breadcrumb.domain.places.PlaceResolver
-import io.github.valeronm.breadcrumb.domain.recording.RecordCardState
-import io.github.valeronm.breadcrumb.domain.recording.waitsForFix
+import io.github.valeronm.breadcrumb.domain.recording.FixWait
 import io.github.valeronm.breadcrumb.domain.timeline.HiddenStay
 import io.github.valeronm.breadcrumb.domain.timeline.StaySwipe
 import io.github.valeronm.breadcrumb.domain.timeline.TimelineItem
@@ -118,6 +117,7 @@ internal fun SpineEntry(
     actions: TimelineRowActions,
     highlighted: Boolean = false,
     runsOn: RunsOn? = null,
+    stayNote: String? = null,
 ) {
     val hidden = (item as? TimelineItem.TrackItem)?.hiddenStayAfter
     val background by animateColorAsState(
@@ -126,7 +126,7 @@ internal fun SpineEntry(
     )
     Column {
         if (look.newestOnTop) hidden?.let { HiddenStaySeam(it, actions, look.background) }
-        SpineSwipe(item, look, actions) { SpineItem(item, look, actions, background, runsOn) }
+        SpineSwipe(item, look, actions) { SpineItem(item, look, actions, background, runsOn, stayNote) }
         if (!look.newestOnTop) hidden?.let { HiddenStaySeam(it, actions, look.background) }
     }
 }
@@ -267,9 +267,9 @@ private fun HiddenStaySeam(hidden: HiddenStay, actions: TimelineRowActions, back
 }
 
 @Composable
-private fun SpineItem(item: TimelineItem, look: SpineLook, actions: TimelineRowActions, background: Color, runsOn: RunsOn?) {
+private fun SpineItem(item: TimelineItem, look: SpineLook, actions: TimelineRowActions, background: Color, runsOn: RunsOn?, stayNote: String?) {
     when (item) {
-        is TimelineItem.StayItem -> SpineStay(item, background) { actions.onOpenStay(item.stay.afterTrackId) }
+        is TimelineItem.StayItem -> SpineStay(item, background, stayNote) { actions.onOpenStay(item.stay.afterTrackId) }
         is TimelineItem.TrackItem -> SpineTrip(item, look, actions, background, runsOn)
         is TimelineItem.RecordingItem -> SpineRecording(item, look.newestOnTop, background) { actions.onOpen(item.trackId) }
         is TimelineItem.GapItem -> SpineGap(item, look.newestOnTop, background) { actions.onOpenGap(item.gap.afterTrackId) }
@@ -287,7 +287,7 @@ internal fun SpineHead(item: TimelineItem.HeadItem, newestOnTop: Boolean, backgr
 }
 
 @Composable
-private fun SpineStay(item: TimelineItem.StayItem, background: Color, onClick: () -> Unit) {
+private fun SpineStay(item: TimelineItem.StayItem, background: Color, note: String?, onClick: () -> Unit) {
     val stay = item.stay
     val place = item.place
     val category = place?.category
@@ -306,7 +306,7 @@ private fun SpineStay(item: TimelineItem.StayItem, background: Color, onClick: (
         is StayBounds.At -> marked(bounds.moment)
         is StayBounds.Between -> marked(bounds.start)
     }
-    val parts = listOfNotNull(duration?.let(::AnnotatedString), visitsText?.let(::AnnotatedString))
+    val parts = listOfNotNull(duration?.let(::AnnotatedString), visitsText?.let(::AnnotatedString), note?.let(::AnnotatedString))
     val subtitle = parts.takeIf { it.isNotEmpty() }?.reduce { line, part -> line + AnnotatedString(" · ") + part }
     SpineRow(
         time = time,
@@ -738,11 +738,13 @@ private val RECORDING_TICK = 15.seconds
 
 /** The row for what the recorder waits for, its pending bar leading into the trip a first fix opens. */
 @Composable
-internal fun SpineRecorderWait(wait: RecordCardState, status: TrackingStatus.State, background: Color) {
-    val text = liveRecorderText(wait, status)
+internal fun SpineRecorderWait(wait: FixWait, background: Color) {
+    // Composed only during the wait, whose accuracy radius moves with every rejected fix.
+    val status by TrackingStatus.state.collectAsStateWithLifecycle()
+    val text = liveRecorderText(wait.state, status)
     SpineRow(
         time = null,
-        rail = if (wait.waitsForFix) Rail.Bar(MaterialTheme.colorScheme.outline, rememberTripDash(), open = Rail.Open.DOWN) else null,
+        rail = Rail.Bar(MaterialTheme.colorScheme.outline, rememberTripDash(), open = Rail.Open.DOWN),
         background = background,
     ) {
         TitleLine(text.title, MaterialTheme.colorScheme.onSurfaceVariant)

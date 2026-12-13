@@ -161,6 +161,9 @@ internal data class SetupState(
     /** The first half of location: what the all-the-time ask is put on top of. */
     val locationOk: Boolean get() = location == LocationGrant.PRECISE
 
+    /** Armed, as against merely flagged: with anything missing the service is never started. */
+    fun arms(autoOn: Boolean): Boolean = autoOn && complete
+
     fun isMet(step: SetupStep): Boolean = when (step) {
         // Both positions of the one switch. Below Android 10 the second answers true for good, so
         // this reduces to the first without a version check of its own.
@@ -340,6 +343,8 @@ internal class RecorderSetup(private val context: Context) {
     var autoOn by mutableStateOf(AppSettings.isAutoRecord(context))
         private set
 
+    val armed: Boolean get() = state.arms(autoOn)
+
     /** Whatever the app has to say before Android takes over, while it is on screen. */
     var prompt by mutableStateOf<SetupPrompt?>(null)
         private set
@@ -459,7 +464,7 @@ internal class RecorderSetup(private val context: Context) {
      * answer can have changed.
      */
     private fun reconcileService() {
-        if (autoOn && state.complete && !LocationRecordingService.isRunning) {
+        if (armed && !LocationRecordingService.isRunning) {
             LocationRecordingService.start(context)
         }
     }

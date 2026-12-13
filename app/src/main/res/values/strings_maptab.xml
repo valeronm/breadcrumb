@@ -2,4 +2,11 @@
 <resources>
     <!-- The trial tab, shown only with Debug tools on. -->
     <string name="nav_map_trial" translatable="false">Map</string>
+
+    <!-- Over the map while recording is off. -->
+    <string name="maptab_recording_off">Auto recording is off</string>
+    <string name="maptab_turn_on">Turn on</string>
+
+    <!-- After the time at the place you're at, while the recorder waits for movement. -->
+    <string name="maptab_ready_for_trip">ready for a new trip</string>
 </resources>
