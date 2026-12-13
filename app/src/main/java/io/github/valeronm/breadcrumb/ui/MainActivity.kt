@@ -555,6 +555,8 @@ private fun MainScreen(
                             HomeTab.MAP -> MapTab(
                                 items = timeline,
                                 viewModel = viewModel,
+                                autoOn = setup.autoOn,
+                                setupComplete = setup.state.complete,
                                 state = mapTabState,
                                 undo = undo,
                                 onOpenPlace = openPlace,

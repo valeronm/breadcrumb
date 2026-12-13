@@ -62,6 +62,8 @@ import io.github.valeronm.breadcrumb.data.db.TrackSummary
 import io.github.valeronm.breadcrumb.domain.ActivityType
 import io.github.valeronm.breadcrumb.domain.places.PlaceCategory
 import io.github.valeronm.breadcrumb.domain.places.PlaceResolver
+import io.github.valeronm.breadcrumb.domain.recording.RecordCardState
+import io.github.valeronm.breadcrumb.domain.recording.waitsForFix
 import io.github.valeronm.breadcrumb.domain.timeline.HiddenStay
 import io.github.valeronm.breadcrumb.domain.timeline.StaySwipe
 import io.github.valeronm.breadcrumb.domain.timeline.TimelineItem
@@ -79,6 +81,7 @@ import io.github.valeronm.breadcrumb.ui.format.activityLabel
 import io.github.valeronm.breadcrumb.ui.format.durationText
 import io.github.valeronm.breadcrumb.ui.format.fineDistanceText
 import io.github.valeronm.breadcrumb.ui.format.labelRes
+import io.github.valeronm.breadcrumb.ui.format.liveRecorderText
 import io.github.valeronm.breadcrumb.ui.format.tickingNowMs
 import io.github.valeronm.breadcrumb.ui.mark
 import io.github.valeronm.breadcrumb.ui.placeDiscStyle
@@ -732,3 +735,17 @@ private val GAP_SPAN = GAP_RUN + GAP_DASH_SPACE * 2
 
 // The row states whole minutes.
 private val RECORDING_TICK = 15.seconds
+
+/** The row for what the recorder waits for, its pending bar leading into the trip a first fix opens. */
+@Composable
+internal fun SpineRecorderWait(wait: RecordCardState, status: TrackingStatus.State, background: Color) {
+    val text = liveRecorderText(wait, status)
+    SpineRow(
+        time = null,
+        rail = if (wait.waitsForFix) Rail.Bar(MaterialTheme.colorScheme.outline, rememberTripDash(), open = Rail.Open.DOWN) else null,
+        background = background,
+    ) {
+        TitleLine(text.title, MaterialTheme.colorScheme.onSurfaceVariant)
+        text.detail?.let { SubtitleLine(AnnotatedString(it)) }
+    }
+}

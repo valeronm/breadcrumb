@@ -36,11 +36,7 @@ import io.github.valeronm.breadcrumb.data.AndroidDistance
 import io.github.valeronm.breadcrumb.data.TrackQuality
 import io.github.valeronm.breadcrumb.data.db.TrackPoint
 import io.github.valeronm.breadcrumb.data.db.TrackSummary
-import io.github.valeronm.breadcrumb.domain.recording.LiveFigures
 import io.github.valeronm.breadcrumb.domain.recording.RecordCardState
-import io.github.valeronm.breadcrumb.domain.recording.cardStateWithSetup
-import io.github.valeronm.breadcrumb.domain.recording.recordCardState
-import io.github.valeronm.breadcrumb.domain.recording.recorderText
 import io.github.valeronm.breadcrumb.domain.timeline.activityTotals
 import io.github.valeronm.breadcrumb.location.TrackingStatus
 import io.github.valeronm.breadcrumb.ui.DebugTools
@@ -51,15 +47,15 @@ import io.github.valeronm.breadcrumb.ui.activityDiscStyle
 import io.github.valeronm.breadcrumb.ui.activityIcon
 import io.github.valeronm.breadcrumb.ui.format.LocalMeasures
 import io.github.valeronm.breadcrumb.ui.format.activityLabel
+import io.github.valeronm.breadcrumb.ui.format.cardState
 import io.github.valeronm.breadcrumb.ui.format.distanceText
 import io.github.valeronm.breadcrumb.ui.format.durationText
 import io.github.valeronm.breadcrumb.ui.format.labelRes
+import io.github.valeronm.breadcrumb.ui.format.liveRecorderText
 import io.github.valeronm.breadcrumb.ui.format.monthLabel
-import io.github.valeronm.breadcrumb.ui.format.recorderWords
 import io.github.valeronm.breadcrumb.ui.format.shortDistanceText
 import io.github.valeronm.breadcrumb.ui.format.speedText
 import io.github.valeronm.breadcrumb.ui.format.standaloneCase
-import io.github.valeronm.breadcrumb.ui.format.tickingNowMs
 import io.github.valeronm.breadcrumb.ui.format.toLocalDate
 import io.github.valeronm.breadcrumb.ui.groupedRowShape
 import io.github.valeronm.breadcrumb.ui.icon
@@ -80,7 +76,6 @@ import io.github.valeronm.breadcrumb.ui.tracks.TrackReplayer
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
-import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 internal fun RecordTab(
@@ -114,19 +109,7 @@ internal fun RecordTab(
         } else {
             null
         }
-        val cardState = cardStateWithSetup(
-            recordCardState(
-                // The stored flag, not `armed` above: a track already running when a requirement
-                // was revoked is still running, and this is the decision about what to draw of it.
-                armed = autoOn,
-                tracking = status.tracking,
-                recording = status.recording,
-                gpsSuspended = status.gpsSuspended,
-                points = status.points,
-                hasOpenTrack = status.openTrack != null,
-            ),
-            setupComplete = setup.complete,
-        )
+        val cardState = status.cardState(autoOn, setup.complete)
         Spacer(Modifier.height(16.dp))
         val scrollingStats: @Composable ColumnScope.() -> Unit = {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -399,25 +382,8 @@ private fun CurrentTrackPreview(
 /** Recorder state while there's no track to draw: starting, idle or waiting for GPS. */
 @Composable
 private fun RecorderStateCard(state: RecordCardState, status: TrackingStatus.State) {
-    // Only the idle card carries a moving figure — the quiet time since the last reading — and it is
-    // stated in whole minutes, so a tick per second would recompose sixty times for a string that
-    // can change once. The others quote a fixed clock time or an accuracy radius.
-    val nowMs = tickingNowMs(10_000.milliseconds, enabled = state == RecordCardState.WAITING_FOR_MOVEMENT)
-    // Remembered: this composable re-runs on every 1 Hz tick.
-    val context = LocalContext.current
-    val words = remember(context) { recorderWords(context) }
     // The live surface: the detail quotes moving figures, joined onto the title as one line.
-    val text = words.recorderText(
-        state = state,
-        activity = status.activity,
-        deaf = status.deaf,
-        live = LiveFigures(
-            nowMs = nowMs,
-            lastReadingAtMs = status.lastReadingAtMillis,
-            rejectedAccuracyM = status.lastFixAccuracyM?.takeIf { status.lastFixRejectedByAccuracy },
-            gpsSuspendedSinceMs = status.gpsSuspendedSinceMillis,
-        ),
-    )
+    val text = liveRecorderText(state, status)
     Card(modifier = Modifier.fillMaxWidth()) {
         Text(
             text.oneLine(),

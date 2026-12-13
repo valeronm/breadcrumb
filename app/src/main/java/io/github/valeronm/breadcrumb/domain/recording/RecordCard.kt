@@ -71,6 +71,17 @@ fun cardStateWithSetup(recorder: RecordCardState, setupComplete: Boolean): Recor
     if (setupComplete || recorder == RecordCardState.LIVE_MAP) recorder else RecordCardState.SETUP
 
 /**
+ * What the recorder waits for while it has no track, read off the Record [card]: movement, or a first fix. Null once
+ * a track is open, whose own row stands for the recording, and wherever the card shows something other than a wait.
+ */
+fun recorderWait(card: RecordCardState, hasOpenTrack: Boolean): RecordCardState? =
+    card.takeIf { !hasOpenTrack && (it.waitsForFix || it == RecordCardState.WAITING_FOR_MOVEMENT) }
+
+/** Recording, with no line yet to draw: GPS is searching for a fix, or switched off until movement resumes. */
+val RecordCardState.waitsForFix: Boolean
+    get() = this == RecordCardState.WAITING_FOR_GPS || this == RecordCardState.NO_GPS_SIGNAL
+
+/**
  * Every word the recorder says, supplied by the host — the seam that keeps this file free of both
  * Android formatters and English. This file decides *which* thing is true of the recorder; the
  * implementation decides how that reads, so word order, agreement and the name an activity goes by

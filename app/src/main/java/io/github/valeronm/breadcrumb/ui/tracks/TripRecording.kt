@@ -5,6 +5,7 @@ import io.github.valeronm.breadcrumb.data.db.TrackSummary
 import io.github.valeronm.breadcrumb.domain.DistanceFn
 import io.github.valeronm.breadcrumb.domain.recording.RecordCardState
 import io.github.valeronm.breadcrumb.domain.recording.recordCardState
+import io.github.valeronm.breadcrumb.domain.recording.waitsForFix
 import io.github.valeronm.breadcrumb.domain.timeline.TripFocus
 import io.github.valeronm.breadcrumb.location.TrackingStatus
 import io.github.valeronm.breadcrumb.ui.map.LocationMark
@@ -35,5 +36,5 @@ internal fun recordingWait(focus: TripFocus?, status: TrackingStatus.State): Rec
         points = status.points,
         hasOpenTrack = true,
     )
-    return state.takeIf { it == RecordCardState.WAITING_FOR_GPS || it == RecordCardState.NO_GPS_SIGNAL }
+    return state.takeIf { it.waitsForFix }
 }

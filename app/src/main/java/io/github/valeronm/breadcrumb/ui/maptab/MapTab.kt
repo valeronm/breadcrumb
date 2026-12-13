@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -169,6 +170,8 @@ internal sealed interface Opened {
 internal fun MapTab(
     items: List<TimelineItem>?,
     viewModel: TrackListViewModel,
+    autoOn: Boolean,
+    setupComplete: Boolean,
     state: MapTabState,
     undo: UndoSnackbar,
     onOpenPlace: (String) -> Unit,
@@ -363,7 +366,11 @@ internal fun MapTab(
     ) { subject, sheet ->
         DayOrTrip(
             trip = subject as? Shown.Open,
-            day = { DayPages(day, history, state, itemsByDay, awayDays, actions, sheet, onOpenJourney) },
+            day = {
+                DayPages(day, history, state, itemsByDay, awayDays, actions, sheet, onOpenJourney) { background ->
+                    RecorderWaitRow(autoOn, setupComplete, background)
+                }
+            },
         ) { open ->
             when (open) {
                 is Shown.OpenTrip -> TripSheetPages(
@@ -432,6 +439,7 @@ private fun DayPages(
     actions: TimelineRowActions,
     sheet: SheetSlots,
     onOpenJourney: (TravelNaming.Summary) -> Unit,
+    openEnd: @Composable (background: Color) -> Unit,
 ) {
     DayPager(shownDay, history, onTurn = { state.day = it }, Modifier.fillMaxSize()) { pageDay ->
         val pageItems = itemsByDay[pageDay].orEmpty()
@@ -441,7 +449,7 @@ private fun DayPages(
             Column((if (pageDay == shownDay) sheet.peek else Modifier).padding(bottom = LoweredBarGap)) {
                 DaySelector(pageDay, history) { state.day = it }
             }
-            DayRows(pageItems, today = pageDay == LocalDate.now(timelineZone()), actions, sheet.endPadding) {
+            DayRows(pageItems, today = pageDay == LocalDate.now(timelineZone()), actions, sheet.endPadding, openEnd = openEnd) {
                 DaySummary(awayDays[pageDay], pageItems, onOpenJourney)
             }
         }
@@ -462,19 +470,23 @@ private data class DayDrawing(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DayRows(
+internal fun DayRows(
     items: List<TimelineItem>,
     today: Boolean,
     actions: TimelineRowActions,
     endPadding: Dp,
+    openEnd: @Composable (background: Color) -> Unit,
     summary: @Composable () -> Unit,
 ) {
+    val background = BottomSheetDefaults.ContainerColor
+    val end = openEnd.takeIf { today }
     if (items.isEmpty()) {
         Column {
             summary()
             EmptyState(stringResource(R.string.timeline_map_empty_day), Modifier.fillMaxWidth().padding(24.dp))
+            end?.invoke(background)
         }
         return
     }
-    DaySpine(items, anchoredAtEnd = today, actions, endPadding, background = BottomSheetDefaults.ContainerColor, header = summary)
+    DaySpine(items, anchoredAtEnd = today, actions, endPadding, background, openEnd = end, header = summary)
 }
