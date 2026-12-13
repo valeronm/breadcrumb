@@ -615,11 +615,11 @@ private fun MainScreen(
                     armed = setup.armed,
                     onToggleAuto = setup::toggleAuto,
                     onBack = close,
-                    onOpenTrack = { backStack.open(Destination.DeletedTrackPage(it)) },
+                    onOpenTrack = { id, filter -> backStack.open(Destination.DeletedTrackPage(id, filter)) },
                 )
 
                 is Destination.DeletedTrackPage -> DeletedTrackDetailPage(
-                    trackId = page.trackId,
+                    page = page,
                     viewModel = viewModel,
                     onBack = close,
                 )

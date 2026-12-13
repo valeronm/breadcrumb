@@ -22,6 +22,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -63,7 +64,7 @@ import io.github.valeronm.breadcrumb.ui.stickyHeading
 import io.github.valeronm.breadcrumb.ui.timeline.timelineZone
 import java.time.ZoneId
 
-private enum class DiscardFilter(@StringRes val labelRes: Int) {
+internal enum class DiscardFilter(@StringRes val labelRes: Int) {
     ALL(R.string.discarded_filter_all),
     YOU(R.string.discarded_filter_you),
     AUTOMATIC(R.string.discarded_filter_automatic),
@@ -94,8 +95,9 @@ private enum class DiscardFilter(@StringRes val labelRes: Int) {
 internal fun DiscardedTracksScreen(
     viewModel: TrackListViewModel,
     onBack: () -> Unit,
-    // Tapping a row opens its full detail as a page above this list; back returns here.
-    onOpenTrack: (Long) -> Unit,
+    // Tapping a row opens its full detail as a page above this list, turning through the rows the chip lists; back
+    // returns here.
+    onOpenTrack: (Long, DiscardFilter) -> Unit,
 ) {
     val tracks by viewModel.discardedTracks.collectAsStateWithLifecycle()
     val nowMs = remember { System.currentTimeMillis() }
@@ -152,7 +154,7 @@ internal fun DiscardedTracksScreen(
                     DiscardedList(
                         rows = shown,
                         nowMs = nowMs,
-                        onOpenTrack = onOpenTrack,
+                        onOpenTrack = { onOpenTrack(it, filter) },
                         onRestore = { viewModel.importExport.restoreDeleted(listOf(it)) },
                     )
                 }
@@ -277,10 +279,7 @@ private fun DiscardedRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                listOfNotNull(
-                    discardReasonRes(row.discardReason)?.let { stringResource(it) },
-                    purgeCountdown(row.discardedAt, nowMs),
-                ).joinToString(" · "),
+                discardReasonAndCountdown(row, nowMs),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -303,6 +302,14 @@ private fun discardReasonRes(reason: String?): Int? = when (DiscardReason.fromCo
     null -> null
 }
 
+@Composable
+@ReadOnlyComposable
+private fun discardReasonAndCountdown(row: DiscardedSummary, nowMs: Long): String =
+    listOfNotNull(
+        discardReasonRes(row.discardReason)?.let { stringResource(it) },
+        purgeCountdown(row.discardedAt, nowMs),
+    ).joinToString(" · ")
+
 /** "9 days left" until the retention purge; clamps at "removal due". */
 @Composable
 @ReadOnlyComposable
@@ -313,5 +320,23 @@ private fun purgeCountdown(discardedAt: Long, nowMs: Long): String {
         stringResource(R.string.discarded_removal_due)
     } else {
         pluralStringResource(R.plurals.discarded_days_left, left, left)
+    }
+}
+
+@Composable
+internal fun DeletedStrip(row: DiscardedSummary, nowMs: Long, onRestore: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.errorContainer) {
+        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.discarded_title), style = MaterialTheme.typography.titleSmall)
+                Text(
+                    discardReasonAndCountdown(row, nowMs),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            IconButton(onClick = onRestore) {
+                Icon(Icons.Filled.RestoreFromTrash, contentDescription = stringResource(R.string.discarded_restore))
+            }
+        }
     }
 }

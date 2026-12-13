@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
@@ -51,10 +52,23 @@ import io.github.valeronm.breadcrumb.ui.tracks.rememberTripSheet
  * leave track rows unchanged.
  */
 @Composable
-internal fun rememberTripSheets(turn: TripTurn?, tracks: List<TrackSummary>, viewModel: TrackListViewModel, canSplit: Boolean): Map<TripSelection, TripSheet> =
-    turn?.near.orEmpty().associate { page ->
-        page.selection to key(page.selection) { rememberTripSheet(tracks, page.selection.trackId, page.selection.whole, viewModel, canSplit) }
+internal fun rememberTripSheets(
+    turn: TripTurn?,
+    tracks: List<TrackSummary>,
+    viewModel: TrackListViewModel,
+    canSplit: Boolean,
+    joinsTrips: Boolean = true,
+): Map<TripSelection, TripSheet> = turn?.near.orEmpty().associate { page ->
+    page.selection to key(page.selection) {
+        val id = page.selection.trackId
+        val sheetTracks = if (joinsTrips) tracks else remember(tracks, id) { shownTracks(tracks, id, joinsTrips) }
+        rememberTripSheet(sheetTracks, id, page.selection.whole, viewModel, canSplit)
     }
+}
+
+/** Only [trackId]'s track when tracks do not join as trips. */
+internal fun shownTracks(tracks: List<TrackSummary>, trackId: Long, joinsTrips: Boolean): List<TrackSummary> =
+    if (joinsTrips) tracks else tracks.filter { it.id == trackId }
 
 /**
  * An open trip's sheet, one page per trip of [turn], turned by a swipe or the header's arrows: lowered, it shows the header;
@@ -73,6 +87,8 @@ internal fun TripSheetPages(
     onEditTrip: ((TripDraft) -> Unit)?,
     onDelete: ((trackIds: List<Long>) -> Unit)?,
     onShowOnTimeline: ((Trip) -> Unit)?,
+    /** Drawn under a page's header, at every rest of the sheet. */
+    underHeader: (@Composable (trackId: Long) -> Unit)? = null,
 ) {
     TurnPager(turn.index, turn.pages.size, onTurn = { onTurn(turn.pages[it]) }, ahead = TripTurn.AHEAD, listKey = turn.listKey) { at ->
         val tripSheet = sheets[turn.pages[at].selection]
@@ -92,6 +108,7 @@ internal fun TripSheetPages(
                         ofParts = turn.ofParts,
                         onClose = onClose,
                     )
+                    underHeader?.invoke(turn.pages[at].selection.trackId)
                 }
                 TripSheetPeek(tripSheet, focus)
             }

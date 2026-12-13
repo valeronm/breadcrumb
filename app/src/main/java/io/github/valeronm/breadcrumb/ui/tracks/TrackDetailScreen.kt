@@ -78,6 +78,7 @@ import io.github.valeronm.breadcrumb.ui.maptab.TripSelection
 import io.github.valeronm.breadcrumb.ui.maptab.TripSheetPages
 import io.github.valeronm.breadcrumb.ui.maptab.TripTurn
 import io.github.valeronm.breadcrumb.ui.maptab.rememberTripSheets
+import io.github.valeronm.breadcrumb.ui.maptab.shownTracks
 import io.github.valeronm.breadcrumb.ui.maptab.tripTurn
 import io.github.valeronm.breadcrumb.ui.rememberVanished
 import io.github.valeronm.breadcrumb.ui.settings.ActionRow
@@ -121,18 +122,31 @@ internal fun TrackDetailScreen(
     onEditTrip: ((TripDraft) -> Unit)?,
     /** Null for a track that is not on the timeline, and undefaulted for the reason [onSplit] is. */
     onShowOnTimeline: ((Trip) -> Unit)?,
+    /** Whether tracks joined end to start show as one trip; false where each is listed as a row of its own. */
+    joinsTrips: Boolean,
+    /** Whether a page whose track leaves [pages] turns to a neighbor still there, rather than closing the screen. */
+    turnsFromGone: Boolean,
+    underHeader: (@Composable (trackId: Long) -> Unit)?,
 ) {
     var selection by rememberSaveable(stateSaver = TripSelection.Saver) { mutableStateOf(TripSelection(openedId, openWhole)) }
-    val turn = rememberTripTurn(pages, tracks, selection)
+    val turnTracks = if (joinsTrips) tracks else remember(tracks, selection.trackId) { shownTracks(tracks, selection.trackId, joinsTrips) }
+    val turn = rememberTripTurn(pages, turnTracks, selection)
     // A day handed on after Show on timeline would override the jump to the trip's row.
     var shownOnTimeline by remember { mutableStateOf(false) }
     if (leaving && !shownOnTimeline) {
         LaunchedEffect(Unit) { dayLeftOn(pages, TripSelection(openedId, openWhole), selection)?.let(onLeaveDay) }
     }
-    val sheets = rememberTripSheets(turn, tracks, viewModel, canSplit = onSplit != null)
+    val sheets = rememberTripSheets(turn, tracks, viewModel, canSplit = onSplit != null, joinsTrips)
     val sheet = sheets[selection]
     val vanished = rememberVanished(selection, sheet?.trip?.present == true)
-    LaunchedEffect(vanished) { if (vanished) onBack() }
+    // The turn from before the track left, whose neighbors the page can turn to.
+    val heldTurn = remember { HeldTurn() }
+    SideEffect { if (!vanished) heldTurn.turn = turn }
+    LaunchedEffect(vanished) {
+        if (!vanished) return@LaunchedEffect
+        val next = heldTurn.turn?.takeIf { turnsFromGone }?.let { turnedFromGone(it, pages) }
+        if (next != null) selection = next else onBack()
+    }
     val focus = sheet?.trip?.focus
     val loads = sheet?.trip?.loads
     // A part's peek holds its graph, which needs the fixes. A trip turned to from another shows without them.
@@ -225,6 +239,7 @@ internal fun TrackDetailScreen(
             onClose = onBack,
             onEditTrip = onEditTrip,
             onDelete = onDelete,
+            underHeader = underHeader,
             onShowOnTimeline = onShowOnTimeline?.let { show ->
                 { trip ->
                     shownOnTimeline = true
@@ -247,6 +262,10 @@ internal fun rememberTripTurn(pages: List<TripPage>, tracks: List<TrackSummary>,
     SideEffect(found) { if (found != null) lastDay = found }
     val day = found ?: lastDay
     return remember(pages, selection, day, tracks) { day?.let { tripTurn(pages, selection, it, tracks) } }
+}
+
+private class HeldTurn {
+    var turn: TripTurn? = null
 }
 
 private fun routeOf(focus: TripFocus?, loads: Map<Long, TrackPoints>?, places: List<Place>): RoutePlaces.Route {

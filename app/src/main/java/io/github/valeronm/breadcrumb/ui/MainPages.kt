@@ -1,5 +1,6 @@
 package io.github.valeronm.breadcrumb.ui
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -8,6 +9,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.valeronm.breadcrumb.data.AndroidDistance
@@ -40,10 +43,14 @@ import io.github.valeronm.breadcrumb.ui.settings.TripsSettingsScreen
 import io.github.valeronm.breadcrumb.ui.timeline.StayClaim
 import io.github.valeronm.breadcrumb.ui.timeline.TimelineJump
 import io.github.valeronm.breadcrumb.ui.timeline.rememberItemsByDay
+import io.github.valeronm.breadcrumb.ui.timeline.timelineZone
 import io.github.valeronm.breadcrumb.ui.timeline.withRecording
+import io.github.valeronm.breadcrumb.ui.tracks.DeletedStrip
+import io.github.valeronm.breadcrumb.ui.tracks.DiscardFilter
 import io.github.valeronm.breadcrumb.ui.tracks.DiscardedTracksScreen
 import io.github.valeronm.breadcrumb.ui.tracks.TrackDetailScreen
 import io.github.valeronm.breadcrumb.ui.tracks.TripDraft
+import io.github.valeronm.breadcrumb.ui.tracks.deletedPages
 import io.github.valeronm.breadcrumb.ui.tracks.rememberTripWrites
 import io.github.valeronm.breadcrumb.util.UnitChoice
 import org.maplibre.android.camera.CameraPosition
@@ -53,7 +60,7 @@ internal sealed interface Destination {
     data class TripPage(val id: Long, val wholeTrip: Boolean = false) : Destination
     data object SettingsHub : Destination
     data class SettingsSection(val page: SettingsPage) : Destination
-    data class DeletedTrackPage(val trackId: Long) : Destination
+    data class DeletedTrackPage(val trackId: Long, val filter: DiscardFilter) : Destination
     data object MissingRecordingsPage : Destination
     data class GapPage(val afterTrackId: Long, val atDeparture: Boolean = true) : Destination
     data class StayPage(val afterTrackId: Long) : Destination
@@ -96,19 +103,21 @@ internal fun Destination.rekeyed(key: String): Destination = (this as? PlaceShow
 
 @Composable
 internal fun DeletedTrackDetailPage(
-    trackId: Long,
+    page: Destination.DeletedTrackPage,
     viewModel: TrackListViewModel,
     onBack: () -> Unit,
 ) {
     // Keeps the discarded-tracks aggregate query active only while this page is open.
     val discardedTracks by viewModel.discardedTracks.collectAsStateWithLifecycle()
-    val tracks = remember(discardedTracks, trackId) {
-        listOfNotNull(discardedTracks.firstOrNull { it.track.id == trackId }?.track)
-    }
+    val tracks = remember(discardedTracks) { discardedTracks.map { it.track } }
+    val zone = timelineZone()
+    val pages = remember(discardedTracks, page.filter, zone) { deletedPages(discardedTracks, page.filter, zone) }
+    val rows = remember(discardedTracks) { discardedTracks.associateBy { it.track.id } }
+    val nowMs = remember { System.currentTimeMillis() }
     TrackDetailScreen(
         tracks = tracks,
-        pages = emptyList(),
-        openedId = trackId,
+        pages = pages,
+        openedId = page.trackId,
         openWhole = false,
         viewModel = viewModel,
         onBack = onBack,
@@ -121,6 +130,19 @@ internal fun DeletedTrackDetailPage(
         onDelete = null,
         onEditTrip = null,
         onShowOnTimeline = null,
+        joinsTrips = false,
+        turnsFromGone = true,
+        underHeader = { id ->
+            rows[id]?.let { row ->
+                DeletedStrip(
+                    row,
+                    nowMs,
+                    onRestore = { viewModel.importExport.restoreDeleted(listOf(id)) },
+                    // Below it, the sheet's gap and the stats card's margin keep cards 16dp apart.
+                    Modifier.padding(horizontal = 16.dp).padding(top = 8.dp),
+                )
+            }
+        },
     )
 }
 
@@ -160,6 +182,9 @@ internal fun TripDetailPage(
         // The form stacks on this screen, which stays open underneath.
         onEditTrip = onEditTrip,
         onShowOnTimeline = { trip -> onShowOnTimeline(TimelineJump.TripRow(trip)) },
+        joinsTrips = true,
+        turnsFromGone = false,
+        underHeader = null,
     )
 }
 
@@ -371,7 +396,7 @@ internal fun SettingsSectionPage(
     armed: Boolean,
     onToggleAuto: (Boolean) -> Unit,
     onBack: () -> Unit,
-    onOpenTrack: (Long) -> Unit,
+    onOpenTrack: (Long, DiscardFilter) -> Unit,
 ) {
     when (page) {
         SettingsPage.Recording -> RecordingSettingsScreen(armed, onToggleAuto, onBack)
