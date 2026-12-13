@@ -16,6 +16,7 @@
     <string name="setup_location_title">Location</string>
     <string name="setup_location_body">Positioning is what a trip\'s path is measured from, and it has to keep working with the app closed — so this needs to be allowed all the time</string>
     <string name="setup_location_body_all_time">Location is allowed while the app is open. Allowing it all the time is what keeps a trip recording with the screen off and the app closed</string>
+    <string name="setup_location_body_precise">Location is allowed only as approximate. A trip\'s path is measured from precise positions, so this needs Use precise location turned on</string>
 
     <!-- The all-the-time disclosure's own title. -->
     <string name="setup_background_title">Location all the time</string>

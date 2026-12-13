@@ -5,6 +5,7 @@
     <string name="setup_location_title">Localização</string>
     <string name="setup_location_body">É a partir do posicionamento que o percurso de uma viagem é medido, e tem de continuar a funcionar com a aplicação fechada — por isso tem de ser permitido sempre</string>
     <string name="setup_location_body_all_time">A localização está permitida com a aplicação aberta. Permiti-la sempre é o que mantém uma viagem a ser gravada com o ecrã desligado e a aplicação fechada</string>
+    <string name="setup_location_body_precise">A localização só é permitida como aproximada. O trajeto de uma viagem é medido a partir de posições exatas, por isso é preciso ativar «Usar localização exata»</string>
 
     <string name="setup_background_title">Localização a toda a hora</string>
     <string name="setup_background_disclosure">O Breadcrumb recolhe dados de localização para gravar as suas viagens mesmo com a aplicação fechada ou fora de uso. As viagens que grava ficam neste telemóvel. Escolha \"%1$s\" quando o Android perguntar.</string>

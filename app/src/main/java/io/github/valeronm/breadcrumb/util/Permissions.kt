@@ -27,7 +27,15 @@ internal val LOCATION_PERMISSIONS = listOf(
     Manifest.permission.ACCESS_COARSE_LOCATION,
 )
 
-internal fun Context.locationGranted(): Boolean = LOCATION_PERMISSIONS.all { isGranted(it) }
+/** How much of location Android has granted: none, only an approximate position, or a precise one. */
+internal enum class LocationGrant { NONE, APPROXIMATE, PRECISE }
+
+/** Coarse alone is what Android's "Approximate" choice grants. */
+internal fun Context.locationGrant(): LocationGrant = when {
+    isGranted(Manifest.permission.ACCESS_FINE_LOCATION) -> LocationGrant.PRECISE
+    isGranted(Manifest.permission.ACCESS_COARSE_LOCATION) -> LocationGrant.APPROXIMATE
+    else -> LocationGrant.NONE
+}
 
 /**
  * The queries below answer true where the platform has no such permission to grant, so a caller
@@ -56,11 +64,11 @@ internal fun Context.backgroundGranted(): Boolean =
  * the process died), so the all-the-time grant is required everywhere rather than per caller.
  * Below Android 10 the background half answers true for good, like its neighbours above.
  *
- * `any`, where [locationGranted] wants both: the platform's start check is satisfied by either
+ * Any grant, where setup wants a precise one: the platform's start check is satisfied by either
  * grade of location, and this predicate states what the platform requires, not what setup asks for.
  */
 internal fun Context.canStartLocationService(): Boolean =
-    LOCATION_PERMISSIONS.any { isGranted(it) } && backgroundGranted()
+    locationGrant() != LocationGrant.NONE && backgroundGranted()
 
 /**
  * Whether Android will no longer put a dialog up for [permission] — it stops after the second

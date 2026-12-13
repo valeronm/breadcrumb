@@ -1,6 +1,5 @@
 package io.github.valeronm.breadcrumb.location
 
-import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.location.LocationManager
@@ -9,7 +8,8 @@ import android.os.CancellationSignal
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import io.github.valeronm.breadcrumb.domain.Coordinate
-import io.github.valeronm.breadcrumb.util.isGranted
+import io.github.valeronm.breadcrumb.util.LocationGrant
+import io.github.valeronm.breadcrumb.util.locationGrant
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
@@ -22,9 +22,7 @@ object DeviceLocation {
 
     private const val FRESH_TIMEOUT_MS = 10_000L
 
-    fun granted(context: Context): Boolean =
-        context.isGranted(Manifest.permission.ACCESS_FINE_LOCATION) ||
-            context.isGranted(Manifest.permission.ACCESS_COARSE_LOCATION)
+    fun granted(context: Context): Boolean = context.locationGrant() != LocationGrant.NONE
 
     /** One fresh fix, or null without a location grant or when none arrives in time. */
     @SuppressLint("MissingPermission")

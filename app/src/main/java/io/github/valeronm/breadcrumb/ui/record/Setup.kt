@@ -47,11 +47,12 @@ import io.github.valeronm.breadcrumb.ui.DiscStyle
 import io.github.valeronm.breadcrumb.ui.IconDisc
 import io.github.valeronm.breadcrumb.ui.icon
 import io.github.valeronm.breadcrumb.util.LOCATION_PERMISSIONS
+import io.github.valeronm.breadcrumb.util.LocationGrant
 import io.github.valeronm.breadcrumb.util.activityRecognitionGranted
 import io.github.valeronm.breadcrumb.util.anyPermanentlyDenied
 import io.github.valeronm.breadcrumb.util.backgroundGranted
 import io.github.valeronm.breadcrumb.util.isBatteryOptimizationIgnored
-import io.github.valeronm.breadcrumb.util.locationGranted
+import io.github.valeronm.breadcrumb.util.locationGrant
 import io.github.valeronm.breadcrumb.util.notificationsGranted
 import io.github.valeronm.breadcrumb.util.openAppSettings
 import io.github.valeronm.breadcrumb.util.requestIgnoreBatteryOptimization
@@ -94,8 +95,14 @@ internal enum class SetupStep(
  */
 @StringRes
 internal fun SetupStep.bodyRes(state: SetupState): Int = when (this) {
-    SetupStep.LOCATION ->
-        if (state.locationOk) R.string.setup_location_body_all_time else R.string.setup_location_body
+    SetupStep.LOCATION -> when (state.location) {
+        LocationGrant.NONE -> R.string.setup_location_body
+
+        // Android's own location page shows this as allowed, so the row names the switch still off.
+        LocationGrant.APPROXIMATE -> R.string.setup_location_body_precise
+
+        LocationGrant.PRECISE -> R.string.setup_location_body_all_time
+    }
 
     SetupStep.ACTIVITY -> R.string.setup_activity_body
 
@@ -106,6 +113,7 @@ internal fun SetupStep.bodyRes(state: SetupState): Int = when (this) {
 
 /** The runtime permissions the *next* ask covers; the battery exemption is not one, and is empty. */
 internal fun SetupStep.permissions(state: SetupState): List<String> = when (this) {
+    // Asking for both again over an approximate grant is what puts up Android's "change to precise" dialog.
     SetupStep.LOCATION ->
         if (state.locationOk) listOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION) else LOCATION_PERMISSIONS
 
@@ -140,7 +148,7 @@ internal val SetupStep.asksThroughDialog: Boolean
  */
 @Immutable
 internal data class SetupState(
-    val locationOk: Boolean,
+    val location: LocationGrant,
     val backgroundOk: Boolean,
     val activityOk: Boolean,
     val notificationsOk: Boolean,
@@ -150,6 +158,9 @@ internal data class SetupState(
     /** Unmet steps this install has already asked for. */
     val offered: Set<SetupStep> = emptySet(),
 ) {
+    /** The first half of location: what the all-the-time ask is put on top of. */
+    val locationOk: Boolean get() = location == LocationGrant.PRECISE
+
     fun isMet(step: SetupStep): Boolean = when (step) {
         // Both positions of the one switch. Below Android 10 the second answers true for good, so
         // this reduces to the first without a version check of its own.
@@ -164,11 +175,19 @@ internal data class SetupState(
 
     /**
      * How far a step has got. [SetupLadder] ends a run on an ask that moved *nothing*, which is not
-     * the same as one that left the step unmet: location granted for the foreground is real
-     * progress towards a step that still isn't met, and the run has to carry on to the second half.
+     * the same as one that left the step unmet: an approximate grant, or a precise one for the
+     * foreground only, is real progress towards a step that still isn't met, and the run carries on.
      */
     fun progressOf(step: SetupStep): Int = when (step) {
-        SetupStep.LOCATION -> (if (locationOk) 1 else 0) + (if (backgroundOk) 1 else 0)
+        SetupStep.LOCATION -> {
+            val grant = when (location) {
+                LocationGrant.NONE -> 0
+                LocationGrant.APPROXIMATE -> 1
+                LocationGrant.PRECISE -> 2
+            }
+            grant + (if (backgroundOk) 1 else 0)
+        }
+
         else -> if (isMet(step)) 1 else 0
     }
 
@@ -204,7 +223,7 @@ internal data class SetupState(
 /** Reads every requirement's current state off the platform. */
 private fun setupState(context: Context): SetupState {
     val state = SetupState(
-        locationOk = context.locationGranted(),
+        location = context.locationGrant(),
         backgroundOk = context.backgroundGranted(),
         activityOk = context.activityRecognitionGranted(),
         notificationsOk = context.notificationsGranted(),
