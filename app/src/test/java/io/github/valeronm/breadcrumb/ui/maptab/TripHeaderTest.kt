@@ -29,7 +29,7 @@ class TripHeaderTest {
     private val context: Context get() = ApplicationProvider.getApplicationContext()
     private val turned = mutableListOf<String>()
 
-    private fun header(hasPrevious: Boolean, hasNext: Boolean, track: TrackSummary = TRACK) {
+    private fun header(hasPrevious: Boolean, hasNext: Boolean, track: TrackSummary = TRACK, ofParts: Boolean = false) {
         compose.setContent {
             AppTestTheme {
                 TripHeader(
@@ -37,6 +37,7 @@ class TripHeaderTest {
                     Clocks.both(ZoneOffset.UTC),
                     onPrevious = { turned += "previous" }.takeIf { hasPrevious },
                     onNext = { turned += "next" }.takeIf { hasNext },
+                    ofParts = ofParts,
                     onClose = {},
                 )
             }
@@ -53,6 +54,16 @@ class TripHeaderTest {
 
         previous().performClick()
         next().performClick()
+
+        assertEquals(listOf("previous", "next"), turned)
+    }
+
+    @Test
+    fun `among a trip's parts the arrows turn to the part before and after`() {
+        header(hasPrevious = true, hasNext = true, ofParts = true)
+
+        compose.onNodeWithContentDescription(context.getString(R.string.timeline_map_prev_part)).performClick()
+        compose.onNodeWithContentDescription(context.getString(R.string.timeline_map_next_part)).performClick()
 
         assertEquals(listOf("previous", "next"), turned)
     }

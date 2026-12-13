@@ -67,17 +67,20 @@ internal fun TripSheetPages(
     slots: SheetSlots,
     viewModel: TrackListViewModel,
     onTurn: (TripPage) -> Unit,
+    /** A part or the whole trip picked on the sheet: a turn like [onTurn], but one whose peek differs. */
+    onPick: (TripPage) -> Unit,
     onClose: () -> Unit,
     onEditTrip: ((TripDraft) -> Unit)?,
     onDelete: ((trackIds: List<Long>) -> Unit)?,
     onShowOnTimeline: ((Trip) -> Unit)?,
 ) {
-    TurnPager(turn.index, turn.pages.size, onTurn = { onTurn(turn.pages[it]) }, ahead = TripTurn.AHEAD) { at ->
+    TurnPager(turn.index, turn.pages.size, onTurn = { onTurn(turn.pages[it]) }, ahead = TripTurn.AHEAD, listKey = turn.listKey) { at ->
         val tripSheet = sheets[turn.pages[at].selection]
         val focus = tripSheet?.trip?.focus ?: return@TurnPager
         // Only the shown trip is measured, as the sheet's rests and as its height: a neighbor's would move the sheet
         // mid-swipe, and a taller one held ahead would leave empty sheet under this one's rows.
         val shown = at == turn.index
+        val pageDay = turn.pages[at].day
         Column(Modifier.keepsSidewaysScroll().then(if (shown) Modifier else NoHeight)) {
             Column(if (shown) slots.middle else Modifier) {
                 Column((if (shown) slots.peek else Modifier).padding(bottom = LoweredBarGap)) {
@@ -86,6 +89,7 @@ internal fun TripSheetPages(
                         tripSheet.trip.zones,
                         onPrevious = turn.pages.getOrNull(at - 1)?.let { { onTurn(it) } },
                         onNext = turn.pages.getOrNull(at + 1)?.let { { onTurn(it) } },
+                        ofParts = turn.ofParts,
                         onClose = onClose,
                     )
                 }
@@ -99,6 +103,8 @@ internal fun TripSheetPages(
                 onEditTrip = onEditTrip,
                 onDelete = onDelete,
                 onShowOnTimeline = onShowOnTimeline,
+                onShowWhole = { onPick(TripPage(focus.trip.dayPage, pageDay)) },
+                onShowPart = { id -> onPick(TripPage(TripSelection(id, whole = false), pageDay)) },
             )
         }
     }
@@ -114,19 +120,19 @@ private val NoHeight = Modifier.layout { measurable, constraints ->
  * arrow with no trip to turn to is given null.
  */
 @Composable
-internal fun TripHeader(focus: TripFocus, zones: Clocks, onPrevious: (() -> Unit)?, onNext: (() -> Unit)?, onClose: () -> Unit) {
+internal fun TripHeader(focus: TripFocus, zones: Clocks, onPrevious: (() -> Unit)?, onNext: (() -> Unit)?, ofParts: Boolean, onClose: () -> Unit) {
     val context = LocalContext.current
     SheetHeader(
         onClose,
         leading = {
             IconButton(onClick = { onPrevious?.invoke() }, enabled = onPrevious != null) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.timeline_map_prev_trip))
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(if (ofParts) R.string.timeline_map_prev_part else R.string.timeline_map_prev_trip))
             }
         },
         span = { TripSpanText(focus.shownTrip, zones) },
         trailing = {
             IconButton(onClick = { onNext?.invoke() }, enabled = onNext != null) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.timeline_map_next_trip))
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(if (ofParts) R.string.timeline_map_next_part else R.string.timeline_map_next_trip))
             }
         },
     ) {

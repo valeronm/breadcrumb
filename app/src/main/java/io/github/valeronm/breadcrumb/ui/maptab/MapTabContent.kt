@@ -2,10 +2,12 @@ package io.github.valeronm.breadcrumb.ui.maptab
 
 import androidx.compose.runtime.saveable.listSaver
 import io.github.valeronm.breadcrumb.data.JourneyLine
+import io.github.valeronm.breadcrumb.data.db.TrackSummary
 import io.github.valeronm.breadcrumb.domain.Coordinate
 import io.github.valeronm.breadcrumb.domain.places.PlaceResolver
 import io.github.valeronm.breadcrumb.domain.timeline.TimelineItem
 import io.github.valeronm.breadcrumb.domain.timeline.Trip
+import io.github.valeronm.breadcrumb.domain.timeline.TripChains
 import io.github.valeronm.breadcrumb.domain.timeline.TripFocus
 import io.github.valeronm.breadcrumb.ui.map.GapOverlay
 import io.github.valeronm.breadcrumb.ui.map.MapInsets
@@ -26,8 +28,11 @@ internal data class TripSelection(val trackId: Long, val whole: Boolean) {
 /** A trip opened as the day's row for it opens it, on the [day] that row is filed on. */
 internal data class TripPage(val selection: TripSelection, val day: LocalDate)
 
-/** The pages an open trip's sheet turns through, and the one at [index] it shows. */
-internal class TripTurn(val pages: List<TripPage>, val index: Int) {
+/** The pages an open trip's sheet turns through, and the one at [index] it shows; [ofParts] where they are one trip's parts. */
+internal class TripTurn(val pages: List<TripPage>, val index: Int, val ofParts: Boolean = false) {
+    /** Set where the pages are one trip's parts, a list apart from the day's pages and from another trip's parts. */
+    val listKey: TripSelection? get() = pages.first().selection.takeIf { ofParts }
+
     /** The pages a swipe can reach before the sheet turns again, the shown one among them. */
     val near: List<TripPage> get() = pages.subList((index - AHEAD).coerceAtLeast(0), (index + AHEAD + 1).coerceAtMost(pages.size))
 
@@ -36,9 +41,17 @@ internal class TripTurn(val pages: List<TripPage>, val index: Int) {
     }
 }
 
-/** [selection] among [pages]. A trip no row opens, as one open on a part of its trip, is the one page of its own sheet. */
-internal fun tripTurn(pages: List<TripPage>, selection: TripSelection, day: LocalDate): TripTurn =
-    pages.indexOfFirst { it.selection == selection }.let { at -> if (at >= 0) TripTurn(pages, at) else TripTurn(listOf(TripPage(selection, day)), 0) }
+/**
+ * [selection] among [pages], or a part among its trip's parts in [tracks], newest first: a combined trip is one page of
+ * its day, and its parts turn among themselves alone, oldest first. A trip no row opens is the one page of its own sheet.
+ */
+internal fun tripTurn(pages: List<TripPage>, selection: TripSelection, day: LocalDate, tracks: List<TrackSummary>): TripTurn {
+    val parts = if (selection.whole) emptyList() else TripChains.containing(tracks, selection.trackId)?.parts?.map { it.id }.orEmpty()
+    if (parts.size > 1) {
+        return TripTurn(parts.map { TripPage(TripSelection(it, whole = false), day) }, parts.indexOf(selection.trackId), ofParts = true)
+    }
+    return pages.indexOfFirst { it.selection == selection }.let { at -> if (at >= 0) TripTurn(pages, at) else TripTurn(listOf(TripPage(selection, day)), 0) }
+}
 
 /** A trip's page in its day's swipe: the whole trip where it has parts, which then swipe among themselves. */
 internal val Trip.dayPage: TripSelection get() = TripSelection(main.id, whole = chained)
@@ -56,22 +69,18 @@ internal fun tripPages(itemsByDay: Map<LocalDate, List<TimelineItem>>): List<Tri
     }
 
 /**
- * The key that lowers a trip sheet: a new one when the open trip shows another of its parts, and the one it had when
- * the sheet turns to another trip, which keeps the sheet where it rests.
+ * The key that lowers a trip sheet: a new one when a part or the whole trip is picked on the sheet, whose peek differs,
+ * and the one it had when the sheet turns, which keeps the sheet where it rests.
  */
 internal class LowerKeys {
-    private var trip: TripSelection? = null
-    private var part: Any? = null
-    private var partChanges = 0
+    private var picks = 0
 
-    /** Null until the [trip]'s shown [part] is known. */
-    fun keyFor(trip: TripSelection?, part: Any?): Int? {
-        val shown = this.part.takeIf { trip == this.trip }
-        if (part != null && shown != null && part != shown) partChanges++
-        this.trip = trip
-        this.part = part
-        return partChanges.takeIf { part != null }
+    fun picked() {
+        picks++
     }
+
+    /** Null until the open trip's sheet is [known]. */
+    fun keyFor(known: Boolean): Int? = picks.takeIf { known }
 }
 
 /** An empty result leaves the camera where it is. */

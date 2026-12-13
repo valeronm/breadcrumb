@@ -6,6 +6,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -30,8 +31,10 @@ internal fun TurnPager(
     onTurn: (Int) -> Unit,
     modifier: Modifier = Modifier,
     ahead: Int = 0,
+    /** A pager kept across another list would report its old place in it as a turn. */
+    listKey: Any? = null,
     page: @Composable (Int) -> Unit,
-) {
+) = key(listKey) {
     val pager = rememberPagerState(initialPage = index) { count }
     val shown by rememberUpdatedState(index)
     val turn by rememberUpdatedState(onTurn)

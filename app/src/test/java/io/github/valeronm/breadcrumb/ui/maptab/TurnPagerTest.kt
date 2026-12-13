@@ -52,6 +52,24 @@ class TurnPagerTest {
     }
 
     @Test
+    fun `a pager handed another list of pages shows the one asked for, not the place it was at`() {
+        var count by mutableIntStateOf(5)
+        var list by mutableIntStateOf(0)
+        index = 3
+        compose.setContent {
+            TurnPager(index, count, onTurn = { index = it }, Modifier.fillMaxSize().testTag(PAGER), listKey = list) { Text("List $list page $it") }
+        }
+
+        list = 1
+        count = 2
+        index = 0
+        compose.waitForIdle()
+
+        assertEquals(0, index)
+        compose.onNodeWithText("List 1 page 0").assertIsDisplayed()
+    }
+
+    @Test
     fun `the last page turns back but not ahead`() {
         pager(start = 2, count = 3)
 

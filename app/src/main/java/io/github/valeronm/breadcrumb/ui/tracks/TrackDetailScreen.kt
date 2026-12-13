@@ -172,7 +172,7 @@ internal fun TrackDetailScreen(
     MapSheetPage(
         topBar = {},
         subject = shownTurn,
-        lowerKey = lowerKeys.keyFor(selection, sheet?.trip?.lowerKey),
+        lowerKey = lowerKeys.keyFor(sheet != null),
         topInset = WindowInsets.statusBars,
         size = SheetSize.WrapsInSteps,
         onRestingHeight = { restingPx = it },
@@ -218,6 +218,10 @@ internal fun TrackDetailScreen(
             slots,
             viewModel,
             onTurn = { selection = it.selection },
+            onPick = {
+                lowerKeys.picked()
+                selection = it.selection
+            },
             onClose = onBack,
             onEditTrip = onEditTrip,
             onDelete = onDelete,
@@ -242,7 +246,7 @@ internal fun rememberTripTurn(pages: List<TripPage>, tracks: List<TrackSummary>,
     var lastDay by remember(selection) { mutableStateOf(found) }
     SideEffect(found) { if (found != null) lastDay = found }
     val day = found ?: lastDay
-    return remember(pages, selection, day) { day?.let { tripTurn(pages, selection, it) } }
+    return remember(pages, selection, day, tracks) { day?.let { tripTurn(pages, selection, it, tracks) } }
 }
 
 private fun routeOf(focus: TripFocus?, loads: Map<Long, TrackPoints>?, places: List<Place>): RoutePlaces.Route {

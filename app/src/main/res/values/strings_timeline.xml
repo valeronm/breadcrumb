@@ -44,6 +44,8 @@
     <string name="timeline_map_next_day">Next day</string>
     <string name="timeline_map_prev_trip">Previous trip</string>
     <string name="timeline_map_next_trip">Next trip</string>
+    <string name="timeline_map_prev_part">Previous part</string>
+    <string name="timeline_map_next_part">Next part</string>
     <string name="timeline_map_empty_day">Nothing recorded on this day</string>
 
     <!-- Row actions, read aloud -->

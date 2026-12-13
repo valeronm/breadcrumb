@@ -24,8 +24,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.listSaver
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -137,26 +135,7 @@ internal class SheetTrip(
     val chain: Pair<Trip, TripClocks>?,
     /** The clocks the shown ends ran on. */
     val zones: Clocks,
-    private val shown: MutableState<ShownPart>,
-) {
-    /** A change lowers the host's sheet: another part, or the whole trip, has a peek of its own. */
-    val lowerKey: Any get() = shown.value
-
-    fun showWhole() {
-        shown.value = shown.value.copy(whole = true)
-    }
-
-    fun showPart(id: Long) {
-        shown.value = ShownPart(id, whole = false)
-    }
-}
-
-/** The track a sheet is on, and whether it shows the whole trip that track is part of. */
-internal data class ShownPart(val trackId: Long, val whole: Boolean) {
-    companion object {
-        val Saver = listSaver<ShownPart, Any>(save = { listOf(it.trackId, it.whole) }, restore = { ShownPart(it[0] as Long, it[1] as Boolean) })
-    }
-}
+)
 
 /** The shown part's metric graph, and the line its map is drawn in. */
 internal class SheetGraph(
@@ -195,9 +174,9 @@ internal class SheetCut(
 }
 
 /**
- * The sheet of the trip [openedId] is part of, switching in place between its parts and the whole;
- * [openWhole] opens on the whole. [tracks] are newest first, as the timeline holds them, and the
- * sheet follows a part retyped out of its trip. [canSplit] is whether the host handles a cut.
+ * The sheet of the trip [openedId] is part of, on that part or, where [openWhole] asks, the whole.
+ * [tracks] are newest first, as the timeline holds them, and the sheet follows a part retyped out of its trip.
+ * [canSplit] is whether the host handles a cut.
  */
 @Composable
 internal fun rememberTripSheet(
@@ -207,12 +186,11 @@ internal fun rememberTripSheet(
     viewModel: TrackListViewModel,
     canSplit: Boolean,
 ): TripSheet {
-    val shown = rememberSaveable(openedId, openWhole, stateSaver = ShownPart.Saver) { mutableStateOf(ShownPart(openedId, openWhole)) }
     val liveTracks = viewModel.liveTrack.collectAsStateWithLifecycle()
     // Derived, so a sheet on a finished trip is not composed again on every tick of the recorder.
-    val live by remember(liveTracks) { derivedStateOf { liveTracks.value?.takeIf { it.summary.id == shown.value.trackId } } }
+    val live by remember(liveTracks) { derivedStateOf { liveTracks.value?.takeIf { it.summary.id == openedId } } }
     val resolved = live?.let { TripFocus.Part(Trip(it.summary), it.summary) }
-        ?: remember(tracks, shown.value) { TripChains.focus(tracks, shown.value.trackId, shown.value.whole) }
+        ?: remember(tracks, openedId, openWhole) { TripChains.focus(tracks, openedId, openWhole) }
     val stopped = remember { StoppedRecording() }
     val present = stopped.present(resolved != null, live != null, tracks)
     // A part deleted from the sheet still draws while its host closes.
@@ -309,7 +287,7 @@ internal fun rememberTripSheet(
     val scrubbed = remember(graph, points, source, lineArgb) { scrubberDataOf(graph, points.orEmpty(), source, lineArgb) }
     val lineColoring = remember(metric, points, lineArgb) { metric ?: solidColoring(points.orEmpty().size, lineArgb) }
     return TripSheet(
-        trip = SheetTrip(focus, present, loads, chain, zones, shown),
+        trip = SheetTrip(focus, present, loads, chain, zones),
         graph = SheetGraph(colorModes, lineColoring, scrubbed, debugStops, modeChoice, selection),
         cut = SheetCut(cutState, splittable, cutOffer, splitDialog),
         overruns = overruns,
@@ -448,6 +426,8 @@ internal fun TripSheetRaised(
     onEditTrip: ((TripDraft) -> Unit)?,
     onDelete: ((trackIds: List<Long>) -> Unit)?,
     onShowOnTimeline: ((Trip) -> Unit)?,
+    onShowWhole: () -> Unit,
+    onShowPart: (trackId: Long) -> Unit,
 ) {
     val context = LocalContext.current
     val storedPlaces by viewModel.storedPlaces.collectAsStateWithLifecycle()
@@ -458,8 +438,8 @@ internal fun TripSheetRaised(
         focus = shown,
         chain = sheet.trip.chain,
         actions = actions,
-        onShowWhole = sheet.trip::showWhole,
-        onShowPart = sheet.trip::showPart,
+        onShowWhole = onShowWhole,
+        onShowPart = onShowPart,
         // The timeline's row for a recording is not a trip's row to scroll to.
         onShowOnTimeline = onShowOnTimeline?.takeIf { shown.trip.endedAt != null }?.let { show -> { show(shown.trip) } },
     ) { action ->

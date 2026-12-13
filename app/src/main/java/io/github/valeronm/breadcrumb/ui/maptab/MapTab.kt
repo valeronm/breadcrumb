@@ -227,8 +227,8 @@ internal fun MapTab(
     val places = rememberStayPlaces(dayItems, summaries, mergeableAnchors)
     val selection = state.selection
     val pages = remember(itemsByDay) { tripPages(itemsByDay) }
-    val turn = remember(pages, selection, day) { selection?.let { tripTurn(pages, it, day) } }
     val tracks = if (hasRows) viewModel.tracks.collectAsStateWithLifecycle().value else emptyList()
+    val turn = remember(pages, selection, day, tracks) { selection?.let { tripTurn(pages, it, day, tracks) } }
     val sheets = rememberTripSheets(turn, tracks, viewModel, canSplit = true)
     val tripSheet = sheets[selection]
     val vanished = rememberVanished(selection, tripSheet?.trip?.present == true)
@@ -349,7 +349,7 @@ internal fun MapTab(
             openGap != null -> Shown.OpenGap(openGap)
             else -> Shown.Day(day)
         },
-        lowerKey = lowerKeys.keyFor(selection, openTrip?.trip?.lowerKey) ?: gapSheet.lowerKey.takeIf { openGap != null },
+        lowerKey = lowerKeys.keyFor(openTrip != null) ?: gapSheet.lowerKey.takeIf { openGap != null },
         // The tabs' own bar takes the navigation bar's inset.
         bottomInset = WindowInsets(0, 0, 0, 0),
         topInset = WindowInsets.statusBars,
@@ -415,6 +415,10 @@ internal fun MapTab(
                     sheet,
                     viewModel,
                     onTurn = state::turnTo,
+                    onPick = { page ->
+                        lowerKeys.picked()
+                        state.turnTo(page)
+                    },
                     onClose = { state.close() },
                     onEditTrip = onEditTrip,
                     onDelete = writes.onDelete,

@@ -204,37 +204,47 @@ class MapTabContentTest {
         assertEquals(listOf(TripSelection(1, whole = false), TripSelection(2, whole = true)), pages.map { it.selection })
     }
 
-    @Test fun `a trip's sheet has a lower key once its shown part is known`() {
+    @Test fun `a trip's sheet has a lower key once it is known`() {
         val keys = LowerKeys()
 
-        assertNull(keys.keyFor(null, null))
-        assertNull(keys.keyFor(TripSelection(1, whole = false), null))
-        assertNotNull(keys.keyFor(TripSelection(1, whole = false), "part 1"))
+        assertNull(keys.keyFor(known = false))
+        assertNotNull(keys.keyFor(known = true))
     }
 
-    @Test fun `another part of the open trip gives a new lower key`() {
+    @Test fun `a part picked on the sheet gives a new lower key`() {
         val keys = LowerKeys()
-        val opened = keys.keyFor(TripSelection(2, whole = true), "whole")
+        val opened = keys.keyFor(known = true)
 
-        assertNotEquals(opened, keys.keyFor(TripSelection(2, whole = true), "part 3"))
+        keys.picked()
+
+        assertNotEquals(opened, keys.keyFor(known = true))
     }
 
-    @Test fun `another trip keeps the lower key`() {
+    @Test fun `a turn keeps the lower key`() {
         val keys = LowerKeys()
-        val opened = keys.keyFor(TripSelection(1, whole = false), "part 1")
+        val opened = keys.keyFor(known = true)
 
-        assertEquals(opened, keys.keyFor(TripSelection(2, whole = true), "whole"))
-        assertEquals(opened, keys.keyFor(TripSelection(2, whole = true), "whole"))
+        assertEquals(opened, keys.keyFor(known = true))
     }
 
     @Test fun `an open trip turns among every trip's page, its neighbors near`() {
         val pages = tripPages(mapOf(DAY to DAY_ROWS, DAY.plusDays(1) to listOf(TimelineItem.TrackItem(Trip(track(7))))))
 
-        val turn = tripTurn(pages, TripSelection(2, whole = true), DAY)
+        val turn = tripTurn(pages, TripSelection(2, whole = true), DAY, JOINED)
 
         assertEquals(pages[1], turn.pages[turn.index])
         assertEquals(pages, turn.near)
-        assertEquals(pages.take(2), tripTurn(pages, TripSelection(1, whole = false), DAY).near)
+        assertEquals(pages.take(2), tripTurn(pages, TripSelection(1, whole = false), DAY, JOINED).near)
+    }
+
+    @Test fun `a part of a combined trip turns among its trip's parts alone`() {
+        val pages = tripPages(mapOf(DAY to DAY_ROWS, DAY.plusDays(1) to listOf(TimelineItem.TrackItem(Trip(track(7))))))
+
+        val turn = tripTurn(pages, TripSelection(3, whole = false), DAY, JOINED)
+
+        assertEquals(listOf(TripSelection(2, whole = false), TripSelection(3, whole = false)), turn.pages.map { it.selection })
+        assertEquals(1, turn.index)
+        assertEquals(listOf(DAY, DAY), turn.pages.map { it.day })
     }
 
     @Test fun `the trip being recorded is the newest page of its day`() {
@@ -270,9 +280,9 @@ class MapTabContentTest {
     @Test fun `a trip no row opens is the one page of its sheet`() {
         val pages = tripPages(mapOf(DAY to DAY_ROWS))
 
-        val turn = tripTurn(pages, TripSelection(3, whole = false), DAY)
+        val turn = tripTurn(pages, TripSelection(5, whole = false), DAY, JOINED)
 
-        assertEquals(listOf(TripPage(TripSelection(3, whole = false), DAY)), turn.pages)
+        assertEquals(listOf(TripPage(TripSelection(5, whole = false), DAY)), turn.pages)
         assertEquals(turn.pages, turn.near)
     }
 
@@ -314,6 +324,9 @@ class MapTabContentTest {
         val MIDDAY = resolved(1)
         val EVENING = resolved(2)
         val CHAIN = Trip(listOf(track(2), track(3)))
+
+        /** Newest first, as the history holds them. */
+        val JOINED = listOf(track(3).copy(startedAt = track(2).endedAt!!), track(2), track(1))
 
         /** Newest first: a stay, a two-part trip, a stay, a lone trip. */
         val DAY_ROWS: List<TimelineItem> = listOf(
