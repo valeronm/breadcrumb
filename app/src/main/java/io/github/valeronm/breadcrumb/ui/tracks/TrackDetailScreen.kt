@@ -76,8 +76,10 @@ import io.github.valeronm.breadcrumb.ui.maptab.LowerKeys
 import io.github.valeronm.breadcrumb.ui.maptab.TripPage
 import io.github.valeronm.breadcrumb.ui.maptab.TripSelection
 import io.github.valeronm.breadcrumb.ui.maptab.TripSheetPages
+import io.github.valeronm.breadcrumb.ui.maptab.TripTurn
 import io.github.valeronm.breadcrumb.ui.maptab.rememberTripSheets
 import io.github.valeronm.breadcrumb.ui.maptab.tripTurn
+import io.github.valeronm.breadcrumb.ui.rememberVanished
 import io.github.valeronm.breadcrumb.ui.settings.ActionRow
 import io.github.valeronm.breadcrumb.ui.settings.GroupedRowScope
 import io.github.valeronm.breadcrumb.ui.settings.GroupedRows
@@ -121,11 +123,7 @@ internal fun TrackDetailScreen(
     onShowOnTimeline: ((Trip) -> Unit)?,
 ) {
     var selection by rememberSaveable(stateSaver = TripSelection.Saver) { mutableStateOf(TripSelection(openedId, openWhole)) }
-    // A lone page is never turned from, so its day is never read. The trip being recorded is no track yet: its day is its page's.
-    val loneDay = remember(tracks, selection.trackId) { tracks.firstOrNull { it.id == selection.trackId }?.startedAt?.toLocalDate(timelineZone()) }
-    val turn = remember(pages, selection, loneDay) {
-        (pages.firstOrNull { it.selection == selection }?.day ?: loneDay)?.let { tripTurn(pages, selection, it) }
-    }
+    val turn = rememberTripTurn(pages, tracks, selection)
     // A day handed on after Show on timeline would override the jump to the trip's row.
     var shownOnTimeline by remember { mutableStateOf(false) }
     if (leaving && !shownOnTimeline) {
@@ -133,6 +131,8 @@ internal fun TrackDetailScreen(
     }
     val sheets = rememberTripSheets(turn, tracks, viewModel, canSplit = onSplit != null)
     val sheet = sheets[selection]
+    val vanished = rememberVanished(selection, sheet?.trip?.present == true)
+    LaunchedEffect(vanished) { if (vanished) onBack() }
     val focus = sheet?.trip?.focus
     val loads = sheet?.trip?.loads
     // A part's peek holds its graph, which needs the fixes. A trip turned to from another shows without them.
@@ -231,6 +231,18 @@ internal fun TrackDetailScreen(
     }
 
     if (sheet != null) TripSheetDialogs(sheet, viewModel, onSplit, onDelete)
+}
+
+@Composable
+internal fun rememberTripTurn(pages: List<TripPage>, tracks: List<TrackSummary>, selection: TripSelection): TripTurn? {
+    // A lone page is never turned from, so its day is never read. The trip being recorded is no track yet: its day is its page's.
+    val loneDay = remember(tracks, selection.trackId) { tracks.firstOrNull { it.id == selection.trackId }?.startedAt?.toLocalDate(timelineZone()) }
+    val found = pages.firstOrNull { it.selection == selection }?.day ?: loneDay
+    // A trip gone from both keeps its turn: its sheet is what tells a discarded trip from one still reaching the tracks.
+    var lastDay by remember(selection) { mutableStateOf(found) }
+    SideEffect(found) { if (found != null) lastDay = found }
+    val day = found ?: lastDay
+    return remember(pages, selection, day) { day?.let { tripTurn(pages, selection, it) } }
 }
 
 private fun routeOf(focus: TripFocus?, loads: Map<Long, TrackPoints>?, places: List<Place>): RoutePlaces.Route {
