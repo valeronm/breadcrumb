@@ -293,7 +293,8 @@ internal fun MapTab(
 
     var restingPx by remember { mutableIntStateOf(0) }
     var restedFor by remember { mutableStateOf<Opened?>(null) }
-    val ready = summaries != null && load.complete && live.complete && restingPx > 0
+    // While deriving, `shown` is empty, so the day's tracks would count as loaded and `frame` would fit the whole history.
+    val ready = historyShown != HistoryShown.Deriving && summaries != null && load.complete && live.complete && restingPx > 0
     val drawing = DayDrawing(split.shown, shownLive, muted, mutedLive, subject, shownPlaces, unmutedPlaces, frame, openOverlay)
     val drawn = rememberDrawnDay(drawing, ready)
     val smoothed = LocalSmoothTracks.current
