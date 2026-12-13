@@ -44,19 +44,26 @@ abstract class ActivityIngestFixture {
      * fresh accumulators, no carrier case — and assertions about a track's finish would hold for
      * reasons that have nothing to do with the rules they name. Every pass goes through here.
      *
-     * Always an insert, never a continuation: what the repository would have answered is
-     * `StitchRule`'s question and has its own suite, so nothing here needs a database to guess it.
+     * An insert under the asked label, unless a case names the track it was [continuedAs], holding
+     * [stored]: what the repository would have answered is `StitchRule`'s question and has its own
+     * suite, so nothing here needs a database to guess it.
      */
     protected fun resolved(
         effects: List<Effect>,
-        stitched: Boolean = false,
+        continuedAs: ActivityType? = null,
         stored: List<TrackPoint> = emptyList(),
     ): List<Effect> = effects.also {
         for (effect in it) {
             when (effect) {
                 is Effect.OpenTrack -> {
                     openTrackId = TRACK_ID
-                    openingPoints = core.onTrackResolved(effect, TRACK_ID, effect.activity, stitched, stored)
+                    openingPoints = core.onTrackResolved(
+                        effect,
+                        TRACK_ID,
+                        label = continuedAs ?: effect.activity,
+                        stitched = continuedAs != null,
+                        points = stored,
+                    )
                 }
 
                 is Effect.CloseTrack -> openTrackId = null
@@ -117,7 +124,7 @@ abstract class ActivityIngestFixture {
         atMs: Long,
         eastM: Double,
         accuracyM: Float = 5f,
-        stitched: Boolean = false,
+        continuedAs: ActivityType? = null,
         stored: List<TrackPoint> = emptyList(),
     ): ActivityIngest.FixBatch {
         val batch = core.onFixes(
@@ -148,7 +155,7 @@ abstract class ActivityIngestFixture {
             stitchWindowMs = STITCH_WINDOW_MS,
         )
         return checkNotNull(batch) { "fixes fed with no stretch under way" }
-            .also { resolved(it.effects, stitched, stored) }
+            .also { resolved(it.effects, continuedAs, stored) }
     }
 
     /** Ground moving away from the origin at a steady [speed], one fix a second. */

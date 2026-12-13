@@ -59,7 +59,7 @@ class ReadyPhaseTest : ActivityIngestFixture() {
     @Test fun `a continued track's first fix starts a segment`() {
         reading(ActivityType.WALKING, T0)
 
-        fix(T0 + 10_000, 0.0, stitched = true)
+        fix(T0 + 10_000, 0.0, continuedAs = ActivityType.WALKING)
         val next = fix(T0 + 11_000, 1.0)
 
         assertTrue(openingPoints.single().segmentStart)

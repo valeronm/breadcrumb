@@ -232,9 +232,6 @@ class FixIngest(internal val distance: DistanceFn) {
         return accumulator.stats().keepVerdict(durationSec, thresholds) == KeepRule.Verdict.KEEP
     }
 
-    /** The open track's label, or null with nothing open. */
-    val openTrackActivity: ActivityType? get() = openTrackLabel
-
     /** The next good fix opens a new segment: recording resumed, and nobody watched the gap. */
     fun markSegmentStart() {
         pendingSegmentStart = true

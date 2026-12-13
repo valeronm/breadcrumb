@@ -172,6 +172,18 @@ class NoFixWindowTest : ActivityIngestFixture() {
         assertFalse(core.firstFixWaitRestarted)
     }
 
+    @Test fun `a walk continued onto a Moving track waits for a retry's first fix`() {
+        walk()
+        fix(T0 + 10_000, 0.0, continuedAs = ActivityType.UNKNOWN)
+        tick(E0 + 10_000 + GIVE_UP_MS)
+        assertTrue("fixture precondition", core.gpsSuspended)
+        val retryAt = E0 + 500_000
+        retry(retryAt)
+
+        assertTrue(tick(retryAt + FIRST_FIX_WAIT - 1).isEmpty())
+        assertTrue(Effect.StopGps in tick(retryAt + FIRST_FIX_WAIT))
+    }
+
     private fun drive() {
         reading(ActivityType.DRIVING, T0)
         core.onSearchStarted(E0)

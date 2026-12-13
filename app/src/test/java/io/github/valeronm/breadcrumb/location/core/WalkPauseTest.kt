@@ -154,7 +154,7 @@ class WalkPauseTest : ActivityIngestFixture() {
             )
         }
         reading(ActivityType.WALKING, at)
-        fix(at, WALKING.mps * 60, stitched = true, stored = stored)
+        fix(at, WALKING.mps * 60, continuedAs = ActivityType.WALKING, stored = stored)
     }
 
     /**

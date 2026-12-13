@@ -558,8 +558,8 @@ class ActivityIngest(private val ingest: FixIngest) {
         out += Effect.StartDepartureProbe(DepartureTriggers.MOTION_INTERVAL_MS, DepartureTriggers.MOTION_WINDOW_MS)
     }
 
-    private val firstFixWaitMs: Long
-        get() = NoFixGuard.firstFixWaitFor(ingest.openTrackActivity ?: controller.activity)
+    // A walk continued onto a track labeled "Moving" is still a walk.
+    private val firstFixWaitMs: Long get() = NoFixGuard.firstFixWaitFor(controller.activity)
 
     /** Disarming: close whatever is open, without a publish — the caller resets the status wholesale. */
     fun closeOpenTrack(nowMs: Long): List<Effect> = ArrayList<Effect>().also { close(nowMs, it) }
