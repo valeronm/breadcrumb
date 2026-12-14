@@ -75,8 +75,17 @@ internal fun MapLibreDayMap(
             addUserLocationLayer(ctx, style)
         },
         styled = {
-            MutedJourneyFeeds(mutedLines, mutedLiveLines)
-            JourneyFeeds(lines, liveLines, places, unmutedPlaces, subject, (opened as? StayOverlay)?.highlighted?.key)
+            // Lines built before the camera lands are built for zooms it passes through, not the one it lands on.
+            val landed = landed.value
+            MutedJourneyFeeds(mutedLines.takeIf { landed }.orEmpty(), mutedLiveLines.takeIf { landed }.orEmpty())
+            JourneyFeeds(
+                lines.takeIf { landed }.orEmpty(),
+                liveLines.takeIf { landed }.orEmpty(),
+                places,
+                unmutedPlaces,
+                subject,
+                (opened as? StayOverlay)?.highlighted?.key,
+            )
             OpenFeeds(opened)
             SubjectStopsFeed(subject)
             UserLocationFeed(mark)

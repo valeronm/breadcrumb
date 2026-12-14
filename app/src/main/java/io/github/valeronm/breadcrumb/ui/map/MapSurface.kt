@@ -24,6 +24,7 @@ import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -114,8 +115,7 @@ internal fun MapLibreStyledMap(
     topStart: (@Composable ColumnScope.() -> Unit)? = null,
     /**
      * The fit the map opens on, unless a carried camera or [openAt] places it, and the one the reset
-     * button returns to once the camera has left it. The map jumps to it until the camera has shown a
-     * complete frame, and glides to it from then on. Null where nothing is framed.
+     * button returns to once the camera has left it, gliding there once it is complete. Null where nothing is framed.
      */
     frame: ((MapLibreMap) -> CameraUpdate?)? = null,
     /** Whether [frame] holds all it will: until it does, the map fits it only on opening. */
@@ -252,7 +252,7 @@ internal fun MapLibreStyledMap(
                                 host.open(map, host.camera?.takeCarried())
                                 // The opening jump comes before the idle listener is attached.
                                 map.cameraPosition.target?.let { host.onCameraIdle(it.toCoordinate()) }
-                                styledMap.value = StyledMap(mapView, style, zoom, dark)
+                                styledMap.value = StyledMap(mapView, style, zoom, dark, host.landed)
                             }
                         }
                     }
@@ -267,9 +267,9 @@ internal fun MapLibreStyledMap(
 /**
  * What [MapLibreStyledMap]'s `styled` slot composes in: the map's view, its loaded style, its camera's zoom and its
  * shade. Only the slot holds one, since a style is cleared when its map is destroyed and a cleared style throws on any
- * source read.
+ * source read. [landed] turns true once the camera rests on a complete frame or a view of its own, and stays.
  */
-internal class StyledMap(val view: MapView, val style: Style, val zoom: FloatState, val dark: Boolean)
+internal class StyledMap(val view: MapView, val style: Style, val zoom: FloatState, val dark: Boolean, val landed: State<Boolean>)
 
 /** Its own scope, so the map host recomposing for a caller's [MapLibreStyledMap] inputs skips it. */
 @Composable
@@ -380,11 +380,12 @@ private class MapHost(val view: MapView, carried: CameraStand) {
     private var fittedCovers: Any? = null
     private var fittedArea: Int? = null
     private var framedWhole = false
+    private val landedState = mutableStateOf(false)
+    val landed: State<Boolean> get() = landedState
+    private var fits = 0
     private var keptKey: Any? = null
     private var refitShown: Coordinate? = null
     private var answered: MapCenterRequest? = null
-
-    private var postedGlide = false
 
     /** MapLibre keeps the world in view around the camera's target, which a fit's sheet padding moves off the map's middle. */
     private fun inWorld(map: MapLibreMap, update: CameraUpdate): CameraUpdate {
@@ -406,7 +407,7 @@ private class MapHost(val view: MapView, carried: CameraStand) {
 
     // Posted rather than run in the update: a screen's sheet can grow in the layout the same change
     // sets off, and a fit taken before it would leave what it frames under the sheet.
-    val postedRefit = Runnable { map?.let { refit(it, postedGlide) } }
+    val postedRefit = Runnable { map?.let { refit(it, glide = true) } }
     val keep = Runnable { map?.let { keepInView?.invoke(it) } }
     val showRefit = Runnable {
         val map = map ?: return@Runnable
@@ -425,12 +426,14 @@ private class MapHost(val view: MapView, carried: CameraStand) {
                 map.cameraPosition = carried
                 markFitted()
                 framedWhole = true
+                landedState.value = true
             }
 
             opening != null -> {
                 opening(map)
                 markFitted()
                 framedWhole = true
+                landedState.value = true
                 coverage.stand.value = CameraStand.MOVED
             }
 
@@ -440,7 +443,7 @@ private class MapHost(val view: MapView, carried: CameraStand) {
 
     /** The reset button: a fit whatever has changed, moving as a refit of a new frame would. */
     fun reset(map: MapLibreMap) {
-        refit(map, glide = frameFit(changed = true, frameComplete, framedWhole) == FrameFit.GLIDE)
+        refit(map, glide = frameComplete)
     }
 
     /** Unlike the opening fit, this one is reported through [onUserMove]. */
@@ -450,9 +453,18 @@ private class MapHost(val view: MapView, carried: CameraStand) {
     }
 
     private fun fit(map: MapLibreMap, glide: Boolean) {
-        frame?.invoke(map)?.let { inWorld(map, it) }?.let { if (glide) map.animateCamera(it, REFIT_GLIDE_MS) else map.moveCamera(it) }
+        val whole = framedWhole || frameComplete
+        val fit = ++fits
+        // A later fit cancels this one's glide, and lands when its own does.
+        val land = { if (whole && fit == fits) landedState.value = true }
+        val update = frame?.invoke(map)?.let { inWorld(map, it) }
+        when {
+            update == null -> land()
+            glide -> map.animateCamera(update, REFIT_GLIDE_MS, Landing(land))
+            else -> map.moveCamera(update).also { land() }
+        }
         markFitted()
-        framedWhole = framedWhole || frameComplete
+        framedWhole = whole
         coverage.stand.value = CameraStand.FRAMED
     }
 
@@ -474,10 +486,8 @@ private class MapHost(val view: MapView, carried: CameraStand) {
         }
         if (frame == null) return
         val areaChanged = frameArea != fittedArea && coverage.stand.value != CameraStand.MOVED
-        val fit = frameFit(changed = frameKey != fittedKey || areaChanged, frameComplete, framedWhole)
-        if (fit != FrameFit.NONE) {
+        if (refitsFrame(changed = frameKey != fittedKey || areaChanged, frameComplete, framedWhole)) {
             markFitted()
-            postedGlide = fit == FrameFit.GLIDE
             view.removeCallbacks(postedRefit)
             view.post(postedRefit)
             return
@@ -673,6 +683,13 @@ internal fun frameUpdate(
 
 /** A frame is drawn north up, whatever turn the user gave the camera. */
 internal const val NORTH = 0f
+
+/** A glide cut short counts as landed where it stopped. */
+private class Landing(private val land: () -> Unit) : MapLibreMap.CancelableCallback {
+    override fun onFinish() = land()
+
+    override fun onCancel() = land()
+}
 
 /** Long enough to follow the camera from one frame's ground to the next, short enough not to hold up the reading. */
 private const val REFIT_GLIDE_MS = 400
