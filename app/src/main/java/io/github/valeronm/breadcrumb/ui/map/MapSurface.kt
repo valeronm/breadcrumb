@@ -123,7 +123,8 @@ internal fun MapLibreStyledMap(
     /** [frame] runs again, once the layout the change sets off has run, whenever this differs from the
      *  value it last ran under. */
     frameKey: Any? = null,
-    /** What [frame] fits: a change no refit follows leaves the camera off its frame. Compared by equality. */
+    /** What [frame] fits: a change no refit follows leaves the camera off its frame, except while [refitShowing] keeps
+     *  a head, whose refits follow the line growing under it. Compared by equality. */
     frameCovers: Any? = null,
     /** How far up from the bottom [frame] fits above, as [coveredAbove] takes it: on a change [frame] runs again,
      *  unless the user has moved the camera since it last ran. */
@@ -492,7 +493,7 @@ private class MapHost(val view: MapView, carried: CameraStand) {
             view.post(postedRefit)
             return
         }
-        val moved = frameCovers != fittedCovers
+        val moved = refitShowing == null && frameCovers != fittedCovers
         // Kept even when equal, so the next comparison meets the same instance.
         fittedCovers = frameCovers
         if (moved && coverage.stand.value == CameraStand.FRAMED) coverage.stand.value = CameraStand.OFF_FRAME
