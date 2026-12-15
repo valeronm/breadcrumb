@@ -374,6 +374,20 @@ class HistoryOutputsTest {
         assertSame(settled, viewModel.monthlyTotals.value)
     }
 
+    @Test fun `a recording read again after its readers left never shows as no recording`() = runBlocking {
+        val walk = test.walk(t0, 0, 5)
+        TrackingStatus.update { it.copy(openTrack = TrackingStatus.OpenTrack(walk, ActivityType.WALKING, t0), points = 6) }
+        loaded(viewModel.openTrackFixes)
+        loaded(viewModel.liveTrack)
+        delay(RECORDING_SHARING_STOP_MS + SETTLE_MS)
+
+        val fixes = collectors.observe(viewModel.openTrackFixes)
+        val trip = collectors.observe(viewModel.liveTrack)
+        awaitQuiet { fixes.size + trip.size }
+        assertTrue("fixes on return: $fixes", fixes.isNotEmpty() && fixes.none { it == null })
+        assertTrue("trip on return: $trip", trip.isNotEmpty() && trip.none { it == null })
+    }
+
     @Test fun `a track and a trip read the atlas zone at their ends`() = runBlocking {
         val walks = history()
         val summaries = settledTracks()

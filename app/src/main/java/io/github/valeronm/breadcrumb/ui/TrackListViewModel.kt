@@ -87,6 +87,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -102,6 +103,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.maplibre.geojson.FeatureCollection
 
 private const val TAG = "Breadcrumb"
+
+/** How long the recording's flows keep reading after their last reader leaves. */
+internal const val RECORDING_SHARING_STOP_MS = 5_000L
 
 private fun cityOf(at: Coordinate, atlas: CityAtlas): CityAtlas.City? = atlas.naming(at.lat, at.lon, AndroidDistance)
 
@@ -331,8 +335,10 @@ class TrackListViewModel @JvmOverloads constructor(
             val trackId = open?.first ?: return@runningFold null
             HeldFixes(trackId, repository.recordingFixes(trackId, held?.takeIf { it.trackId == trackId }?.fixes))
         }
+        // The fold's seed is no reading: emitted when sharing restarts, it would show an open recording as none.
+        .drop(1)
         .map { held -> held?.let { OpenTrackFixes(it.trackId, it.fixes.good) } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(RECORDING_SHARING_STOP_MS), null)
 
     /**
      * The trip being recorded, as a trip's sheet reads it; null while nothing records. Its altitudes are its own step, off
@@ -344,7 +350,9 @@ class TrackListViewModel @JvmOverloads constructor(
             val open = status.openTrack ?: return@runningFold null
             withContext(Dispatchers.IO) { liveTrackOn(held, open, status.distanceMeters, fixes, repository::shownAltitudes) }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        // As in openTrackFixes.
+        .drop(1)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(RECORDING_SHARING_STOP_MS), null)
 
     private class HeldFixes(val trackId: Long, val fixes: RecordingFixes)
 
