@@ -106,10 +106,10 @@ class MyLocationStateTest {
         assertEquals(90f, (state.mark as? LocationMark.Head)?.heading)
     }
 
-    @Test fun `while following the map turns to the course and glides to each fix`() {
+    @Test fun `following glides to the head, then turns to the course and glides to each fix`() {
         state.onLiveFix(start)
         state.goThere()
-        assertFalse(state.goTo!!.glide)
+        assertTrue(state.goTo!!.glide)
         state.onLiveFix(moved)
         assertEquals(90f, state.goTo?.bearing)
         assertTrue(state.goTo!!.glide)

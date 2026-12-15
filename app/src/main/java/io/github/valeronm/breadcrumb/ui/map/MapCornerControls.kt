@@ -285,10 +285,10 @@ internal class MyLocationState(
 
             awaitsFirstFix -> {
                 awaitsFirstFix = false
-                if (!following) follow(fix) else goTo = followRequest(fix, glide = true)
+                if (!following) follow(fix) else goTo = followRequest(fix)
             }
 
-            following -> goTo = followRequest(fix, glide = true)
+            following -> goTo = followRequest(fix)
         }
     }
 
@@ -310,7 +310,7 @@ internal class MyLocationState(
         if (awaitsOpeningFit) {
             awaitsOpeningFit = false
             val fix = live
-            if (following && fix != null) goTo = followRequest(fix, glide = true)
+            if (following && fix != null) goTo = followRequest(fix)
             return
         }
         following = false
@@ -323,12 +323,12 @@ internal class MyLocationState(
     private fun follow(fix: LocationMark.Head) {
         following = true
         followedBand = null
-        goTo = followRequest(fix, glide = false)
+        goTo = followRequest(fix)
     }
 
-    private fun followRequest(fix: LocationMark.Head, glide: Boolean): MapCenterRequest {
+    private fun followRequest(fix: LocationMark.Head): MapCenterRequest {
         val band = followZoom(fix.speedMps, followedBand).also { followedBand = it }
-        return MapCenterRequest(fix.at, fix.heading, glide, band.zoom)
+        return MapCenterRequest(fix.at, fix.heading, glide = true, zoom = band.zoom)
     }
 
     private fun stopAwaiting() {
