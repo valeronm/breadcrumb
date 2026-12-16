@@ -224,11 +224,6 @@ internal class MyLocationState(
     var goTo by mutableStateOf<MapCenterRequest?>(null)
         private set
 
-    private var live by mutableStateOf<LocationMark.Head?>(null)
-
-    /** A one-shot position, or where a recording ended, shown until a tap hides it. */
-    private var fixed by mutableStateOf<Coordinate?>(null)
-
     var following: Boolean
         get() = keeper.following
         private set(value) {
@@ -242,8 +237,11 @@ internal class MyLocationState(
 
     private var followedBand: FollowBand? = null
 
-    /** The position drawn on the map, or null while it is hidden. */
-    val mark: LocationMark? get() = live ?: fixed?.let(LocationMark::Phone)
+    /** The open recording's newest fix, or a one-shot position shown until a tap hides it; null while hidden. */
+    var mark by mutableStateOf<LocationMark?>(null)
+        private set
+
+    private val head: LocationMark.Head? get() = mark as? LocationMark.Head
 
     var locating by mutableStateOf(false)
         private set
@@ -256,12 +254,12 @@ internal class MyLocationState(
     var ask: () -> Unit = {}
 
     fun goThere() {
-        val fix = live
+        val fix = head
         when {
             locating -> Unit
             following -> stopFollowing()
             fix != null -> follow(fix)
-            fixed != null -> fixed = null
+            mark != null -> mark = null
             granted() -> locate()
             blocked() -> showingSettingsDialog = true
             else -> ask()
@@ -275,13 +273,9 @@ internal class MyLocationState(
 
     /** The open recording's newest fix, or null once none is open. */
     fun onLiveFix(fix: LocationMark.Head?) {
-        val last = live
-        live = fix
+        mark = fix ?: (mark as? LocationMark.Phone)
         when {
-            fix == null -> {
-                if (last != null) fixed = last.at
-                following = false
-            }
+            fix == null -> if (following) stopFollowing()
 
             awaitsFirstFix -> {
                 awaitsFirstFix = false
@@ -294,7 +288,7 @@ internal class MyLocationState(
 
     fun followLive() {
         awaitsOpeningFit = true
-        val fix = live
+        val fix = head
         if (fix == null) awaitsFirstFix = true else follow(fix)
     }
 
@@ -309,7 +303,7 @@ internal class MyLocationState(
         if (byGesture) stopAwaiting()
         if (awaitsOpeningFit) {
             awaitsOpeningFit = false
-            val fix = live
+            val fix = head
             if (following && fix != null) goTo = followRequest(fix)
             return
         }
@@ -350,7 +344,8 @@ internal class MyLocationState(
             if (here == null) {
                 onUnavailable()
             } else {
-                fixed = here
+                // A recording that opened while this one waited keeps its head shown.
+                if (head == null) mark = LocationMark.Phone(here)
                 goTo = MapCenterRequest(here)
             }
         }
@@ -361,7 +356,8 @@ internal class MyLocationState(
 internal interface FollowKeeper {
     var following: Boolean
 
-    /** A tap stopped following: the map fits its frame again, drawn north up, from where following turned it. */
+    /** Following stopped, by a tap or the recording ending: the map fits its frame again, drawn north up, from where
+     *  following turned it. */
     fun refit()
 }
 

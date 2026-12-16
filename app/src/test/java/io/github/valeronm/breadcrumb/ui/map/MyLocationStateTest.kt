@@ -30,13 +30,15 @@ class MyLocationStateTest {
 
     private val state = newState()
 
-    private fun newState() = MyLocationState(
-        granted = { granted },
-        blocked = { blocked },
-        fetch = {
+    private fun newState(
+        fetch: suspend () -> Coordinate? = {
             fetches++
             here
         },
+    ) = MyLocationState(
+        granted = { granted },
+        blocked = { blocked },
+        fetch = fetch,
         launch = { block -> runBlocking { block() } },
         onUnavailable = {},
         keeper = kept,
@@ -254,12 +256,13 @@ class MyLocationStateTest {
         assertNull(returned.goTo)
     }
 
-    @Test fun `a kept flag with no recording to follow on return is let go`() {
+    @Test fun `a kept flag with no recording to follow on return is let go, framing the map again`() {
         state.onLiveFix(start)
         state.goThere()
         val returned = newState()
         returned.onLiveFix(null)
         assertFalse(returned.following)
+        assertEquals(1, kept.refits)
     }
 
     @Test fun `a recording's fix shows as its head, with no course until one is reported`() {
@@ -300,15 +303,21 @@ class MyLocationStateTest {
         assertEquals(moved.at, state.goTo?.at)
     }
 
-    @Test fun `a recording ending while followed leaves its last position as the dot`() {
+    @Test fun `a recording ending while followed hides the position and frames the map again`() {
         state.onLiveFix(moved)
         state.goThere()
         val last = state.goTo
         state.onLiveFix(null)
         assertFalse(state.following)
         assertTrue(last === state.goTo)
-        assertEquals(moved.at, state.mark?.at)
-        assertTrue(state.mark is LocationMark.Phone)
+        assertNull(state.mark)
+        assertEquals(1, kept.refits)
+    }
+
+    @Test fun `a recording ending unfollowed leaves the map to its own frame`() {
+        state.onLiveFix(moved)
+        state.onLiveFix(null)
+        assertEquals(0, kept.refits)
     }
 
     @Test fun `a recording's fixes are shown before any tap, without moving the map`() {
@@ -350,6 +359,27 @@ class MyLocationStateTest {
         assertFalse(state.following)
         assertEquals(here, state.goTo?.at)
         assertEquals(moved.at, state.mark?.at)
+    }
+
+    @Test fun `a recording ending after a one-shot tap shows no position, not the older one`() {
+        granted = true
+        state.goThere()
+        state.onLiveFix(moved)
+        state.onLiveFix(null)
+        assertNull(state.mark)
+    }
+
+    @Test fun `a recording opening while a one-shot position is fetched keeps its head shown`() {
+        granted = true
+        lateinit var opening: MyLocationState
+        opening = newState(
+            fetch = {
+                opening.onLiveFix(moved)
+                here
+            },
+        )
+        opening.goThere()
+        assertEquals(moved, opening.mark)
     }
 
     @Test fun `a live fix heads the way its track went, not the course it reported`() {

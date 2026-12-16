@@ -120,7 +120,7 @@ internal class MapTabState(val map: KeptMap, shared: SharedDay) : FollowKeeper {
     /** Whether My location follows the recording, as the tab was left. */
     override var following by mutableStateOf(false)
 
-    /** Counts the taps that stopped following the recording, each fitting the map's frame again. */
+    /** Counts the stops of following the recording, by a tap or the recording ending; each fits the map's frame again. */
     var refitRequest by mutableIntStateOf(0)
         private set
 
