@@ -47,12 +47,14 @@ PATTERNS = [(name, re.compile(rx)) for name, rx in [
     ("fence_arm_from", r"departure fence: arming from last known \((?P<provider>\w+)(?:, acc=(?P<acc>\w+))?, "
                        r"(?P<age>-?\d+)s old\)$"),
     ("fence_armed", r"departure fence armed \("),
-    ("fence_open", r"departure: opening a Moving track \((?P<latency>[^)]*)\)$"),
-    ("fence_resume", r"departure: left the give-up spot — resuming GPS \((?P<latency>[^)]*)\)$"),
+    ("fence_open", r"(?P<what>departure|start by hand): "
+                   r"(?:opening a Moving track|waiting for a Moving track's first fix) \((?P<latency>[^)]*)\)$"),
+    ("fence_resume", r"(?P<what>departure|start by hand): left the give-up spot — resuming GPS "
+                     r"\((?P<latency>[^)]*)\)$"),
     ("probe_resume", r"departure: probe saw the phone leave the give-up spot — resuming GPS \("),
     ("probe_open", r"departure: probe saw the phone leave \((?P<latency>[^,]*), (?P<gap>\d+)m of (?P<bar>\d+)m "
                    r"\(margin (?P<margin>\d+)\), acc=(?P<acc>\d+)m, (?P<age>-?\d+)s old\)$"),
-    ("departure_ignored", r"departure ignored — already recording"),
+    ("departure_ignored", r"(?:departure|start by hand) ignored — already recording"),
     ("probe_start", r"departure probe started \("),
     ("probe_stop", r"departure probe stopped \((?P<n>\d+) position\(s\)\)$"),
     ("watch", r"departure watch: (?P<gap>\d+)m of (?P<bar>\d+)m \(margin (?P<margin>\d+)\) \(acc=(?P<acc>\d+)m"),
@@ -61,7 +63,8 @@ PATTERNS = [(name, re.compile(rx)) for name, rx in [
     ("wifi_switch", r"wifi lost \([^)]*\) — still on net "),
     ("gave_up", r"no-fix guard: (?:probe gave up(?P<nofix> with no fix at all)? — GPS off"
                 r"|(?P<released>giving up — released the held \w+)$"
-                r"|(?P<triggers>nothing left to measure — closed the track the triggers opened)$)"),
+                r"|(?P<triggers>nothing left to measure — (?:closed the track the triggers opened"
+                r"|ended the stretch the triggers started))$)"),
     ("first_fix", r"no-fix guard: first fix after (?P<s>\d+)s$"),
     ("probing_again", r"no-fix guard: probing again \((?P<signal>\w+)\)$"),
     ("wait_restarted", r"no-fix guard: waiting again for a first fix \((?P<signal>\w+)\)$"),
@@ -85,7 +88,9 @@ KNOWN = [re.compile(rx) for rx in [
     r".* in \d+ ms$", r".* started$", r".* failed", r".* FAILED", r".* ignored — not armed$",
 ]]
 
-TRIGGERS = ("fence exit", "departure probe")
+TRIGGERS = ("fence exit", "departure probe", "by hand")
+
+DEPARTURE_CAUSE = {"departure": "fence exit", "start by hand": "by hand"}
 
 # What a probe departure's burst is credited to: a signal that started or extended it, else this.
 WATCH_START = "watch start"
@@ -93,12 +98,12 @@ SIGNAL_LABEL = {"motion_fired": "motion", "wifi_lost": "wifi lost"}
 
 SIGNAL_NAME = {"motion_fired": "MOTION", "wifi_lost": "WIFI_LOST"}
 
-# A reading and the open it causes are logged by one dispatch.
+# A build that logs no "location updates stopped" opens a track in the dispatch that logged its reading.
 OPENER_MAX_S = 5
 
 # Where a build that logs no "location updates stopped" turned GPS off.
 INFERRED_GPS_END = ("disarm", "fence_arm_from", "fence_armed", "probe_start", "gave_up")
-CAUSES = ("Activity Recognition", "departure probe", "fence exit", "Activity Recognition after a pause",
+CAUSES = ("Activity Recognition", "departure probe", "fence exit", "by hand", "Activity Recognition after a pause",
           "Activity Recognition mid-track", "unknown", "before the log")
 
 
@@ -302,19 +307,19 @@ class Report:
                 pending = {"cause": cause, "pair": pair, "dt": e.dt}
             elif k == "fence_open":
                 d["departures"] += 1
-                pending = {"cause": "fence exit", "dt": e.dt}
+                pending = {"cause": DEPARTURE_CAUSE[g["what"]], "dt": e.dt}
             elif k == "probe_open":
                 d["departures"] += 1
                 pending = {"cause": "departure probe", "probe": g, "bought_by": burst_bought_by, "dt": e.dt}
             elif k == "fence_resume":
-                resume_cause = "geofence"
+                resume_cause = "geofence" if g["what"] == "departure" else "by hand"
             elif k == "probe_resume":
                 resume_cause = "position check"
             elif k == "departure_ignored":
                 self.departures_ignored += 1
             elif k == "open":
                 tid = g["track"]
-                fresh = pending and (e.dt - pending["dt"]).total_seconds() <= OPENER_MAX_S
+                fresh = pending and ("gps_stop" in logs or (e.dt - pending["dt"]).total_seconds() <= OPENER_MAX_S)
                 p = pending if fresh else {"cause": "unknown"}
                 pending = None
                 if g["how"] == "continued" and tid in self.tracks:
@@ -440,6 +445,10 @@ class Report:
                         self.resumes_on_logging_builds[resumed_by] += 1
                     given_up = resume_cause = None
             elif k == "gps_stop":
+                # An opener logged before this stretch's GPS started and still unopened at its stop opened
+                # nothing; one logged after it is a mid-track switch, whose open follows this stop.
+                if pending and gps_on and pending["dt"] <= gps_on[0]:
+                    pending = None
                 last_stop = (e.dt, gps_close(e.dt))
                 if "first_fix" in logs and not stretch_fixed:
                     self.unfixed_stretches += 1
@@ -534,7 +543,7 @@ def report(r, daily):
     section("Fence and probe")
     trig = r.triggered()
     print(f"  departures: probe {sum(t.cause == 'departure probe' for t in trig)}, "
-          f"fence {sum(t.cause == 'fence exit' for t in trig)} "
+          f"fence {sum(t.cause == 'fence exit' for t in trig)}, by hand {sum(t.cause == 'by hand' for t in trig)} "
           f"({r.per_day(len(trig)):.1f}/day); fence EXIT {r.fence_exits}; "
           f"{r.departures_ignored} departures while already recording")
     rows = []
@@ -569,7 +578,8 @@ def report(r, daily):
         print(f"  probes: {len(durations)} ({r.per_day(len(durations)):.0f}/day), "
               f"median {pct(durations, .5):.0f}s, p90 {pct(durations, .9):.0f}s, "
               f"max {durations[-1]:.0f}s, total {hours(total)} ({hours(r.per_day(total))}/day)")
-        per_dep = f", {r.watch_n / len(trig):.0f} per departure" if trig else ""
+        watched = [t for t in trig if t.cause != "by hand"]
+        per_dep = f", {r.watch_n / len(watched):.0f} per departure" if watched else ""
         print(f"  positions judged: {r.watch_n} ({r.per_day(r.watch_n):.0f}/day{per_dep}); probes that never saw "
               f"20 m of movement: {r.probes_still} of {r.probes_with_positions}")
     for kind, what in (("motion_fired", "motion trigger fired"), ("wifi_lost", "Wi-Fi lost")):
