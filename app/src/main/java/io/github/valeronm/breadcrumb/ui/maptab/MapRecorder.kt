@@ -20,7 +20,10 @@ internal enum class RecordingOffer { TURN_ON, SETUP, STALLED }
  * The Map tab's whole reading of the recorder: the [offer] over the map, whether today's ongoing stay is [ready] for
  * a new trip, and the first fix a recording without a track still waits for, drawn at today's open end.
  */
-internal data class MapRecorder(val offer: RecordingOffer?, val ready: Boolean, val fixWait: FixWait?)
+internal data class MapRecorder(val offer: RecordingOffer?, val ready: Boolean, val fixWait: FixWait?) {
+    /** A stalled detection still allows a start by hand. */
+    val canStart: Boolean get() = ready || offer == RecordingOffer.STALLED
+}
 
 /**
  * Read off the Record [card], so the two surfaces agree on what the recorder is doing. They differ in one order: the

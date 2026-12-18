@@ -3,6 +3,7 @@ package io.github.valeronm.breadcrumb.ui.timeline
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -749,5 +750,20 @@ internal fun SpineRecorderWait(wait: FixWait, background: Color) {
     ) {
         TitleLine(text.title, MaterialTheme.colorScheme.onSurfaceVariant)
         text.detail?.let { SubtitleLine(AnnotatedString(it)) }
+    }
+}
+
+/** Holds the slot [SpineRecorderWait] takes while the trip it starts waits for a first fix. */
+@Composable
+internal fun SpineStartTrip(background: Color, onStart: () -> Unit) {
+    val color = MaterialTheme.colorScheme.primary
+    SpineRow(
+        time = null,
+        rail = null,
+        background = background,
+        modifier = Modifier.clickable(role = Role.Button, onClick = onStart),
+        node = { Box(Modifier.size(GAP_NODE_RADIUS * 2 + GAP_STROKE).border(GAP_STROKE, color, CircleShape)) },
+    ) {
+        TitleLine(stringResource(R.string.maptab_record_now), color)
     }
 }

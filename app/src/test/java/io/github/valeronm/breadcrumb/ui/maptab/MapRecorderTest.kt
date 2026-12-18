@@ -63,4 +63,18 @@ class MapRecorderTest {
     @Test fun `a service not yet up shows nothing`() {
         assertEquals(MapRecorder(offer = null, ready = false, fixWait = null), read(tracking = false))
     }
+
+    @Test fun `an idle recorder can be started by hand, its detection stalled or not`() {
+        assertEquals(true, read().canStart)
+        assertEquals(true, read(deaf = true).canStart)
+    }
+
+    @Test fun `a recorder off, owing setup, not yet up or already under way cannot be started by hand`() {
+        assertEquals(false, read(autoOn = false).canStart)
+        assertEquals(false, read(setupComplete = false).canStart)
+        assertEquals(false, read(tracking = false).canStart)
+        assertEquals(false, read(recording = true).canStart)
+        assertEquals(false, read(recording = true, gpsSuspended = true).canStart)
+        assertEquals(false, read(recording = true, hasOpenTrack = true, points = 2).canStart)
+    }
 }

@@ -378,20 +378,25 @@ class LocationRecordingService : Service() {
      * once the departure has been applied — the receiver holds its broadcast wakelock until then,
      * for the reason [onActivityChanged] gives.
      */
-    fun onDeparture(onApplied: () -> Unit) {
-        applyAsync("departure", onApplied) {
+    fun onDeparture(onApplied: () -> Unit) = applyDeparture("departure", onApplied)
+
+    /** Starts a trip the detection missed, applied as a departure. */
+    fun startByHand() = applyDeparture("start by hand") {}
+
+    private fun applyDeparture(what: String, onApplied: () -> Unit) {
+        applyAsync(what, onApplied) {
             val nowMs = now()
-            // How long the fence took to notice is the number this whole trigger is judged on, and
-            // it is measured from when *watching* began rather than from the registration: a fence
+            // The fence's reaction time, or for a start by hand how long it watched without firing,
+            // is measured from when *watching* began rather than from the registration: a fence
             // re-armed on a fresh probe position carries a stamp minutes younger than the stop it
             // is still centred on, and reporting against that would flatter it by the whole gap.
             val latency = watchedForMs(nowMs)
             val resuming = core.gpsSuspended
             val effects = core.onDeparture(nowMs, activitySettings())
             when {
-                effects.isEmpty() -> DebugLog.i(TAG, "departure ignored — already recording ($latency)")
-                resuming -> DebugLog.i(TAG, "departure: left the give-up spot — resuming GPS ($latency)")
-                else -> DebugLog.i(TAG, "departure: waiting for a Moving track's first fix ($latency)")
+                effects.isEmpty() -> DebugLog.i(TAG, "$what ignored — already recording ($latency)")
+                resuming -> DebugLog.i(TAG, "$what: left the give-up spot — resuming GPS ($latency)")
+                else -> DebugLog.i(TAG, "$what: waiting for a Moving track's first fix ($latency)")
             }
             dispatch(effects)
         }

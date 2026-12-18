@@ -38,6 +38,7 @@ import io.github.valeronm.breadcrumb.domain.Coordinate
 import io.github.valeronm.breadcrumb.domain.timeline.TimelineItem
 import io.github.valeronm.breadcrumb.domain.tracks.KeepRule
 import io.github.valeronm.breadcrumb.domain.travel.TravelNaming
+import io.github.valeronm.breadcrumb.location.LocationRecordingService
 import io.github.valeronm.breadcrumb.ui.EmptyState
 import io.github.valeronm.breadcrumb.ui.LoweredBarGap
 import io.github.valeronm.breadcrumb.ui.MapSheetPage
@@ -77,6 +78,7 @@ import io.github.valeronm.breadcrumb.ui.timeline.HistoryShown
 import io.github.valeronm.breadcrumb.ui.timeline.HistoryStandIn
 import io.github.valeronm.breadcrumb.ui.timeline.SharedDay
 import io.github.valeronm.breadcrumb.ui.timeline.SpineRecorderWait
+import io.github.valeronm.breadcrumb.ui.timeline.SpineStartTrip
 import io.github.valeronm.breadcrumb.ui.timeline.StayDetail
 import io.github.valeronm.breadcrumb.ui.timeline.StayPageRows
 import io.github.valeronm.breadcrumb.ui.timeline.StaySheetDialogs
@@ -405,7 +407,10 @@ internal fun MapTab(
         DayOrTrip(
             trip = subject as? Shown.Open,
             day = {
-                val todayEnd = TodayEnd(readyNote, standIn) { background -> recorder.fixWait?.let { SpineRecorderWait(it, background) } }
+                val todayEnd = TodayEnd(readyNote, standIn) { background ->
+                    recorder.fixWait?.let { SpineRecorderWait(it, background) }
+                    if (recorder.canStart) SpineStartTrip(background) { LocationRecordingService.instance?.startByHand() }
+                }
                 DayPages(day, history, state, itemsByDay, awayDays, actions, sheet, onOpenJourney, todayEnd)
             },
         ) { open ->
