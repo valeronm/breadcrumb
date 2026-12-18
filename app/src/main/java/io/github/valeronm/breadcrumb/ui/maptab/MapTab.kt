@@ -4,10 +4,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.BottomSheetDefaults
@@ -57,7 +59,6 @@ import io.github.valeronm.breadcrumb.ui.map.MyLocationControl
 import io.github.valeronm.breadcrumb.ui.map.OpenOverlay
 import io.github.valeronm.breadcrumb.ui.map.OverviewPlace
 import io.github.valeronm.breadcrumb.ui.map.SubjectTrack
-import io.github.valeronm.breadcrumb.ui.map.cornerFabInset
 import io.github.valeronm.breadcrumb.ui.map.liveFixOf
 import io.github.valeronm.breadcrumb.ui.map.rememberDrawnDay
 import io.github.valeronm.breadcrumb.ui.map.rememberMyLocation
@@ -339,6 +340,7 @@ internal fun MapTab(
     val staySheet = remember { StaySheetState() }
     val creditLine = remember { CreditLine() }
     var offerPx by remember { mutableIntStateOf(0) }
+    var actionsPx by remember { mutableIntStateOf(0) }
     val recorder = rememberMapRecorder(autoOn, setup.complete)
     val readyNote = if (recorder.ready) stringResource(R.string.maptab_ready_for_trip) else null
     val lowerKeys = remember { LowerKeys() }
@@ -383,7 +385,7 @@ internal fun MapTab(
                 camera = state.camera,
                 kept = state.map,
                 coveredPx = state.coveredPx,
-                obscured = { creditLine.insets(obscured(), opened = openShown).let { it.copy(top = it.top + offerPx) } },
+                obscured = { creditLine.insets(obscured(), opened = openShown).let { it.copy(top = it.top + offerPx, topEnd = it.top + actionsPx) } },
                 goTo = myLocation.goTo,
                 mark = myLocation.mark,
                 liveHead = framedHead,
@@ -400,8 +402,15 @@ internal fun MapTab(
                 Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
                     RecordingOfferCard(recorder.offer, setup, onTurnOn, onGrantSetupStep, Modifier.padding(start = MapInset, top = 8.dp, bottom = 8.dp))
                 }
-                MapTabMenu(onOpenSettings, { onAddTrip(state.day) }, onOpenMissing, Modifier.padding(top = cornerFabInset(), end = cornerFabInset()))
+                // Holds the card clear of the panel and the frame below its first button.
+                Spacer(Modifier.size(MapTabActionsReserve))
             }
+            MapTabActions(
+                onOpenSettings,
+                { onAddTrip(state.day) },
+                onOpenMissing,
+                Modifier.align(Alignment.TopEnd).statusBarsPadding().onSizeChanged { actionsPx = it.height },
+            )
         },
     ) { subject, sheet ->
         DayOrTrip(

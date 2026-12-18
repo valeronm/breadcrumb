@@ -8,5 +8,4 @@
     <string name="maptab_ready_for_trip">ready for a new trip</string>
     <!-- The row under today's last one, which starts recording when tapped, for a trip the detection missed. -->
     <string name="maptab_record_now">Record a trip now</string>
-    <string name="maptab_menu">More options</string>
 </resources>

@@ -175,7 +175,7 @@ internal fun MapLibreStyledMap(
             val map = readyMap.value ?: return@LaunchedEffect
             // Read once per view: a kept view comes back with the margin this effect last set.
             val defaultTop = host.compassTop ?: map.uiSettings.compassMarginTop.also { host.compassTop = it }
-            snapshotFlow { host.coverage.obscured().top }.collect { top ->
+            snapshotFlow { host.coverage.obscured().compassTop() }.collect { top ->
                 with(map.uiSettings) {
                     setCompassMargins(compassMarginLeft, defaultTop + top, compassMarginRight, compassMarginBottom)
                 }
@@ -756,9 +756,12 @@ internal fun showsWell(map: MapLibreMap, positions: List<LatLng>, shown: MapInse
 /**
  * How far, in pixels, a screen's own controls cover a map from its top and bottom edges. [lowered] is
  * what a sheet covers at its lowest stop: the map's credit stays there, under a sheet that rises.
+ * [topEnd] is how far down the top end corner is covered, which the compass has to clear.
  */
-internal data class MapInsets(val top: Int, val bottom: Int, val lowered: Int = bottom) {
+internal data class MapInsets(val top: Int, val bottom: Int, val lowered: Int = bottom, val topEnd: Int = 0) {
     fun aboveCredit(creditPx: Int): Int = maxOf(bottom, lowered + creditPx)
+
+    fun compassTop(): Int = maxOf(top, topEnd)
 
     companion object {
         val NONE = MapInsets(0, 0)
