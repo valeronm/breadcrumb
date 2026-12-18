@@ -71,6 +71,9 @@ class ActivityIngest(private val ingest: FixIngest) {
     // When the stale-reading oracle last forced a re-registration.
     private var lastStaleRestartMs = 0L
 
+    // When a departure opened the stretch under way, or null when a reading opened it.
+    private var departedAtMs: Long? = null
+
     val confirmed: ActivityType get() = gate.confirmed
     val parked: ActivityType? get() = gate.parked
 
@@ -190,6 +193,11 @@ class ActivityIngest(private val ingest: FixIngest) {
     ): List<Effect> {
         val out = ArrayList<Effect>()
         intake(eventTimeMs, nowMs, registration, out)
+        // A re-registration replays the stop the phone was leaving; the check uses eventTimeMs
+        // because sanitizing lifts an old event time to now.
+        if (raw == ActivityType.STILL && eventTimeMs != null && departedAtMs?.let { eventTimeMs < it } == true) {
+            return out
+        }
         val stop = stopPolicy(settings)
         val parkedBefore = gate.parked
         val changed = gate.onReading(raw, motionVerdict(nowMs), stop)
@@ -252,6 +260,7 @@ class ActivityIngest(private val ingest: FixIngest) {
         val out = ArrayList<Effect>()
         // Without the adopt, the STILL that ends this journey is no change at all.
         adoptAndApply(ActivityType.UNKNOWN, nowMs, settings, out)
+        departedAtMs = nowMs
         return out
     }
 
@@ -848,6 +857,7 @@ class ActivityIngest(private val ingest: FixIngest) {
      * resets a core that would otherwise spend the rest of the outing believing it was recording.
      */
     private fun close(endedAt: Long, out: MutableList<Effect>) {
+        departedAtMs = null
         out += Effect.StopGps
         // A stretch that found no good fix has no row to finish.
         if (recording) {

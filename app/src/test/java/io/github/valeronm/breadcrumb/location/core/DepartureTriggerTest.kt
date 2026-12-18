@@ -302,6 +302,36 @@ class DepartureTriggerTest : ActivityIngestFixture() {
         assertFalse(core.recording)
     }
 
+    @Test fun `a STILL from before a departure leaves the track it opened running`() {
+        departure(nowMs = T0, settings = settings)
+        fix(T0 + 1_000, 0.0)
+
+        val replayed = stop(atMs = T0 + MINUTE, eventTimeMs = T0 - 10 * MINUTE)
+
+        assertTrue(replayed.none { it is Effect.CloseTrack })
+        assertTrue(core.recording)
+        assertTrue("a stop made after the departure still ends it", stop(atMs = T0 + 2 * MINUTE).any { it is Effect.CloseTrack })
+    }
+
+    @Test fun `a STILL replayed from an overnight stop leaves the track running`() {
+        departure(nowMs = T0, settings = settings)
+        fix(T0 + 1_000, 0.0)
+
+        val replayed = stop(atMs = T0 + MINUTE, eventTimeMs = T0 - 8 * HOUR)
+
+        assertTrue(replayed.none { it is Effect.CloseTrack })
+    }
+
+    @Test fun `a STILL from before a departure leaves the track running after a newer reading`() {
+        departure(nowMs = T0, settings = settings)
+        fix(T0 + 1_000, 0.0)
+        reading(ActivityType.DRIVING, T0 + 30_000)
+
+        val replayed = stop(atMs = T0 + MINUTE, eventTimeMs = T0 - 10 * MINUTE)
+
+        assertTrue(replayed.none { it is Effect.CloseTrack })
+    }
+
     /**
      * Movement returning is a departure that has already happened, and the ground is back under
      * continuous observation — so the triggers come down for the same reason they do when a track
