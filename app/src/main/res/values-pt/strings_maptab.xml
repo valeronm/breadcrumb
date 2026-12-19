@@ -2,6 +2,6 @@
 <resources>
     <string name="maptab_recording_off">A gravação automática está desligada</string>
     <string name="maptab_turn_on">Ligar</string>
-    <string name="maptab_ready_for_trip">à espera de uma nova viagem</string>
-    <string name="maptab_record_now">Gravar uma viagem agora</string>
+    <string name="maptab_record">Gravar</string>
+    <string name="maptab_recorder_ready">Pronto</string>
 </resources>

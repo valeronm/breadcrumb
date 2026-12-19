@@ -2,6 +2,6 @@
 <resources>
     <string name="maptab_recording_off">Автозапись выключена</string>
     <string name="maptab_turn_on">Включить</string>
-    <string name="maptab_ready_for_trip">ожидание новой поездки</string>
-    <string name="maptab_record_now">Записать поездку сейчас</string>
+    <string name="maptab_record">Записать</string>
+    <string name="maptab_recorder_ready">Готово к записи</string>
 </resources>

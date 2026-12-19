@@ -176,35 +176,6 @@ class DaySpineTest {
     }
 
     @Test
-    fun `the open end follows the day's last row, opened at its start`() {
-        assertOpenEndLast(anchoredAtEnd = false)
-    }
-
-    @Test
-    fun `the open end follows the day's last row, opened at its end`() {
-        assertOpenEndLast(anchoredAtEnd = true)
-    }
-
-    private fun assertOpenEndLast(anchoredAtEnd: Boolean) {
-        compose.setContent {
-            AppTestTheme {
-                DaySpine(
-                    listOf(stay(noon + 2 * HOUR, null, "Later"), trip(noon + HOUR), stay(noon, noon + HOUR, "Earlier")),
-                    anchoredAtEnd,
-                    actions,
-                    endPadding = 16.dp,
-                    background = Color.Black,
-                    openEnd = { Text("Open end") },
-                )
-            }
-        }
-
-        val later = compose.onNodeWithText("Later").getBoundsInRoot()
-        val end = compose.onNodeWithText("Open end").getBoundsInRoot()
-        assertTrue("the open end ${end.top} sits below the last row ${later.bottom}", end.top >= later.bottom)
-    }
-
-    @Test
     fun `a stay stamps its start beside it and states how long it lasted`() {
         spine(listOf(stay(noon, noon + HOUR, "Café")))
 

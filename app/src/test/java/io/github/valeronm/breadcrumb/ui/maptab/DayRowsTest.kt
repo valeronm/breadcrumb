@@ -43,63 +43,37 @@ class DayRowsTest {
         onOpenGap = {},
     )
 
-    private fun rows(items: List<TimelineItem>, today: Boolean, ongoingNote: String? = null, standIn: (@Composable () -> Unit)? = null) {
+    private fun rows(items: List<TimelineItem>, today: Boolean, standIn: (@Composable () -> Unit)? = null) {
         compose.setContent {
-            AppTestTheme {
-                val end = TodayEnd(ongoingNote, standIn) { Text("Open end") }
-                DayRows(items, end.takeIf { today }, actions, endPadding = 16.dp) {}
-            }
+            AppTestTheme { DayRows(items, today, standIn, actions, endPadding = 16.dp) {} }
         }
     }
 
-    @Test fun `a history with nothing to show yet stands in for today's empty day, above its open end`() {
+    @Test fun `a history with nothing to show yet stands in for today's empty day`() {
         rows(emptyList(), today = true, standIn = { Text("Restore") })
 
         compose.onNodeWithText("Restore").assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.timeline_map_empty_day)).assertDoesNotExist()
-        compose.onNodeWithText("Open end").assertIsDisplayed()
     }
 
-    @Test fun `today ends on its open end`() {
-        rows(listOf(stay()), today = true)
+    @Test fun `an empty day already over says it is empty`() {
+        rows(emptyList(), today = false, standIn = { Text("Restore") })
 
-        compose.onNodeWithText("Open end").assertIsDisplayed()
+        compose.onNodeWithText("Restore").assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.timeline_map_empty_day)).assertIsDisplayed()
     }
 
-    @Test fun `a day already over has no open end`() {
-        rows(listOf(stay()), today = false)
+    @Test fun `a day with rows shows them`() {
+        rows(listOf(stay()), today = true, standIn = { Text("Restore") })
 
-        compose.onNodeWithText("Open end").assertDoesNotExist()
+        compose.onNodeWithText("Home").assertIsDisplayed()
+        compose.onNodeWithText("Restore").assertDoesNotExist()
     }
 
-    @Test fun `today with nothing recorded yet still shows its open end`() {
-        rows(emptyList(), today = true)
-
-        compose.onNodeWithText("Open end").assertIsDisplayed()
-    }
-
-    @Test fun `today's stay still going carries the note`() {
-        rows(listOf(stay()), today = true, ongoingNote = "Ready")
-
-        compose.onNodeWithText("Ready", substring = true).assertIsDisplayed()
-    }
-
-    @Test fun `a stay already left carries no note`() {
-        rows(listOf(stay(ended = true)), today = true, ongoingNote = "Ready")
-
-        compose.onNodeWithText("Ready", substring = true).assertDoesNotExist()
-    }
-
-    @Test fun `a day already over carries no note`() {
-        rows(listOf(stay()), today = false, ongoingNote = "Ready")
-
-        compose.onNodeWithText("Ready", substring = true).assertDoesNotExist()
-    }
-
-    private fun stay(ended: Boolean = false): TimelineItem.StayItem {
+    private fun stay(): TimelineItem.StayItem {
         val start = LocalDate.of(2021, 3, 4).atStartOfDay(timelineZone()).toInstant().toEpochMilli()
         return TimelineItem.StayItem(
-            stay = StayDeriver.Stay(start = start, end = if (ended) start + 3_600_000 else null, afterTrackId = start, clusterId = 0),
+            stay = StayDeriver.Stay(start = start, end = null, afterTrackId = start, clusterId = 0),
             place = PlaceResolver.ResolvedStay(
                 place = Place(id = 1, label = "Home", lat = ORIGIN.lat, lon = ORIGIN.lon, createdAt = 0, radiusM = 60.0),
                 visitCount = 1,

@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Over the map while recording is off. -->
+    <!-- The recorder card's title while recording is off. -->
     <string name="maptab_recording_off">Auto recording is off</string>
     <string name="maptab_turn_on">Turn on</string>
-
-    <!-- After the time at the place you're at, while the recorder waits for movement. -->
-    <string name="maptab_ready_for_trip">ready for a new trip</string>
-    <!-- The row under today's last one, which starts recording when tapped, for a trip the detection missed. -->
-    <string name="maptab_record_now">Record a trip now</string>
+    <!-- The button on the recorder card that starts recording, for a trip the detection missed. -->
+    <string name="maptab_record">Record</string>
+    <!-- The recorder card's title while recording is on and nothing moves, and while a trip's GPS is switched off until movement returns. -->
+    <string name="maptab_recorder_ready">Ready</string>
 </resources>

@@ -593,10 +593,10 @@ internal fun BlockedStepDialog(
 }
 
 /**
- * Everything still owed, on the Record tab and nowhere else: one card in the slot the live map and
+ * Everything still owed, on the Record tab: one card in the slot the live map and
  * the totals fill, a row per requirement still owed carrying its reason and its own button.
  *
- * Deliberately the *only* setup surface there is. The detail listed here is what a page behind a
+ * Deliberately with no setup screen behind it. The detail listed here is what a page behind a
  * tap would have carried, and showing a summary that opens a screen showing the same list is one
  * presentation too many — so the card holds the detail and there is no screen. It also
  * lists only what is owed: a satisfied requirement is not news, and a row that reports one is a
@@ -620,14 +620,21 @@ internal fun SetupCard(
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Text(stringResource(R.string.setup_title), style = MaterialTheme.typography.titleMedium)
-            for (step in state.owed) {
-                SetupStepRow(
-                    step = step,
-                    bodyRes = step.bodyRes(state),
-                    blocked = step in state.blocked,
-                    onGrant = { onGrant(step) },
-                )
-            }
+            SetupSteps(state, onGrant)
+        }
+    }
+}
+
+@Composable
+internal fun SetupSteps(state: SetupState, onGrant: (SetupStep) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        for (step in state.owed) {
+            SetupStepRow(
+                step = step,
+                bodyRes = step.bodyRes(state),
+                blocked = step in state.blocked,
+                onGrant = { onGrant(step) },
+            )
         }
     }
 }

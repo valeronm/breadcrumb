@@ -571,8 +571,6 @@ private fun MainScreen(
                                 onOpenData = openData,
                                 onEditTrip = openTripForm,
                                 onOpenSettings = openSettings,
-                                onAddTrip = addTrip,
-                                onOpenMissing = openMissing.takeIf { hasMissingRecordings },
                                 jump = timelineJump,
                                 onJumpShown = { timelineJump = null },
                             )

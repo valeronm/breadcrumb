@@ -6,16 +6,6 @@ import org.junit.Test
 class MapInsetsTest {
 
     @Test
-    fun `the compass sits below a corner covered further down than the top`() {
-        assertEquals(300, MapInsets(top = 100, bottom = 0, topEnd = 300).compassTop())
-    }
-
-    @Test
-    fun `the compass sits on the top when nothing covers its corner further down`() {
-        assertEquals(100, MapInsets(top = 100, bottom = 0).compassTop())
-    }
-
-    @Test
     fun `over a lowered sheet the legend sits on the credit`() {
         assertEquals(LOWERED + CREDIT, MapInsets(top = 0, bottom = LOWERED, lowered = LOWERED).aboveCredit(CREDIT))
     }
